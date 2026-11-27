@@ -126,14 +126,36 @@ window.commentBodyAutocomplete = function commentBodyAutocomplete(payload, optio
             }
         },
 
-        resolveHandle(handle) {
-            const q = String(handle || '').toLowerCase();
-            if (q === 'wszyscy') {
-                return { name: 'wszyscy' };
-            }
-            const user = allUsers.find((u) => u.name.toLowerCase() === q);
+        normalizeHandle(value) {
+            return String(value || '').trim().toLocaleLowerCase('pl');
+        },
 
-            return user ? { name: user.name } : null;
+        resolveHandle(handle) {
+            const q = this.normalizeHandle(handle);
+            if (q === '' || q === 'wszyscy') {
+                return q === 'wszyscy' ? { name: 'wszyscy' } : null;
+            }
+
+            const exact = allUsers.find((u) => this.normalizeHandle(u.name) === q);
+            if (exact) {
+                return { name: exact.name };
+            }
+
+            const byFirstName = allUsers.filter((u) => {
+                const first = String(u.name || '').trim().split(/\s+/)[0] || '';
+
+                return first !== '' && this.normalizeHandle(first) === q;
+            });
+            if (byFirstName.length === 1) {
+                return { name: byFirstName[0].name };
+            }
+
+            const byPrefix = allUsers.filter((u) => this.normalizeHandle(u.name).startsWith(q));
+            if (byPrefix.length === 1) {
+                return { name: byPrefix[0].name };
+            }
+
+            return null;
         },
 
         resolveSubtask(num) {
@@ -540,9 +562,17 @@ window.commentBodyAutocomplete = function commentBodyAutocomplete(payload, optio
             const atMatch = text.match(/(^|(?<=\s))@(\S*)$/u);
             if (atMatch) {
                 const fragment = atMatch[2];
-                const q = fragment.replace(/[!?]+$/u, '').toLowerCase();
+                const q = this.normalizeHandle(fragment.replace(/[!?]+$/u, ''));
                 const userResults = allUsers
-                    .filter((u) => q === '' || u.name.toLowerCase().includes(q))
+                    .filter((u) => {
+                        if (q === '') {
+                            return true;
+                        }
+                        const name = this.normalizeHandle(u.name);
+                        const first = this.normalizeHandle(String(u.name || '').trim().split(/\s+/)[0] || '');
+
+                        return name.includes(q) || first.startsWith(q) || name.startsWith(q);
+                    })
                     .slice(0, 7)
                     .map((u) => ({ kind: 'user', name: u.name, initials: u.initials }));
                 const wszyscyResults = (q === '' || 'wszyscy'.startsWith(q))

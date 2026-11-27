@@ -350,6 +350,89 @@
                 ])
             </x-ui.card>
 
+        @elseif($activeTab === 'invoices')
+            <x-ui.card label="Faktury KSeF">
+                <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-3">
+                    <p class="small text-muted mb-0">
+                        Faktury powiązane z NIP kontrahenta
+                        @if($client->nip)
+                            <span class="font-mono">{{ $client->nip }}</span>
+                        @else
+                            (brak NIP — lista będzie pusta)
+                        @endif
+                        . Maks. 100 najnowszych.
+                    </p>
+                    @if(auth()->user()?->hasPermission('ksef-invoices.view'))
+                        <a href="{{ route('ksef-invoices.index') }}" class="btn btn-sm btn-outline-secondary">
+                            Wszystkie faktury KSeF
+                        </a>
+                    @endif
+                </div>
+
+                @if(! $client->nip)
+                    <x-ui.empty-state icon="upc" message="Uzupełnij NIP kontrahenta, żeby powiązać faktury z KSeF." />
+                @elseif($ksefInvoices->isEmpty())
+                    <x-ui.empty-state icon="file-earmark-text" message="Brak faktur KSeF dla tego NIP. Pojawią się po pobraniu z KSeF." />
+                @else
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Data</th>
+                                    <th>Numer</th>
+                                    <th>Nasza spółka</th>
+                                    <th>Rola</th>
+                                    <th>Rodzaj</th>
+                                    <th class="text-end">Netto</th>
+                                    <th class="text-end">Brutto</th>
+                                    <th>XML</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($ksefInvoices as $invoice)
+                                    <tr wire:key="client-ksef-{{ $invoice->id }}">
+                                        <td class="font-mono small text-nowrap">{{ $invoice->issue_date->format('Y-m-d') }}</td>
+                                        <td>
+                                            @if(auth()->user()?->hasPermission('ksef-invoices.view'))
+                                                <a href="{{ route('ksef-invoices.show', $invoice) }}" class="fw-medium">{{ $invoice->invoice_number }}</a>
+                                            @else
+                                                <span class="fw-medium">{{ $invoice->invoice_number }}</span>
+                                            @endif
+                                            <div class="font-mono text-muted" style="font-size: 0.7rem;">{{ $invoice->ksef_number }}</div>
+                                        </td>
+                                        <td>
+                                            {{ $invoice->company?->name ?? '—' }}
+                                            @if($invoice->environment !== 'prod')
+                                                <x-ui.badge variant="info">{{ strtoupper($invoice->environment) }}</x-ui.badge>
+                                            @endif
+                                        </td>
+                                        <td class="small">
+                                            {{ $invoice->subject_role === \App\Models\KsefInvoice::ROLE_BUYER ? 'Kupujemy' : 'Sprzedajemy' }}
+                                        </td>
+                                        <td>
+                                            <x-ui.badge variant="{{ $invoice->isCorrection() ? 'warning' : 'secondary' }}">{{ $invoice->invoiceTypeLabel() }}</x-ui.badge>
+                                        </td>
+                                        <td class="text-end font-mono text-nowrap">{{ number_format((float) $invoice->net_amount, 2, ',', ' ') }}</td>
+                                        <td class="text-end font-mono text-nowrap fw-semibold">
+                                            {{ number_format((float) $invoice->gross_amount, 2, ',', ' ') }}
+                                            <small class="text-muted">{{ $invoice->currency }}</small>
+                                        </td>
+                                        <td>
+                                            <x-ui.badge variant="{{ $invoice->xmlStatusBadgeVariant() }}">{{ $invoice->xmlStatusLabel() }}</x-ui.badge>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @if($ksefInvoicesCount > $ksefInvoices->count())
+                        <p class="small text-muted mt-2 mb-0">
+                            Pokazano {{ $ksefInvoices->count() }} z {{ $ksefInvoicesCount }}.
+                            Pełna lista jest w module Faktury KSeF.
+                        </p>
+                    @endif
+                @endif
+            </x-ui.card>
         @elseif($activeTab === 'projects')
             <x-ui.card label="Projekty klienta" reveal>
                 <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">

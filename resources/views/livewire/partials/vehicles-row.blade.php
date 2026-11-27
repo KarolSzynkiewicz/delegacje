@@ -5,12 +5,12 @@
     $locationStatus = $locationTracker->getVehicleLocationStatus($vehicle, $checkDate);
     $condition = \App\Enums\VehicleCondition::tryFrom($vehicle->technical_condition);
     $colorType = \App\Services\StatusColorService::getVehicleConditionColor($vehicle->technical_condition);
-    $conditionVariant = match($colorType) {
+    $conditionVariant = match ($colorType) {
         'success' => 'success',
         'danger' => 'danger',
         'warning' => 'warning',
         'info' => 'info',
-        default => 'info'
+        default => 'info',
     };
     $brandModel = trim(($vehicle->brand ?? '').' '.($vehicle->model ?? ''));
 
@@ -34,6 +34,7 @@
         }
     }
     $contextLabel = implode(' · ', $contextParts);
+    $openUrl = $openUrl ?? \App\Support\VehicleListNavigator::itemUrl($vehicle);
 @endphp
 
 <tr wire:key="vehicle-{{ $vehicle->id }}">
@@ -47,7 +48,7 @@
         />
     </td>
     <td class="vehicles-table__cell vehicles-table__cell--main">
-        <a href="{{ route('vehicles.show', $vehicle) }}" class="table-link fw-semibold vehicles-table__truncate" title="{{ $vehicle->registration_number }}">
+        <a href="{{ $openUrl }}" class="table-link fw-semibold vehicles-table__truncate" title="{{ $vehicle->registration_number }}">
             {{ $vehicle->registration_number }}
         </a>
         @if($vehicle->isRetired())
@@ -63,7 +64,7 @@
     <td class="text-center">
         @if($locationStatus['in_transit'])
             <x-ui.badge variant="warning">W podróży</x-ui.badge>
-        @elseif(!$locationStatus['outside_base'])
+        @elseif(! $locationStatus['outside_base'])
             <x-ui.badge variant="success">Baza</x-ui.badge>
         @else
             <x-ui.badge variant="info">Poza bazą</x-ui.badge>
@@ -72,22 +73,16 @@
     <td class="d-none d-lg-table-cell vehicles-table__cell vehicles-table__cell--context">
         <span class="vehicles-table__truncate text-muted small" title="{{ $contextLabel }}">{{ $contextLabel }}</span>
     </td>
-    <td class="text-center d-none d-md-table-cell">
+    <td class="d-none d-md-table-cell">
         @if($locationStatus['in_transit'])
-            <span class="text-muted">─</span>
+            <span class="text-muted">—</span>
         @elseif($locationStatus['capacity'])
-            @php
-                $occupancyText = "{$locationStatus['occupancy']}/{$locationStatus['capacity']}";
-                $percentage = $locationStatus['occupancy_percentage'];
-                $occVariant = match(true) {
-                    $percentage >= 100 => 'danger',
-                    $percentage >= 80 => 'warning',
-                    default => 'success'
-                };
-            @endphp
-            <x-ui.badge variant="{{ $occVariant }}">{{ $occupancyText }}</x-ui.badge>
+            <x-ui.fill-meter
+                :value="$locationStatus['occupancy']"
+                :max="$locationStatus['capacity']"
+            />
         @else
-            <x-ui.badge variant="info">{{ $locationStatus['occupancy'] }}</x-ui.badge>
+            <span class="font-mono small text-muted">{{ $locationStatus['occupancy'] }}</span>
         @endif
     </td>
     <td class="text-end vehicles-table__actions">

@@ -3,7 +3,7 @@
         <x-ui.page-header title="Dodaj wiele kosztów">
             <x-slot name="left">
                 <x-ui.button variant="ghost" href="{{ route('cost-registry.index') }}" action="back">
-                    Rejestr kosztów
+                    Koszty
                 </x-ui.button>
             </x-slot>
         </x-ui.page-header>
@@ -25,7 +25,7 @@
                 defaults: {
                     accounting_date: @js(now()->format('Y-m-d')),
                     currency: 'PLN',
-                    company_id: @js($defaultCompanyId ? (string) $defaultCompanyId : ''),
+                    company_id: @js(old('company_id', $defaultCompanyId ? (string) $defaultCompanyId : '')),
                     period: @js($defaultPeriod),
                 },
             })"
@@ -45,20 +45,21 @@
             @endif
 
             <p class="text-muted small mb-3">
-                Każdy wiersz trafia do rejestru jako <strong>koszt ogólnofirmowy</strong> z przypisaną spółką i miesiącem rozliczeniowym.
+                Każdy wiersz trafia do rejestru jako <strong>koszt ogólnofirmowy</strong>.
+                Spółkę wybierasz raz u góry — dotyczy wszystkich pozycji w tym batchu.
                 Koszty projektowe, transportu i serwisu dodawaj na ich kartach — pojawią się w rejestrze automatycznie.
             </p>
 
-            {{-- Domyślne wartości dla nowych wierszy --}}
+            {{-- Kontekst batcha: spółka raz; pozostałe wartości domyślne dla nowych wierszy --}}
             <div class="cr-bulk-defaults mb-3">
-                <span class="cr-bulk-defaults__label">Domyślne dla nowych wierszy</span>
-                <input type="date" class="form-control form-control-sm" x-model="defaults.accounting_date" aria-label="Domyślna data">
-                <select class="form-select form-select-sm" x-model="defaults.company_id" aria-label="Domyślna spółka">
+                <span class="cr-bulk-defaults__label">Batch</span>
+                <select name="company_id" class="form-select form-select-sm @error('company_id') is-invalid @enderror" x-model="defaults.company_id" aria-label="Spółka">
                     <option value="">— bez spółki —</option>
                     @foreach($companies as $company)
                         <option value="{{ $company->id }}">{{ $company->name }}</option>
                     @endforeach
                 </select>
+                <input type="date" class="form-control form-control-sm" x-model="defaults.accounting_date" aria-label="Domyślna data">
                 <select class="form-select form-select-sm" x-model="defaults.period" aria-label="Domyślny miesiąc rozliczeniowy">
                     @foreach($periodOptions as $value => $label)
                         <option value="{{ $value }}">{{ $label }}</option>
@@ -69,10 +70,13 @@
                         <option value="{{ $cur }}">{{ $cur }}</option>
                     @endforeach
                 </select>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @click="applyDefaultsToAll" title="Nadpisz datę, spółkę, miesiąc i walutę we wszystkich wierszach">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @click="applyDefaultsToAll" title="Nadpisz datę, miesiąc i walutę we wszystkich wierszach">
                     <i class="bi bi-arrow-down-square me-1"></i>Zastosuj do wszystkich
                 </button>
             </div>
+            @error('company_id')
+                <div class="text-danger small mb-2">{{ $message }}</div>
+            @enderror
 
             {{-- Siatka --}}
             <div class="table-responsive">
@@ -84,11 +88,9 @@
                             <th class="cr-col--name">Nazwa <span class="text-danger">*</span></th>
                             <th class="text-end cr-col--amount">Kwota <span class="text-danger">*</span></th>
                             <th class="cr-col--currency">Waluta</th>
-                            <th class="cr-col--company">Spółka</th>
                             <th class="cr-col--period">Miesiąc rozl. <span class="text-danger">*</span></th>
                             <th class="cr-col--category">Kategoria</th>
                             <th class="cr-col--comment">Komentarz</th>
-                            <th class="text-center cr-col--flag" title="Nieistotny finansowo">Nieist.</th>
                             <th class="cr-col--remove"></th>
                         </tr>
                     </thead>
@@ -118,14 +120,6 @@
                                     </select>
                                 </td>
                                 <td>
-                                    <select :name="`entries[${index}][company_id]`" x-model="row.company_id" class="form-select form-select-sm" :class="invalid(index, 'company_id')">
-                                        <option value="">— bez spółki —</option>
-                                        @foreach($companies as $company)
-                                            <option value="{{ $company->id }}">{{ $company->name }}</option>
-                                        @endforeach
-                                    </select>
-                                </td>
-                                <td>
                                     <select :name="`entries[${index}][period]`" x-model="row.period" class="form-select form-select-sm" :class="invalid(index, 'period')" required>
                                         @foreach($periodOptions as $value => $label)
                                             <option value="{{ $value }}">{{ $label }}</option>
@@ -143,10 +137,6 @@
                                 <td>
                                     <input type="text" :name="`entries[${index}][comment]`" x-model="row.comment"
                                            class="form-control form-control-sm" :class="invalid(index, 'comment')" placeholder="Opcjonalnie">
-                                </td>
-                                <td class="text-center">
-                                    <input type="hidden" :name="`entries[${index}][financially_irrelevant]`" :value="row.financially_irrelevant ? 1 : 0">
-                                    <input type="checkbox" class="form-check-input" x-model="row.financially_irrelevant" title="Nieistotny finansowo — poza sumami">
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-outline-danger cr-bulk-remove" @click="removeRow(row.id)" x-show="rows.length > 1" title="Usuń wiersz" tabindex="-1">
@@ -231,17 +221,15 @@
             color: var(--text-muted);
             margin-right: 0.3rem;
         }
-        .cr-bulk-table { table-layout: fixed; min-width: 1100px; }
+        .cr-bulk-table { table-layout: fixed; min-width: 980px; }
         .cr-bulk-table th { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .cr-bulk-table th, .cr-bulk-table td { padding: 0.3rem 0.25rem !important; }
         .cr-bulk-table .cr-col--idx { width: 2rem; }
         .cr-bulk-table .cr-col--date { width: 8.4rem; }
         .cr-bulk-table .cr-col--amount { width: 6.5rem; }
         .cr-bulk-table .cr-col--currency { width: 5.2rem; }
-        .cr-bulk-table .cr-col--company { width: 9rem; }
         .cr-bulk-table .cr-col--period { width: 9.5rem; }
         .cr-bulk-table .cr-col--category { width: 9rem; }
-        .cr-bulk-table .cr-col--flag { width: 3.6rem; }
         .cr-bulk-table .cr-col--remove { width: 2.4rem; }
         .cr-bulk-table .form-select-sm { padding-right: 1.5rem !important; background-position: right 0.4rem center !important; }
         .cr-bulk-table .form-control-sm, .cr-bulk-table .form-select-sm { border-radius: 8px !important; }
@@ -281,16 +269,10 @@
                         name: '',
                         amount: '',
                         currency: this.defaults.currency,
-                        company_id: this.defaults.company_id,
                         period: this.defaults.period,
                         category: '',
                         comment: '',
-                        financially_irrelevant: false,
                         ...overrides,
-                        // z old() checkbox wraca jako "1"/"0"
-                        ...(overrides.financially_irrelevant !== undefined
-                            ? { financially_irrelevant: overrides.financially_irrelevant === true || overrides.financially_irrelevant === '1' || overrides.financially_irrelevant === 1 }
-                            : {}),
                     };
                 },
 
@@ -313,7 +295,6 @@
                     this.rows.forEach((r) => {
                         r.accounting_date = this.defaults.accounting_date;
                         r.currency = this.defaults.currency;
-                        r.company_id = this.defaults.company_id;
                         r.period = this.defaults.period;
                     });
                 },

@@ -506,6 +506,74 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
                 'update' => 'clients.update',
                 'destroy' => 'clients.destroy',
             ]);
+        // KSeF per spółka: podgląd = ksef-invoices.view, certyfikat = ksef-settings.*, pobieranie = ksef-invoices.update
+        Route::get('companies/{company}/ksef', [\App\Http\Controllers\CompanyKsefController::class, 'show'])
+            ->name('companies.ksef.show')
+            ->defaults('resource', 'ksef-invoices');
+        Route::put('companies/{company}/ksef', [\App\Http\Controllers\CompanyKsefController::class, 'update'])
+            ->name('companies.ksef.update')
+            ->defaults('resource', 'ksef-settings');
+        Route::delete('companies/{company}/ksef', [\App\Http\Controllers\CompanyKsefController::class, 'destroy'])
+            ->name('companies.ksef.destroy')
+            ->defaults('resource', 'ksef-settings');
+        Route::post('companies/{company}/ksef/test', [\App\Http\Controllers\CompanyKsefController::class, 'test'])
+            ->name('companies.ksef.test')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'ksef-settings');
+        Route::post('companies/{company}/ksef/sync', [\App\Http\Controllers\CompanyKsefController::class, 'sync'])
+            ->name('companies.ksef.sync')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'ksef-invoices');
+        Route::get('ksef-invoices', [\App\Http\Controllers\KsefInvoiceController::class, 'index'])
+            ->name('ksef-invoices.index')
+            ->defaults('resource', 'ksef-invoices');
+        Route::get('ksef-invoices/{ksefInvoice}', [\App\Http\Controllers\KsefInvoiceController::class, 'show'])
+            ->name('ksef-invoices.show')
+            ->defaults('resource', 'ksef-invoices');
+        Route::get('ksef-invoices/{ksefInvoice}/xml', [\App\Http\Controllers\KsefInvoiceController::class, 'xml'])
+            ->name('ksef-invoices.xml')
+            ->defaults('resource', 'ksef-invoices');
+
+        // Wyciągi bankowe MT940: podgląd = bank-transactions.view, import = bank-statements.update
+        Route::get('bank-transactions', [\App\Http\Controllers\BankTransactionController::class, 'index'])
+            ->name('bank-transactions.index')
+            ->defaults('resource', 'bank-transactions');
+        Route::get('bank-transactions/{bankTransaction}', [\App\Http\Controllers\BankTransactionController::class, 'show'])
+            ->name('bank-transactions.show')
+            ->defaults('resource', 'bank-transactions');
+        Route::get('bank-transactions/{bankTransaction}/invoice', [\App\Http\Controllers\BankTransactionController::class, 'invoice'])
+            ->name('bank-transactions.invoice')
+            ->defaults('resource', 'bank-transactions');
+        Route::get('bank-transactions/{bankTransaction}/splits/{split}/invoice', [\App\Http\Controllers\BankTransactionController::class, 'splitInvoice'])
+            ->name('bank-transactions.splits.invoice')
+            ->defaults('resource', 'bank-transactions');
+        Route::get('cost-matching', [\App\Http\Controllers\CostMatchingController::class, 'index'])
+            ->name('cost-matching.index')
+            ->defaults('resource', 'cost-links');
+        // Rejestruje cost-links.update (akcje Livewire: powiąż / zatwierdź / odrzuć).
+        Route::post('cost-matching/link', [\App\Http\Controllers\CostMatchingController::class, 'linkPermissionStub'])
+            ->name('cost-matching.link')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'cost-links');
+        Route::get('bank-statements/import', [\App\Http\Controllers\BankStatementImportController::class, 'create'])
+            ->name('bank-statements.import')
+            ->defaults('resource', 'bank-statements');
+        Route::post('bank-statements/import', [\App\Http\Controllers\BankStatementImportController::class, 'store'])
+            ->name('bank-statements.store')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'bank-statements');
+        Route::get('companies/{company}/bank', [\App\Http\Controllers\CompanyBankController::class, 'show'])
+            ->name('companies.bank.show')
+            ->defaults('resource', 'bank-transactions');
+        Route::post('companies/{company}/bank/accounts', [\App\Http\Controllers\CompanyBankController::class, 'storeAccount'])
+            ->name('companies.bank.accounts.store')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'bank-statements');
+        Route::put('companies/{company}/bank/accounts/{bankAccount}', [\App\Http\Controllers\CompanyBankController::class, 'updateAccount'])
+            ->name('companies.bank.accounts.update')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'bank-statements');
+
         Route::resource('companies', CompanyController::class);
         Route::resource('company-assignments', CompanyAssignmentController::class);
         // Najmy = część mieszkania (te same uprawnienia co accommodations.*, nie osobny zasób leases.*)
@@ -606,6 +674,9 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->defaults('resource', 'cost-registry');
         Route::get('cost-registry/export-csv', [\App\Http\Controllers\CostRegistryController::class, 'exportCsv'])
             ->name('cost-registry.export-csv')
+            ->defaults('resource', 'cost-registry');
+        Route::get('cost-registry/{cost_registry}/invoice', [\App\Http\Controllers\CostRegistryController::class, 'invoice'])
+            ->name('cost-registry.invoice')
             ->defaults('resource', 'cost-registry');
         Route::resource('cost-registry', \App\Http\Controllers\CostRegistryController::class)
             ->only(['index', 'update']);

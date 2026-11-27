@@ -10,7 +10,9 @@ use App\Livewire\ClientProjectsTimeline;
 use App\Livewire\ClientTabs;
 use App\Models\Client;
 use App\Models\ClientContact;
+use App\Models\Company;
 use App\Models\Employee;
+use App\Models\KsefInvoice;
 use App\Models\Project;
 use App\Models\ProjectAssignment;
 use App\Models\ProjectDemand;
@@ -381,5 +383,45 @@ class ClientCrmTest extends TestCase
             'hours_worked' => $hoursWorked,
             'client_hours' => $clientHours,
         ]);
+    }
+
+    public function test_invoices_tab_lists_ksef_invoices_matched_by_nip(): void
+    {
+        $provider = Client::factory()->serviceProvider()->create([
+            'name' => 'Warsztat FV',
+            'nip' => '5555555555',
+        ]);
+        $company = Company::create(['name' => 'Alfa', 'nip' => '5265877635']);
+
+        KsefInvoice::create([
+            'company_id' => $company->id,
+            'environment' => 'test',
+            'subject_role' => KsefInvoice::ROLE_BUYER,
+            'ksef_number' => '5555555555-20261005-AAAAAAAAAAAA-AF',
+            'invoice_number' => 'FV/CRM/1',
+            'invoice_type' => 'Vat',
+            'issue_date' => '2026-10-05',
+            'seller_nip' => '5555555555',
+            'seller_name' => 'Warsztat FV',
+            'buyer_identifier_type' => 'Nip',
+            'buyer_identifier' => '5265877635',
+            'buyer_name' => 'Alfa',
+            'net_amount' => 100,
+            'gross_amount' => 123,
+            'vat_amount_pln' => 23,
+            'currency' => 'PLN',
+            'invoice_hash' => base64_encode('hash'),
+            'metadata' => [],
+            'xml_status' => KsefInvoice::XML_PENDING,
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(ClientTabs::class, ['client' => $provider])
+            ->assertSee('Faktury')
+            ->set('activeTab', 'invoices')
+            ->assertSee('FV/CRM/1')
+            ->assertSee('Kupujemy')
+            ->assertSee('Alfa')
+            ->assertSee('5555555555-20261005-AAAAAAAAAAAA-AF');
     }
 }

@@ -11,11 +11,11 @@ use App\Models\LogisticsEvent;
 use App\Models\LogisticsEventParticipant;
 use App\Models\ProjectAssignment;
 use App\Models\Role;
-use App\Models\TransportCost;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +25,8 @@ class TransferService
     public function __construct(
         protected AssignmentQueryService $assignmentQueryService,
         protected VehicleAssignmentService $vehicleAssignmentService,
-        protected LocationTrackingService $locationTracking
+        protected LocationTrackingService $locationTracking,
+        protected TransportCostTicketService $transportCostTicketService
     ) {}
 
     /**
@@ -53,6 +54,25 @@ class TransferService
      * }  $data
      */
     public function commitTransfer(array $data): LogisticsEvent
+    {
+        $lock = Cache::lock('transfers.commit.user.'.(auth()->id() ?? 0), 120);
+        if (! $lock->get()) {
+            throw ValidationException::withMessages([
+                'transfer' => 'Zapis transferu już trwa. Odśwież listę transferów zanim spróbujesz ponownie.',
+            ]);
+        }
+
+        try {
+            return $this->commitTransferLocked($data);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function commitTransferLocked(array $data): LogisticsEvent
     {
         return DB::transaction(function () use ($data) {
             $transferDate = $data['transfer_date'] instanceof Carbon
@@ -167,17 +187,14 @@ class TransferService
                     if ($amount <= 0) {
                         continue;
                     }
-                    TransportCost::create([
-                        'logistics_event_id' => $event->id,
-                        'vehicle_id' => null,
-                        'transport_id' => null,
-                        'cost_type' => 'ticket',
+                    $this->transportCostTicketService->upsertTicket($event, $employeeId, [
                         'amount' => $amount,
                         'currency' => strtoupper((string) ($line['currency'] ?? 'PLN')),
                         'cost_date' => $transferDate->toDateString(),
                         'description' => (string) ($line['description'] ?? 'Bilet'),
                         'file_path' => $line['attachment_path'] ?? null,
                         'notes' => isset($line['notes']) && is_string($line['notes']) && $line['notes'] !== '' ? $line['notes'] : null,
+                        'segment_index' => (int) ($line['segment_index'] ?? 0),
                         'created_by' => auth()->id() ?? 1,
                     ]);
                 }

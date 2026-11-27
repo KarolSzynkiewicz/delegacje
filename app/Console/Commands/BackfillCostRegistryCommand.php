@@ -13,9 +13,9 @@ use Illuminate\Console\Command;
  */
 class BackfillCostRegistryCommand extends Command
 {
-    protected $signature = 'cost-registry:backfill';
+    protected $signature = 'cost-registry:backfill {--hydrate : Odśwież kwoty/kategorie z źródeł na istniejących pozycjach}';
 
-    protected $description = 'Dopisz do rejestru kosztów brakujące pozycje dla istniejących kosztów źródłowych';
+    protected $description = 'Dopisz brakujące pozycje rejestru; opcjonalnie hydruj kwoty i taksonomię';
 
     public function handle(CostRegistryService $registry): int
     {
@@ -24,6 +24,11 @@ class BackfillCostRegistryCommand extends Command
 
         foreach ($created as $alias => $count) {
             $this->line(sprintf('%-16s +%d', $labels[$alias] ?? $alias, $count));
+        }
+
+        if ($this->option('hydrate')) {
+            $hydrated = $registry->hydrateMoneyAndTaxonomy();
+            $this->line("Hydracja kwot/kategorii: {$hydrated} pozycji.");
         }
 
         $this->info('Rejestr kosztów: '.CostEntry::query()->count().' pozycji.');

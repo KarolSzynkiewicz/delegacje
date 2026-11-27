@@ -22,7 +22,7 @@ class OfficeHoursService
      *     rangeEnd: Carbon,
      *     days: list<Carbon>,
      *     profiles: Collection<int, OfficeProfile>,
-     *     cells: array<string, array{starts_at: string, ends_at: string, hours: float, location: string}>
+     *     cells: array<string, array{starts_at: string, ends_at: string, hours: float, location: string, notes: string}>
      * }
      */
     public function getMonthlyGrid(string $month, ?int $onlyUserId = null): array
@@ -41,7 +41,7 @@ class OfficeHoursService
      *     rangeEnd: Carbon,
      *     days: list<Carbon>,
      *     profiles: Collection<int, OfficeProfile>,
-     *     cells: array<string, array{starts_at: string, ends_at: string, hours: float, location: string}>
+     *     cells: array<string, array{starts_at: string, ends_at: string, hours: float, location: string, notes: string}>
      * }
      */
     public function getGridForRange(Carbon $rangeStart, Carbon $rangeEnd, ?int $onlyUserId = null): array
@@ -96,6 +96,7 @@ class OfficeHoursService
                     'location' => $day->location instanceof OfficeWorkLocation
                         ? $day->location->value
                         : (string) $day->location,
+                    'notes' => (string) ($day->notes ?? ''),
                 ];
             }
         }
@@ -104,7 +105,7 @@ class OfficeHoursService
     }
 
     /**
-     * @param  array<string, array{starts_at?: mixed, ends_at?: mixed, location?: mixed}>  $cells
+     * @param  array<string, array{starts_at?: mixed, ends_at?: mixed, location?: mixed, notes?: mixed}>  $cells
      */
     public function saveMonthCells(array $cells, ?int $allowedProfileId = null): int
     {
@@ -133,6 +134,7 @@ class OfficeHoursService
 
             $location = $this->normalizeLocation($payload['location'] ?? null);
             $isLeave = $location === OfficeWorkLocation::Leave->value;
+            $notes = $this->normalizeNotes($payload['notes'] ?? null, "cells.{$key}.notes", $errors);
             $startAttr = "cells.{$key}.starts_at";
             $endAttr = "cells.{$key}.ends_at";
 
@@ -145,6 +147,7 @@ class OfficeHoursService
                     'ends_at' => null,
                     'hours' => round(self::STANDARD_DAY_HOURS * $fte, 2),
                     'location' => $location,
+                    'notes' => $notes,
                     'delete' => false,
                 ];
 
@@ -154,8 +157,8 @@ class OfficeHoursService
             $startsAt = $this->normalizeTime($payload['starts_at'] ?? null, $startAttr, $errors);
             $endsAt = $this->normalizeTime($payload['ends_at'] ?? null, $endAttr, $errors);
 
-            // Obie puste = wyczyść dzień. Samo OD lub samo DO = zapis roboczy (np. przyjście → wyjście).
-            if ($startsAt === null && $endsAt === null) {
+            // Puste godziny i brak notatki = wyczyść dzień. Samo OD/DO/notatka = zapis roboczy.
+            if ($startsAt === null && $endsAt === null && $notes === null) {
                 $pending[] = [
                     'profile_id' => $profileId,
                     'date' => $date,
@@ -180,6 +183,7 @@ class OfficeHoursService
                     ? $this->hoursBetween($startsAt, $endsAt)
                     : 0.0,
                 'location' => $location,
+                'notes' => $notes,
                 'delete' => false,
             ];
         }
@@ -210,6 +214,7 @@ class OfficeHoursService
                         'ends_at' => $row['ends_at'],
                         'hours' => $row['hours'],
                         'location' => $row['location'],
+                        'notes' => $row['notes'],
                     ]
                 );
                 $saved++;
@@ -404,5 +409,30 @@ class OfficeHoursService
         $enum = OfficeWorkLocation::tryFrom($value);
 
         return ($enum ?? OfficeWorkLocation::Office)->value;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $errors
+     */
+    private function normalizeNotes(mixed $notes, ?string $attribute = null, array &$errors = []): ?string
+    {
+        if ($notes === null) {
+            return null;
+        }
+
+        $raw = trim((string) $notes);
+        if ($raw === '') {
+            return null;
+        }
+
+        if (mb_strlen($raw) > 2000) {
+            if ($attribute) {
+                $errors[$attribute][] = 'Notatka może mieć max 2000 znaków.';
+            }
+
+            return null;
+        }
+
+        return $raw;
     }
 }

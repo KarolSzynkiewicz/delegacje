@@ -165,7 +165,25 @@ return [
     'cost_registry' => [
         'route' => 'cost-registry.index',
         'icon' => 'bi bi-receipt',
-        'label' => 'Rejestr kosztów',
+        'label' => 'Koszty',
+    ],
+
+    'ksef_invoices' => [
+        'route' => 'ksef-invoices.index',
+        'icon' => 'bi bi-file-earmark-text',
+        'label' => 'Faktury KSeF',
+    ],
+
+    'bank_transactions' => [
+        'route' => 'bank-transactions.index',
+        'icon' => 'bi bi-bank',
+        'label' => 'Wyciągi bankowe',
+    ],
+
+    'cost_matching' => [
+        'route' => 'cost-matching.index',
+        'icon' => 'bi bi-link-45deg',
+        'label' => 'Dopasowania',
     ],
 
     'project_variable_costs' => [

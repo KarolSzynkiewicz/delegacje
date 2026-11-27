@@ -9,7 +9,6 @@ use App\Enums\ClientType;
 use App\Enums\EuropeanCountry;
 use App\Enums\ProjectStatus;
 use App\Models\Client;
-use App\Models\ClientContactAttempt;
 use App\Services\TimeLogService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -95,6 +94,7 @@ class ClientTabs extends Component
             'info' => ['label' => 'Przegląd', 'icon' => 'bi bi-info-circle'],
             'contacts' => ['label' => 'Osoby', 'icon' => 'bi bi-person-lines-fill'],
             'attempts' => ['label' => 'Aktywność', 'icon' => 'bi bi-telephone-outbound'],
+            'invoices' => ['label' => 'Faktury', 'icon' => 'bi bi-file-earmark-text'],
         ];
 
         if ($this->client->canOwnProjects()) {
@@ -631,6 +631,8 @@ class ClientTabs extends Component
         $contacts = collect();
         $attempts = collect();
         $projects = collect();
+        $ksefInvoices = collect();
+        $ksefInvoicesCount = 0;
         $hourDiscrepancies = [];
         $openDiscrepanciesCount = 0;
 
@@ -708,6 +710,11 @@ class ClientTabs extends Component
             $projects = $allProjects;
         }
 
+        $ksefInvoicesCount = $this->client->ksefInvoicesQuery()->count();
+        if ($this->activeTab === 'invoices') {
+            $ksefInvoices = $this->client->relatedKsefInvoices(100);
+        }
+
         if ($this->activeTab === 'comments') {
             $this->client->load(['comments.user']);
         }
@@ -721,6 +728,7 @@ class ClientTabs extends Component
                 'attempts' => $overdueFollowUpsCount > 0
                     ? $overdueFollowUpsCount
                     : ($this->client->contact_attempts_count ?? 0),
+                'invoices' => $ksefInvoicesCount,
                 'projects' => $this->client->projects_count ?? 0,
                 'hour_audit' => $openDiscrepanciesCount,
                 'comments' => $this->client->comments_count ?? 0,
@@ -742,6 +750,8 @@ class ClientTabs extends Component
             'contacts' => $contacts,
             'attempts' => $attempts,
             'projects' => $projects,
+            'ksefInvoices' => $ksefInvoices,
+            'ksefInvoicesCount' => $ksefInvoicesCount,
             'allProjects' => $allProjects,
             'hourDiscrepancies' => $hourDiscrepancies,
             'openDiscrepanciesCount' => $openDiscrepanciesCount,

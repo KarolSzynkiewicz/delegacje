@@ -4,11 +4,13 @@
     /** @var float $hours */
     /** @var \App\Enums\OfficeWorkLocation $locEnum */
     /** @var bool $isLeave */
+    /** @var bool $isOpenShift */
     /** @var float $expectedHours */
     $expectedHours = isset($expectedHours) ? (float) $expectedHours : 8.0;
     if ($expectedHours <= 0) {
         $expectedHours = 8.0;
     }
+    $isOpenShift = (bool) ($isOpenShift ?? false);
 
     $hasRange = ! $isLeave && $starts !== '' && $ends !== '' && $hours > 0;
 
@@ -20,17 +22,24 @@
         return (((int) $m[1] % 12) + ((int) $m[2] / 60)) * 30.0;
     };
 
-    $aStart = $hasRange ? $toAngle($starts) : null;
+    $aStart = ($hasRange || $isOpenShift) ? $toAngle($starts) : null;
     $radius = 34.0;
     $circumference = round(2 * M_PI * $radius, 2);
     $arcLength = 0.0;
     $arcRotation = -90.0;
+    $openMarker = null;
 
     if ($isLeave) {
         $arcLength = $circumference;
     } elseif ($hasRange && $aStart !== null) {
         $arcLength = round(min(1.0, max(0.0, $hours / 12.0)) * $circumference, 2);
         $arcRotation = $aStart - 90.0;
+    } elseif ($isOpenShift && $aStart !== null) {
+        $rad = deg2rad($aStart - 90);
+        $openMarker = [
+            'x' => round(50 + $radius * cos($rad), 2),
+            'y' => round(50 + $radius * sin($rad), 2),
+        ];
     }
 
     $vsNorm = ($hasRange || $isLeave) ? round($hours - $expectedHours, 1) : null;
@@ -48,7 +57,8 @@
     'oh-clock',
     'oh-clock--'.$tone,
     'oh-clock--overnorm' => $isOverNorm,
-    'oh-clock--empty' => ! ($hasRange || $isLeave),
+    'oh-clock--open' => $isOpenShift,
+    'oh-clock--empty' => ! ($hasRange || $isLeave || $isOpenShift),
 ])>
     <svg class="oh-clock__svg" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="oh-clock__face" cx="50" cy="50" r="46" />
@@ -83,6 +93,10 @@
                 stroke-dasharray="{{ $arcLength }} {{ $circumference }}"
                 transform="rotate({{ round($arcRotation, 2) }} 50 50)"
             />
+        @endif
+
+        @if($openMarker)
+            <circle class="oh-clock__open-dot" cx="{{ $openMarker['x'] }}" cy="{{ $openMarker['y'] }}" r="4.5" />
         @endif
     </svg>
 </div>

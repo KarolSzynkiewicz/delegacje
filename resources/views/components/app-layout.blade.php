@@ -44,11 +44,13 @@
                     @if($edgeToEdge)
                         <div class="px-2 px-md-3">
                             <x-work-item-list-nav />
+                            <x-vehicle-list-nav />
                         </div>
                         {{ $slot }}
                     @else
                         <div class="app-page-shell">
                             <x-work-item-list-nav />
+                            <x-vehicle-list-nav />
                             {{ $slot }}
                         </div>
                     @endif

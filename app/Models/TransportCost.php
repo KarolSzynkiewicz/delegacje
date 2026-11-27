@@ -14,6 +14,8 @@ class TransportCost extends Model
         'logistics_event_id',
         'vehicle_id',
         'transport_id',
+        'employee_id',
+        'segment_index',
         'cost_type',
         'amount',
         'currency',
@@ -27,6 +29,7 @@ class TransportCost extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'cost_date' => 'date',
+        'segment_index' => 'integer',
     ];
 
     /**
@@ -67,6 +70,14 @@ class TransportCost extends Model
     public function transport(): BelongsTo
     {
         return $this->belongsTo(Transport::class);
+    }
+
+    /**
+     * Pracownik, którego dotyczy bilet (gdy cost_type = ticket).
+     */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
     }
 
     /**

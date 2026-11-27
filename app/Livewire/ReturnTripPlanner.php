@@ -67,6 +67,9 @@ class ReturnTripPlanner extends Component
 
     public string $errorMessage = '';
 
+    /** Blokada podwójnego submitu zapisu zjazdu */
+    public bool $isSubmittingReturn = false;
+
     public function mount(): void
     {
         $this->returnDate = '';
@@ -715,6 +718,10 @@ class ReturnTripPlanner extends Component
 
     protected function storeReturnTrip(bool $skipIncompleteTickets): void
     {
+        if ($this->isSubmittingReturn) {
+            return;
+        }
+
         $ticketCostsToSave = [];
         if ($this->isPublicTransport) {
             foreach ($this->selectedEmployeeIds as $empId) {
@@ -748,6 +755,8 @@ class ReturnTripPlanner extends Component
                 ];
             }
         }
+
+        $this->isSubmittingReturn = true;
 
         // Store data in session for the controller to pick up
         Session::put('return_trip_v2_data', [

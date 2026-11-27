@@ -1,0 +1,50 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Enums\ServiceActionType;
+use App\Models\ProjectVariableCost;
+use App\Models\TransportCost;
+use App\Models\VehicleRepair;
+use App\Support\CostTaxonomy;
+use Tests\TestCase;
+
+class CostTaxonomyTest extends TestCase
+{
+    public function test_maps_transport_project_and_repair_sources(): void
+    {
+        $transport = new TransportCost(['cost_type' => 'ticket', 'employee_id' => 5]);
+        $this->assertSame('transport.ticket', CostTaxonomy::fromSource($transport));
+        $this->assertSame(['employee', 5], CostTaxonomy::concernableFromSource($transport));
+
+        $project = new ProjectVariableCost(['category' => 'material', 'project_id' => 9]);
+        $this->assertSame('project.material', CostTaxonomy::fromSource($project));
+        $this->assertSame(['project', 9], CostTaxonomy::concernableFromSource($project));
+
+        $repair = new VehicleRepair([
+            'action_type' => ServiceActionType::TIRES,
+            'vehicle_id' => 3,
+        ]);
+        $this->assertSame('fleet.tires', CostTaxonomy::fromSource($repair));
+        $this->assertSame(['vehicle', 3], CostTaxonomy::concernableFromSource($repair));
+    }
+
+    public function test_maps_legacy_fixed_categories(): void
+    {
+        $this->assertSame('rent.office', CostTaxonomy::fromFixedCategory('office'));
+        $this->assertSame('fleet.leasing', CostTaxonomy::fromFixedCategory('leasing'));
+        $this->assertSame('fleet.insurance', CostTaxonomy::fromFixedCategory('insurance'));
+        $this->assertSame(CostTaxonomy::UNCATEGORIZED, CostTaxonomy::fromFixedCategory(null));
+    }
+
+    public function test_leaf_labels_are_grouped(): void
+    {
+        $this->assertStringContainsString('Transport', CostTaxonomy::label('transport.fuel'));
+        $this->assertTrue(CostTaxonomy::isValid('project.tools'));
+        $this->assertTrue(CostTaxonomy::isValid('fleet.leasing'));
+        $this->assertFalse(CostTaxonomy::isValid('transport.parking'));
+        $this->assertFalse(CostTaxonomy::isValid('nope'));
+        $this->assertSame('transport.other', CostTaxonomy::normalizeLeaf('transport.parking'));
+        $this->assertSame('fleet.leasing', CostTaxonomy::normalizeLeaf('transport.leasing'));
+    }
+}

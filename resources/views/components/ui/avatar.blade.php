@@ -18,14 +18,20 @@
     $borderClass = $border ? 'border border-2' : '';
 @endphp
 
+@php
+    $boxStyle = "width: {$sizeValue}; height: {$sizeValue}; min-width: {$sizeValue}; min-height: {$sizeValue}; flex-shrink: 0; aspect-ratio: 1 / 1;";
+@endphp
+
 @if($imageUrl)
-    <img src="{{ $imageUrl }}" 
-         alt="{{ $alt }}" 
-         class="{{ $shapeClass }} {{ $borderClass }}"
-         style="width: {{ $sizeValue }}; height: {{ $sizeValue }}; object-fit: cover;">
+    <img src="{{ $imageUrl }}"
+         alt="{{ $alt }}"
+         class="avatar-ui avatar-ui--image {{ $shapeClass }} {{ $borderClass }}"
+         style="{{ $boxStyle }} object-fit: cover;"
+    >
 @else
-    <div class="avatar-ui {{ $shapeClass }} {{ $borderClass }}" 
-         style="width: {{ $sizeValue }}; height: {{ $sizeValue }};">
+    <div class="avatar-ui {{ $shapeClass }} {{ $borderClass }}"
+         style="{{ $boxStyle }}"
+    >
         <span>{{ $initials }}</span>
     </div>
 @endif

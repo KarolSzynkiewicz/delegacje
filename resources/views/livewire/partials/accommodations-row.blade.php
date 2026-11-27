@@ -7,48 +7,50 @@
     $isFull = $currentCount >= $accommodation->capacity;
     $isOverfilled = $currentCount > $accommodation->capacity;
     $tenure = $accommodation->currentTenure($checkDate);
+    $locationLabel = $accommodation->location?->name
+        ?? ($accommodation->address ?: null);
+    $locationCity = $accommodation->location?->city;
 @endphp
 
 <tr wire:key="accommodation-{{ $accommodation->id }}">
-    <td>
-        <div class="d-flex align-items-center justify-content-center">
-            <x-ui.avatar
-                :image-url="$accommodation->image_path ? $accommodation->image_url : null"
-                :alt="$accommodation->name"
-                :initials="substr($accommodation->name, 0, 2)"
-                size="50px"
-                shape="rounded"
-            />
-        </div>
+    <td class="accommodations-table__photo">
+        <x-ui.avatar
+            :image-url="$accommodation->image_path ? $accommodation->image_url : null"
+            :alt="$accommodation->name"
+            :initials="substr($accommodation->name, 0, 2)"
+            size="40px"
+            shape="rounded"
+        />
     </td>
-    <td class="fw-medium">{{ $accommodation->name }}</td>
-    <td>
-        @if($accommodation->location)
-            <a href="{{ route('locations.show', $accommodation->location) }}" class="text-decoration-none">
-                <span class="fw-medium">{{ $accommodation->location->name }}</span>
-                @if($accommodation->location->city)
-                    <br><small class="text-muted">{{ $accommodation->location->city }}</small>
-                @endif
-            </a>
-        @elseif($accommodation->address)
-            <span class="text-muted small">{{ $accommodation->address }}</span>
-        @else
-            <span class="text-muted">—</span>
+    <td class="accommodations-table__cell accommodations-table__cell--main">
+        <a
+            href="{{ route('accommodations.show', $accommodation) }}"
+            class="table-link fw-semibold accommodations-table__truncate"
+            title="{{ $accommodation->name }}"
+        >
+            {{ $accommodation->name }}
+        </a>
+        @if($accommodation->hasCoordinates())
+            <div class="small text-muted accommodations-table__truncate">
+                <i class="bi bi-geo-alt"></i>
+                {{ number_format((float) $accommodation->latitude, 4) }}, {{ number_format((float) $accommodation->longitude, 4) }}
+            </div>
         @endif
     </td>
-    <td class="d-none d-xl-table-cell">
-        @if($accommodation->hasCoordinates())
-            <a
-                href="https://www.openstreetmap.org/?mlat={{ floatval($accommodation->latitude) }}&mlon={{ floatval($accommodation->longitude) }}&zoom=15"
-                target="_blank"
-                class="text-decoration-none d-inline-flex align-items-center gap-1"
-                style="color: var(--success);"
-            >
-                <i class="bi bi-geo-alt-fill"></i>
-                <small>{{ number_format((float) $accommodation->latitude, 4) }}, {{ number_format((float) $accommodation->longitude, 4) }}</small>
-            </a>
+    <td class="accommodations-table__cell accommodations-table__cell--location">
+        @if($locationLabel)
+            @if($accommodation->location)
+                <a href="{{ route('locations.show', $accommodation->location) }}" class="table-link table-link--muted accommodations-table__truncate" title="{{ $locationLabel }}">
+                    {{ $locationLabel }}
+                </a>
+            @else
+                <span class="accommodations-table__truncate text-muted small" title="{{ $locationLabel }}">{{ $locationLabel }}</span>
+            @endif
+            @if($locationCity)
+                <div class="small text-muted accommodations-table__truncate">{{ $locationCity }}</div>
+            @endif
         @else
-            <small class="text-muted"><i class="bi bi-geo-alt"></i> Brak</small>
+            <span class="text-muted">—</span>
         @endif
     </td>
     <td>
@@ -58,15 +60,13 @@
                 <div class="small text-muted font-mono mt-1">do {{ $coveringLease->end_date->format('d.m.Y') }}</div>
             @endif
         @elseif($tenure === 'ended')
-            <x-ui.badge variant="warning">Najem zakończony</x-ui.badge>
+            <x-ui.badge variant="warning">Zakończony</x-ui.badge>
         @else
             <x-ui.badge variant="secondary">Własny</x-ui.badge>
         @endif
     </td>
     <td>
-        <span class="small {{ $isOverfilled ? 'text-danger fw-bold' : ($isFull ? 'text-success fw-semibold' : 'text-muted') }}">
-            {{ $currentCount }} / {{ $accommodation->capacity }} osób
-        </span>
+        <x-ui.fill-meter :value="$currentCount" :max="$accommodation->capacity" />
     </td>
     <td>
         @if($tenure === 'ended')
@@ -76,14 +76,12 @@
         @elseif($isFull)
             <x-ui.badge variant="warning">Pełne</x-ui.badge>
         @else
-            <x-ui.badge variant="success">Wolne miejsca</x-ui.badge>
+            <x-ui.badge variant="success">Wolne</x-ui.badge>
         @endif
     </td>
-    <td class="text-end">
-        <x-action-buttons
-            viewRoute="{{ route('accommodations.show', $accommodation) }}"
-            editRoute="{{ route('accommodations.edit', $accommodation) }}"
-            deleteRoute="{{ route('accommodations.destroy', $accommodation) }}"
-        />
+    <td class="text-end accommodations-table__actions">
+        <x-ui.button variant="ghost" href="{{ route('accommodations.edit', $accommodation) }}" class="btn-sm" title="Edytuj">
+            <i class="bi bi-pencil"></i>
+        </x-ui.button>
     </td>
 </tr>

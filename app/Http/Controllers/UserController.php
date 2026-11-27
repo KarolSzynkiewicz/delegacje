@@ -135,7 +135,7 @@ class UserController extends Controller
     {
 
         $roles = Role::orderBy('name')->get();
-        $projects = Project::orderBy('name')->get();
+        $projects = Project::query()->with('client:id,name')->orderBy('name')->get();
         $user->load(['roles', 'managedProjects']);
 
         return view('users.edit', compact('user', 'roles', 'projects'));

@@ -35,7 +35,8 @@ class DepartureService
         protected ProjectAssignmentService $projectAssignmentService,
         protected AccommodationAssignmentService $accommodationAssignmentService,
         protected VehicleAssignmentService $vehicleAssignmentService,
-        protected LocationTrackingService $locationTrackingService
+        protected LocationTrackingService $locationTrackingService,
+        protected TransportCostTicketService $transportCostTicketService
     ) {}
 
     /**
@@ -389,16 +390,20 @@ class DepartureService
                 ->each->delete()
                 ->count();
 
-            if ($employeeName) {
-                $tickets = TransportCost::query()
-                    ->where('logistics_event_id', $departure->id)
-                    ->where('cost_type', 'ticket')
-                    ->where('description', 'like', '%'.$employeeName.'%')
-                    ->get();
-                foreach ($tickets as $ticket) {
-                    $ticket->delete();
-                    $result['tickets_deleted']++;
-                }
+            $tickets = TransportCost::query()
+                ->where('logistics_event_id', $departure->id)
+                ->where('cost_type', 'ticket')
+                ->where(function ($q) use ($employeeId, $employeeName) {
+                    $q->where('employee_id', $employeeId);
+                    if ($employeeName) {
+                        $q->orWhere('description', 'like', '%'.$employeeName.'%')
+                            ->orWhere('notes', 'like', '%'.$employeeName.'%');
+                    }
+                })
+                ->get();
+            foreach ($tickets as $ticket) {
+                $ticket->delete();
+                $result['tickets_deleted']++;
             }
 
             foreach (
@@ -982,33 +987,14 @@ class DepartureService
         float $amount,
         string $currency
     ): void {
-        $ticket = TransportCost::query()
-            ->where('logistics_event_id', $departure->id)
-            ->where('cost_type', 'ticket')
-            ->where('description', 'like', '%'.$employee->full_name.'%')
-            ->orderBy('id')
-            ->first();
-
-        $payload = [
+        $this->transportCostTicketService->upsertTicket($departure, (int) $employee->id, [
             'amount' => $amount,
             'currency' => $currency,
             'cost_date' => $departure->event_date->toDateString(),
             'description' => 'Bilet - '.$employee->full_name,
-        ];
-
-        if ($ticket) {
-            $ticket->update($payload);
-
-            return;
-        }
-
-        TransportCost::create(array_merge($payload, [
-            'logistics_event_id' => $departure->id,
-            'cost_type' => 'ticket',
-            'vehicle_id' => null,
-            'transport_id' => null,
+            'segment_index' => 0,
             'created_by' => auth()->id() ?? 1,
-        ]));
+        ]);
     }
 
     protected function assertDepartureMutable(LogisticsEvent $departure): void

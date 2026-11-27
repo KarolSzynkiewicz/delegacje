@@ -11,15 +11,11 @@ use Illuminate\Http\RedirectResponse;
 class ProjectVariableCostController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Lista przeniesiona do wspólnego ekranu Koszty (filtr grupy „projekt”).
      */
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        $costs = ProjectVariableCost::with('project')
-            ->orderBy('created_at', 'desc')
-            ->paginate(20);
-
-        return view('project-variable-costs.index', compact('costs'));
+        return redirect()->route('cost-registry.index', ['categoryGroupFilter' => 'project']);
     }
 
     /**

@@ -52,7 +52,13 @@
 >
     <div class="comment-item__head">
         <div class="comment-item__who">
-            <x-ui.avatar :initials="$comment->user->initials" size="28px" :border="false" />
+            <x-ui.avatar
+                :image-url="$comment->user?->image_url"
+                :alt="$comment->user?->name"
+                :initials="$comment->user?->initials ?? '?'"
+                size="28px"
+                :border="false"
+            />
             <div class="comment-item__meta">
                 <span class="comment-item__name">{{ $comment->user->name }}</span>
                 <span class="comment-item__time">{{ $comment->created_at->format('d.m.Y H:i') }}</span>

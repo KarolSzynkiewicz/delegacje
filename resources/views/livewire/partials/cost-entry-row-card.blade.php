@@ -6,11 +6,17 @@
     $currency = $entry->currency();
     $sourceDate = $entry->sourceDate();
     $context = $entry->sourceContext();
+    $concernableUrl = $entry->concernableUrl();
     $sourceUrl = $entry->sourceUrl();
-    $irrelevant = $entry->financially_irrelevant;
+    $ksefLinks = $entry->activeCostLinks
+        ->filter(fn ($l) => $l->ksef_invoice_id && $l->ksefInvoice)
+        ->unique('ksef_invoice_id');
+    $bankLinks = $entry->activeCostLinks
+        ->filter(fn ($l) => $l->bank_transaction_id && $l->bankTransaction)
+        ->unique('bank_transaction_id');
 @endphp
 
-<x-ui.card @class(['dt-card', 'cr-card', 'cr-card--irrelevant' => $irrelevant]) wire:key="cost-entry-card-{{ $id }}">
+<x-ui.card class="dt-card cr-card" wire:key="cost-entry-card-{{ $id }}">
     <div class="dt-card__title mb-2 d-flex justify-content-between align-items-start gap-2">
         <div class="flex-grow-1 min-w-0">
             <input
@@ -24,11 +30,37 @@
                 @disabled(! $canUpdate)
             >
             @error("rows.$id.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
-            @if($context)
-                <div class="cr-context ps-2 mt-1">{{ $context }}</div>
-            @endif
         </div>
-        <x-ui.badge variant="{{ $entry->sourceBadgeVariant() }}">{{ $entry->source_type_label }}</x-ui.badge>
+    </div>
+
+    <div class="dt-card__row">
+        <span class="dt-card__label">Kategoria</span>
+        <span class="dt-card__value">
+            @php
+                $groupKey = $rows[$id]['category_group'] ?? \App\Support\CostTaxonomy::groupOf($entry->category) ?? 'other';
+                $groupLabel = $categoryGroupOptions[$groupKey] ?? $groupKey;
+                $subLabel = \App\Support\CostTaxonomy::shortLabel($entry->category);
+            @endphp
+            <div class="cr-cat-trigger cr-cat-trigger--readonly" title="Tag z systemu — P&amp;L ustawiasz na wyciągu">
+                <span class="cr-cat-trigger__group">{{ $groupLabel }}</span>
+                <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
+            </div>
+        </span>
+    </div>
+
+    <div class="dt-card__row">
+        <span class="dt-card__label">Dotyczy</span>
+        <span class="dt-card__value">
+            @if($context)
+                @if($concernableUrl)
+                    <a href="{{ $concernableUrl }}" class="cr-link"><span class="cr-link__text">{{ $context }}</span></a>
+                @else
+                    {{ $context }}
+                @endif
+            @else
+                —
+            @endif
+        </span>
     </div>
 
     <div class="dt-card__row">
@@ -44,57 +76,6 @@
     </div>
 
     <div class="dt-card__row">
-        <span class="dt-card__label">Spółka</span>
-        <span class="dt-card__value">
-            <select
-                class="form-select form-select-sm cr-inline w-100 @error("rows.$id.company_id") is-invalid @enderror"
-                wire:model.live="rows.{{ $id }}.company_id"
-                aria-label="Spółka"
-                @disabled(! $canUpdate)
-            >
-                <option value="">— bez spółki —</option>
-                @foreach($companies as $company)
-                    <option value="{{ $company->id }}">{{ $company->name }}</option>
-                @endforeach
-            </select>
-        </span>
-    </div>
-
-    <div class="dt-card__row">
-        <span class="dt-card__label">Miesiąc rozl.</span>
-        <span class="dt-card__value">
-            <select
-                class="form-select form-select-sm cr-inline w-100 @error("rows.$id.period") is-invalid @enderror"
-                wire:model.live="rows.{{ $id }}.period"
-                aria-label="Miesiąc rozliczeniowy"
-                @disabled(! $canUpdate)
-            >
-                @foreach($periodOptions as $value => $label)
-                    <option value="{{ $value }}">{{ $label }}</option>
-                @endforeach
-            </select>
-        </span>
-    </div>
-
-    <div class="dt-card__row">
-        <span class="dt-card__label">Istotny</span>
-        <span class="dt-card__value">
-            <button
-                type="button"
-                class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"
-                wire:click="toggleIrrelevant({{ $id }})"
-                wire:loading.attr="disabled"
-                wire:target="toggleIrrelevant({{ $id }})"
-                role="switch"
-                aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
-                aria-label="Istotny finansowo"
-                @disabled(! $canUpdate)
-            ></button>
-            <span class="small text-muted">{{ $irrelevant ? 'nieistotny — poza sumą' : 'wliczany do sumy' }}</span>
-        </span>
-    </div>
-
-    <div class="dt-card__row">
         <span class="dt-card__label">Komentarz</span>
         <span class="dt-card__value">
             <input
@@ -106,7 +87,34 @@
                 aria-label="Komentarz"
                 @disabled(! $canUpdate)
             >
-            @error("rows.$id.comment")<span class="cr-inline-error">{{ $message }}</span>@enderror
+        </span>
+    </div>
+
+    <div class="dt-card__row">
+        <span class="dt-card__label">KSeF</span>
+        <span class="dt-card__value">
+            @forelse($ksefLinks as $link)
+                <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="cr-link d-block">
+                    <i class="bi bi-file-earmark-text"></i>
+                    <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
+                </a>
+            @empty
+                —
+            @endforelse
+        </span>
+    </div>
+
+    <div class="dt-card__row">
+        <span class="dt-card__label">Bank</span>
+        <span class="dt-card__value">
+            @forelse($bankLinks as $link)
+                <a href="{{ route('bank-transactions.show', $link->bankTransaction) }}" class="cr-link d-block">
+                    <i class="bi bi-bank"></i>
+                    <span class="cr-link__text">{{ $link->bankTransaction->displayTitle() }}</span>
+                </a>
+            @empty
+                —
+            @endforelse
         </span>
     </div>
 

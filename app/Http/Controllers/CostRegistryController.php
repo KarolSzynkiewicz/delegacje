@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -46,31 +47,39 @@ class CostRegistryController extends Controller
 
             fputcsv($out, [
                 'Nazwa',
-                'Kontekst',
-                'Rodzaj',
-                'Spółka',
-                'Miesiąc rozliczeniowy',
+                'Kategoria',
+                'Dotyczy',
                 'Data',
                 'Kwota',
                 'Waluta',
-                'Istotny finansowo',
                 'Komentarz',
+                'KSeF',
+                'Bank',
             ], ';');
 
             foreach ($query->lazy(200) as $entry) {
                 $amount = $entry->amount();
+                $ksef = $entry->activeCostLinks
+                    ->filter(fn ($l) => $l->ksefInvoice)
+                    ->map(fn ($l) => $l->ksefInvoice->invoice_number)
+                    ->unique()
+                    ->implode(', ');
+                $bank = $entry->activeCostLinks
+                    ->filter(fn ($l) => $l->bankTransaction)
+                    ->map(fn ($l) => $l->bankTransaction->displayTitle())
+                    ->unique()
+                    ->implode(', ');
 
                 fputcsv($out, [
                     $entry->name,
+                    $entry->category_label,
                     $entry->sourceContext() ?? '',
-                    $entry->source_type_label,
-                    $entry->company?->name ?? '',
-                    sprintf('%04d-%02d', $entry->period_year, $entry->period_month),
                     $entry->sourceDate()?->format('Y-m-d') ?? '',
                     $amount === null ? '' : number_format($amount, 2, ',', ''),
                     $entry->currency() ?? '',
-                    $entry->financially_irrelevant ? 'nie' : 'tak',
                     $entry->comment ?? '',
+                    $ksef,
+                    $bank,
                 ], ';');
             }
 
@@ -81,9 +90,25 @@ class CostRegistryController extends Controller
     }
 
     /**
+     * Podgląd faktury z otoczki. Plik leży na dysku lokalnym, więc link
+     * z rejestru jest jedyną drogą — i tylko dla kogoś, kto widzi rejestr.
+     */
+    public function invoice(CostEntry $cost_registry): StreamedResponse
+    {
+        abort_unless($cost_registry->hasInvoice(), 404);
+
+        $disk = Storage::disk(CostEntry::INVOICE_DISK);
+        abort_unless($disk->exists($cost_registry->invoice_path), 404);
+
+        $name = str_replace(['"', "\r", "\n"], '', $cost_registry->invoiceLabel());
+
+        return $disk->response($cost_registry->invoice_path, $name);
+    }
+
+    /**
      * Siatka szybkiego dodawania wielu kosztów (jak „Dodaj wiele” kosztów
      * ogólnofirmowych), ale z polami rejestru: spółka, miesiąc rozliczeniowy,
-     * komentarz, nieistotny finansowo. Źródłem jest zawsze koszt ogólnofirmowy
+     * komentarz. Źródłem jest zawsze koszt ogólnofirmowy
      * ({@see FixedCostEntry}) — koszty projektowe / transportu / serwisu wymagają
      * powiązań (projekt, wyjazd, pojazd) i mają własne formularze.
      */
@@ -107,31 +132,31 @@ class CostRegistryController extends Controller
     public function storeMany(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'entries' => ['required', 'array', 'min:1'],
             'entries.*.accounting_date' => ['required', 'date'],
             'entries.*.name' => ['required', 'string', 'max:255'],
             'entries.*.amount' => ['required', 'numeric', 'min:0'],
             'entries.*.currency' => ['required', 'string', 'size:3'],
-            'entries.*.company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'entries.*.period' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             'entries.*.category' => ['nullable', 'string', 'max:64'],
             'entries.*.comment' => ['nullable', 'string', 'max:5000'],
-            'entries.*.financially_irrelevant' => ['nullable', 'boolean'],
         ], [], [
+            'company_id' => 'spółka',
             'entries.*.accounting_date' => 'data',
             'entries.*.name' => 'nazwa',
             'entries.*.amount' => 'kwota',
             'entries.*.currency' => 'waluta',
-            'entries.*.company_id' => 'spółka',
             'entries.*.period' => 'miesiąc rozliczeniowy',
             'entries.*.category' => 'kategoria',
             'entries.*.comment' => 'komentarz',
         ]);
 
         $registry = app(CostRegistryService::class);
+        $companyId = filled($validated['company_id'] ?? null) ? (int) $validated['company_id'] : null;
         $created = 0;
 
-        DB::transaction(function () use ($validated, $registry, &$created) {
+        DB::transaction(function () use ($validated, $registry, $companyId, &$created) {
             foreach ($validated['entries'] as $row) {
                 [$year, $month] = array_map('intval', explode('-', $row['period']));
                 $periodStart = Carbon::create($year, $month, 1)->startOfDay();
@@ -150,11 +175,11 @@ class CostRegistryController extends Controller
                 // Observer już utworzył wrapper — dopisujemy pola rejestru.
                 $entry = $registry->syncFor($source);
                 $entry?->update([
-                    'company_id' => filled($row['company_id'] ?? null) ? (int) $row['company_id'] : null,
+                    'company_id' => $companyId,
                     'period_year' => $year,
                     'period_month' => $month,
                     'comment' => filled($row['comment'] ?? null) ? trim($row['comment']) : null,
-                    'financially_irrelevant' => (bool) ($row['financially_irrelevant'] ?? false),
+                    'financially_irrelevant' => false,
                 ]);
 
                 $created++;

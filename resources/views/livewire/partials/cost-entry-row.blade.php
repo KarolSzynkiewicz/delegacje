@@ -6,13 +6,19 @@
     $currency = $entry->currency();
     $sourceDate = $entry->sourceDate();
     $context = $entry->sourceContext();
+    $concernableUrl = $entry->concernableUrl();
     $sourceUrl = $entry->sourceUrl();
-    $irrelevant = $entry->financially_irrelevant;
+    $ksefLinks = $entry->activeCostLinks
+        ->filter(fn ($l) => $l->ksef_invoice_id && $l->ksefInvoice)
+        ->unique('ksef_invoice_id');
+    $bankLinks = $entry->activeCostLinks
+        ->filter(fn ($l) => $l->bank_transaction_id && $l->bankTransaction)
+        ->unique('bank_transaction_id');
 @endphp
 
 <tr
     wire:key="cost-entry-{{ $id }}"
-    @class(['cr-row', 'cr-row--irrelevant' => $irrelevant])
+    class="cr-row"
     :class="{ 'cr-row--saved': savedId === {{ $id }} }"
 >
     <td class="cr-dim">
@@ -27,42 +33,32 @@
             @disabled(! $canUpdate)
         >
         @error("rows.$id.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
+    </td>
+
+    <td class="cr-dim cr-cat-cell">
+        @php
+            $groupKey = $rows[$id]['category_group'] ?? \App\Support\CostTaxonomy::groupOf($entry->category) ?? 'other';
+            $groupLabel = $categoryGroupOptions[$groupKey] ?? $groupKey;
+            $subLabel = \App\Support\CostTaxonomy::shortLabel($entry->category);
+        @endphp
+        <div class="cr-cat-trigger cr-cat-trigger--readonly" title="Tag z systemu — P&amp;L ustawiasz na wyciągu">
+            <span class="cr-cat-trigger__group">{{ $groupLabel }}</span>
+            <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
+        </div>
+    </td>
+
+    <td class="cr-dim cr-concern-cell">
         @if($context)
-            <div class="cr-context ps-2" title="{{ $context }}">{{ $context }}</div>
+            @if($concernableUrl)
+                <a href="{{ $concernableUrl }}" class="cr-link" title="{{ $context }}">
+                    <span class="cr-link__text">{{ $context }}</span>
+                </a>
+            @else
+                <span class="cr-context" title="{{ $context }}">{{ $context }}</span>
+            @endif
+        @else
+            <span class="text-muted small">—</span>
         @endif
-    </td>
-
-    <td class="cr-dim">
-        <x-ui.badge variant="{{ $entry->sourceBadgeVariant() }}">{{ $entry->source_type_label }}</x-ui.badge>
-    </td>
-
-    <td class="cr-dim">
-        <select
-            class="form-select form-select-sm cr-inline cr-inline--company @error("rows.$id.company_id") is-invalid @enderror"
-            wire:model.live="rows.{{ $id }}.company_id"
-            aria-label="Spółka"
-            @disabled(! $canUpdate)
-        >
-            <option value="">— bez spółki —</option>
-            @foreach($companies as $company)
-                <option value="{{ $company->id }}">{{ $company->name }}</option>
-            @endforeach
-        </select>
-        @error("rows.$id.company_id")<span class="cr-inline-error">{{ $message }}</span>@enderror
-    </td>
-
-    <td class="cr-dim">
-        <select
-            class="form-select form-select-sm cr-inline cr-inline--period @error("rows.$id.period") is-invalid @enderror"
-            wire:model.live="rows.{{ $id }}.period"
-            aria-label="Miesiąc rozliczeniowy"
-            @disabled(! $canUpdate)
-        >
-            @foreach($periodOptions as $value => $label)
-                <option value="{{ $value }}">{{ $label }}</option>
-            @endforeach
-        </select>
-        @error("rows.$id.period")<span class="cr-inline-error">{{ $message }}</span>@enderror
     </td>
 
     <td class="cr-dim">
@@ -78,21 +74,6 @@
         @endif
     </td>
 
-    <td class="text-center">
-        <button
-            type="button"
-            class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"
-            wire:click="toggleIrrelevant({{ $id }})"
-            wire:loading.attr="disabled"
-            wire:target="toggleIrrelevant({{ $id }})"
-            role="switch"
-            aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
-            aria-label="Istotny finansowo"
-            title="{{ $irrelevant ? 'Nieistotny finansowo — kliknij, aby wliczać do sumy' : 'Istotny finansowo — kliknij, aby wyłączyć z sumy' }}"
-            @disabled(! $canUpdate)
-        ></button>
-    </td>
-
     <td class="cr-dim">
         <input
             type="text"
@@ -104,6 +85,44 @@
             @disabled(! $canUpdate)
         >
         @error("rows.$id.comment")<span class="cr-inline-error">{{ $message }}</span>@enderror
+    </td>
+
+    <td class="cr-dim">
+        @if($ksefLinks->isNotEmpty())
+            <div class="cr-links">
+                @foreach($ksefLinks as $link)
+                    <a
+                        href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}"
+                        class="cr-link"
+                        title="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
+                    >
+                        <i class="bi bi-file-earmark-text"></i>
+                        <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
+                    </a>
+                @endforeach
+            </div>
+        @else
+            <span class="text-muted small">—</span>
+        @endif
+    </td>
+
+    <td class="cr-dim">
+        @if($bankLinks->isNotEmpty())
+            <div class="cr-links">
+                @foreach($bankLinks as $link)
+                    <a
+                        href="{{ route('bank-transactions.show', $link->bankTransaction) }}"
+                        class="cr-link"
+                        title="Wyciąg: {{ $link->bankTransaction->displayTitle() }}"
+                    >
+                        <i class="bi bi-bank"></i>
+                        <span class="cr-link__text">{{ $link->bankTransaction->displayTitle() }}</span>
+                    </a>
+                @endforeach
+            </div>
+        @else
+            <span class="text-muted small">—</span>
+        @endif
     </td>
 
     <td class="text-end">

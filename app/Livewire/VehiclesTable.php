@@ -5,7 +5,11 @@ namespace App\Livewire;
 use App\Livewire\Concerns\InteractsWithSortableTable;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
+use App\Support\VehicleListNavigator;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -84,6 +88,7 @@ class VehiclesTable extends Component
         $this->sortField = 'registration_number';
         $this->sortDirection = 'asc';
         $this->resetPage();
+        VehicleListNavigator::forget();
     }
 
     public function paginationView(): string
@@ -96,13 +101,74 @@ class VehiclesTable extends Component
         return ['registration_number', 'brand', 'model'];
     }
 
+    public function vehicleOpenUrl(Vehicle $vehicle): string
+    {
+        return VehicleListNavigator::itemUrl($vehicle);
+    }
+
     public function render()
+    {
+        $checkDate = $this->statusDate ? Carbon::parse($this->statusDate) : now();
+        $query = $this->filteredVehiclesQuery($checkDate);
+        $this->applySortToQuery($query);
+
+        if ($this->locationFilter) {
+            $allVehicles = $query->get();
+            $locationTracker = app(\App\Services\LocationTrackingService::class);
+
+            $filteredVehicles = $allVehicles->filter(function ($vehicle) use ($locationTracker, $checkDate) {
+                $status = $locationTracker->getVehicleLocationStatus($vehicle, $checkDate);
+
+                return match ($this->locationFilter) {
+                    'base' => ! $status['outside_base'] && ! $status['in_transit'],
+                    'transit' => $status['in_transit'],
+                    'field' => $status['outside_base'] && ! $status['in_transit'],
+                    default => true,
+                };
+            })->values();
+
+            $this->rememberVehicleList($filteredVehicles->pluck('id'));
+
+            $currentPage = $this->getPage();
+            $perPage = 10;
+            $vehicles = new LengthAwarePaginator(
+                $filteredVehicles->slice(($currentPage - 1) * $perPage, $perPage)->values(),
+                $filteredVehicles->count(),
+                $perPage,
+                $currentPage,
+                ['path' => request()->url(), 'query' => request()->query()]
+            );
+        } else {
+            $idQuery = clone $query;
+            $this->rememberVehicleList(
+                $idQuery->limit(500)->pluck('vehicles.id')
+            );
+
+            $query->addSelect([
+                'unique_employees_count' => VehicleAssignment::select(DB::raw('count(distinct employee_id)'))
+                    ->whereColumn('vehicle_id', 'vehicles.id')
+                    ->where('start_date', '<=', $checkDate)
+                    ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $checkDate)),
+            ]);
+
+            $vehicles = $query->paginate(10);
+        }
+
+        return view('livewire.vehicles-table', [
+            'vehicles' => $vehicles,
+            'checkDate' => $checkDate,
+        ]);
+    }
+
+    /**
+     * @return Builder<Vehicle>
+     */
+    protected function filteredVehiclesQuery(Carbon $checkDate): Builder
     {
         $query = Vehicle::query();
         if (! $this->showRetired) {
             $query->operational();
         }
-        $checkDate = $this->statusDate ? \Carbon\Carbon::parse($this->statusDate) : now();
 
         if ($this->search) {
             $query->where(function ($q) {
@@ -128,46 +194,37 @@ class VehiclesTable extends Component
             });
         }
 
-        $this->applySortToQuery($query);
+        return $query;
+    }
 
-        if ($this->locationFilter) {
-            $allVehicles = $query->get();
-            $locationTracker = app(\App\Services\LocationTrackingService::class);
+    /**
+     * @param  Collection<int, mixed>|iterable<int, mixed>  $ids
+     */
+    protected function rememberVehicleList(iterable $ids): void
+    {
+        $fingerprint = md5((string) json_encode([
+            'search' => $this->search,
+            'conditionFilter' => $this->conditionFilter,
+            'statusFilter' => $this->statusFilter,
+            'locationFilter' => $this->locationFilter,
+            'statusDate' => $this->statusDate,
+            'showRetired' => $this->showRetired,
+            'sortField' => $this->sortField,
+            'sortDirection' => $this->sortDirection,
+        ]));
 
-            $filteredVehicles = $allVehicles->filter(function ($vehicle) use ($locationTracker, $checkDate) {
-                $status = $locationTracker->getVehicleLocationStatus($vehicle, $checkDate);
-
-                return match ($this->locationFilter) {
-                    'base' => ! $status['outside_base'] && ! $status['in_transit'],
-                    'transit' => $status['in_transit'],
-                    'field' => $status['outside_base'] && ! $status['in_transit'],
-                    default => true,
-                };
-            });
-
-            $currentPage = $this->getPage();
-            $perPage = 10;
-            $vehicles = new LengthAwarePaginator(
-                $filteredVehicles->slice(($currentPage - 1) * $perPage, $perPage)->values(),
-                $filteredVehicles->count(),
-                $perPage,
-                $currentPage,
-                ['path' => request()->url(), 'query' => request()->query()]
-            );
-        } else {
-            $query->addSelect([
-                'unique_employees_count' => VehicleAssignment::select(DB::raw('count(distinct employee_id)'))
-                    ->whereColumn('vehicle_id', 'vehicles.id')
-                    ->where('start_date', '<=', $checkDate)
-                    ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $checkDate)),
-            ]);
-
-            $vehicles = $query->paginate(10);
+        if (VehicleListNavigator::isCurrent($fingerprint)) {
+            return;
         }
 
-        return view('livewire.vehicles-table', [
-            'vehicles' => $vehicles,
-            'checkDate' => $checkDate,
-        ]);
+        $ordered = collect($ids)
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->take(500)
+            ->values()
+            ->all();
+
+        VehicleListNavigator::rememberWithFingerprint($fingerprint, $ordered);
     }
 }

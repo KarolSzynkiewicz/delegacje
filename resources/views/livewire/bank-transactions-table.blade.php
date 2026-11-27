@@ -1,0 +1,978 @@
+<div
+    class="cr-root"
+    x-data="{
+        savedId: null,
+        savedTimer: null,
+        collapsedSplits: {},
+        toggleSplit(id) { this.collapsedSplits[id] = !this.collapsedSplits[id] },
+        isSplitCollapsed(id) { return !!this.collapsedSplits[id] },
+    }"
+    x-on:bank-tx-saved.window="
+        savedId = $event.detail.id;
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(() => savedId = null, 1400);
+    "
+>
+    @php
+        $companyLabels = $companies->pluck('name', 'id');
+        $accountLabels = $accounts->mapWithKeys(fn ($a) => [$a->id => $a->filterLabel()]);
+    @endphp
+
+    <div class="bank-month-nav mb-3" data-cl-reveal-items>
+        <button type="button" class="bank-month-nav__btn" wire:click="previousMonth" title="Poprzedni miesiąc" aria-label="Poprzedni miesiąc">
+            <i class="bi bi-chevron-left"></i>
+        </button>
+        <div class="bank-month-nav__label">
+            <span class="bank-month-nav__hint">Operacje z miesiąca</span>
+            <span class="bank-month-nav__value">{{ $periodLabel }}</span>
+        </div>
+        <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" title="Następny miesiąc" aria-label="Następny miesiąc">
+            <i class="bi bi-chevron-right"></i>
+        </button>
+        @if(! $isCurrentPeriod)
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" wire:click="goToCurrentMonth">
+                Bieżący
+            </button>
+        @endif
+    </div>
+
+    @if(($accountCoverage ?? collect())->isNotEmpty())
+        <div class="bank-coverage mb-3" data-cl-reveal-items>
+            <div class="bank-coverage__hint">Rachunki w miesiącu</div>
+            @foreach($accountCoverage as $row)
+                <button
+                    type="button"
+                    class="bank-coverage__chip {{ $row['imported'] ? 'is-ok' : 'is-missing' }} {{ $accountFilter === (string) $row['id'] ? 'is-active' : '' }}"
+                    wire:click="$set('accountFilter', '{{ $accountFilter === (string) $row['id'] ? '' : $row['id'] }}')"
+                    title="{{ $row['imported'] ? 'Są operacje w tym miesiącu' : 'Brak importu / operacji w tym miesiącu' }}"
+                >
+                    <span class="bank-coverage__dot"></span>
+                    <span class="bank-coverage__label">{{ $row['label'] }}</span>
+                </button>
+            @endforeach
+        </div>
+    @endif
+
+    <div class="bank-totals mb-2" data-cl-reveal-items>
+        <div class="bank-total bank-total--count">
+            <span class="bank-total__label">Operacje</span>
+            <span class="bank-total__value font-mono">{{ $transactions->total() }}</span>
+        </div>
+        @forelse($totals as $row)
+            <div class="bank-total {{ $row->debit_credit === 'D' ? 'bank-total--debit' : 'bank-total--credit' }}"
+                 title="{{ $row->debit_credit === 'D' ? 'Obciążenia' : 'Uznania' }} · {{ $row->ops }} szt.">
+                <span class="bank-total__label">{{ $row->debit_credit === 'D' ? 'Obciążenia' : 'Uznania' }} {{ $row->currency }}</span>
+                <span class="bank-total__value font-mono">{{ number_format((float) $row->total, 2, ',', ' ') }}</span>
+            </div>
+        @empty
+            <div class="bank-total">
+                <span class="bank-total__label">Suma</span>
+                <span class="bank-total__value font-mono text-muted">—</span>
+            </div>
+        @endforelse
+
+        <button
+            type="button"
+            class="bank-total bank-total--btn {{ $unclassifiedDebits > 0 ? 'bank-total--warn' : '' }} {{ $classificationFilter === 'missing' ? 'bank-total--active' : '' }}"
+            wire:click="$set('classificationFilter', '{{ $classificationFilter === 'missing' ? '' : 'missing' }}')"
+            title="Obciążenia bez kategorii (istotne finansowo) — kliknij, aby przefiltrować"
+        >
+            <span class="bank-total__label">Bez kategorii</span>
+            <span class="bank-total__value font-mono">{{ $unclassifiedDebits }}</span>
+        </button>
+    </div>
+
+    <div class="bank-sort-bar mb-2" data-cl-reveal-items>
+        <span class="bank-sort-bar__label">Sortuj:</span>
+        <button
+            type="button"
+            class="bank-sort-bar__btn {{ $sortField === 'value_date' ? 'is-active' : '' }}"
+            wire:click="sortBy('value_date')"
+        >
+            Data
+            <span class="bank-sort-bar__dir" aria-hidden="true">{{ $sortField === 'value_date' && $sortDirection === 'asc' ? '▴' : '▾' }}</span>
+        </button>
+        <span class="bank-sort-bar__sep" aria-hidden="true">|</span>
+        <button
+            type="button"
+            class="bank-sort-bar__btn {{ $sortField === 'amount' ? 'is-active' : '' }}"
+            wire:click="sortBy('amount')"
+        >
+            Kwota
+            <span class="bank-sort-bar__dir" aria-hidden="true">{{ $sortField === 'amount' && $sortDirection === 'asc' ? '▴' : '▾' }}</span>
+        </button>
+    </div>
+
+    <x-data-table :paginator="$transactions" :has-filters="$hasFilters" class="cr-table bank-ops-table">
+        <x-slot:filters>
+            <x-data-table-filters :count="$transactions->total()">
+                <x-data-table-search
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Szukaj: tytuł, kontrahent, IBAN, referencja…"
+                    wide
+                />
+
+                <select wire:model.live="companyFilter" class="form-select form-select-sm" aria-label="Spółka">
+                    <option value="">Spółka</option>
+                    @foreach($companies as $company)
+                        <option value="{{ $company->id }}">{{ $company->name }}</option>
+                    @endforeach
+                </select>
+
+                <select wire:model.live="accountFilter" class="form-select form-select-sm" aria-label="Rachunek">
+                    <option value="">Rachunek</option>
+                    @foreach($accounts as $account)
+                        <option value="{{ $account->id }}">{{ $account->filterLabel() }}</option>
+                    @endforeach
+                </select>
+
+                <select wire:model.live="sideFilter" class="form-select form-select-sm" aria-label="Strona">
+                    <option value="">Strona</option>
+                    <option value="D">Obciążenie</option>
+                    <option value="C">Uznanie</option>
+                </select>
+
+                <select wire:model.live="categoryGroupFilter" class="form-select form-select-sm" aria-label="Grupa">
+                    <option value="">Grupa</option>
+                    @foreach($categoryGroupOptions as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+
+                <select wire:model.live="categoryFilter" class="form-select form-select-sm" aria-label="Kategoria">
+                    <option value="">Kategoria</option>
+                    @foreach($categoryLeafOptions as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+
+                <select wire:model.live="irrelevantFilter" class="form-select form-select-sm" aria-label="Istotność">
+                    <option value="">Istotność</option>
+                    <option value="no">Tylko istotne</option>
+                    <option value="yes">Tylko poza P&amp;L</option>
+                </select>
+
+                <select wire:model.live="classificationFilter" class="form-select form-select-sm" aria-label="Klasyfikacja">
+                    <option value="">Klasyfikacja</option>
+                    <option value="missing">Bez kategorii</option>
+                    <option value="done">Sklasyfikowane</option>
+                </select>
+
+                <select wire:model.live="currencyFilter" class="form-select form-select-sm" aria-label="Waluta">
+                    <option value="">Waluta</option>
+                    @foreach($currencies as $currency)
+                        <option value="{{ $currency }}">{{ $currency }}</option>
+                    @endforeach
+                </select>
+            </x-data-table-filters>
+        </x-slot:filters>
+
+        <x-slot:activeFilters>
+            @if($search !== '')
+                <x-data-table-filter-chip label="Szukaj: {{ $search }}" wire:click="$set('search', '')" />
+            @endif
+            @if($companyFilter !== '')
+                <x-data-table-filter-chip label="Spółka: {{ $companyLabels[(int) $companyFilter] ?? $companyFilter }}" wire:click="$set('companyFilter', '')" />
+            @endif
+            @if($accountFilter !== '')
+                <x-data-table-filter-chip label="Konto: {{ $accountLabels[(int) $accountFilter] ?? $accountFilter }}" wire:click="$set('accountFilter', '')" />
+            @endif
+            @if($sideFilter !== '')
+                <x-data-table-filter-chip label="{{ $sideFilter === 'D' ? 'Obciążenie' : 'Uznanie' }}" wire:click="$set('sideFilter', '')" />
+            @endif
+            @if($categoryGroupFilter !== '')
+                <x-data-table-filter-chip label="Grupa: {{ $categoryGroupOptions[$categoryGroupFilter] ?? $categoryGroupFilter }}" wire:click="$set('categoryGroupFilter', '')" />
+            @endif
+            @if($categoryFilter !== '')
+                <x-data-table-filter-chip label="Kategoria: {{ $categoryLeafOptions[$categoryFilter] ?? $categoryFilter }}" wire:click="$set('categoryFilter', '')" />
+            @endif
+            @if($irrelevantFilter !== '')
+                <x-data-table-filter-chip label="{{ $irrelevantFilter === 'yes' ? 'Poza P&L' : 'Tylko istotne' }}" wire:click="$set('irrelevantFilter', '')" />
+            @endif
+            @if($classificationFilter !== '')
+                <x-data-table-filter-chip label="{{ $classificationFilter === 'missing' ? 'Bez kategorii' : 'Sklasyfikowane' }}" wire:click="$set('classificationFilter', '')" />
+            @endif
+            @if($currencyFilter !== '')
+                <x-data-table-filter-chip label="Waluta: {{ $currencyFilter }}" wire:click="$set('currencyFilter', '')" />
+            @endif
+        </x-slot:activeFilters>
+
+        <x-slot:head>
+            <tr class="bank-ops-head">
+                <th class="bank-zone bank-zone--bank bank-zone--head">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <span class="bank-zone-head__title">Bank — co się stało</span>
+                        <span class="bank-zone-head__hint">tylko odczyt</span>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--pnl bank-zone--head">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <span class="bank-zone-head__title">Klasyfikacja — dashboard</span>
+                        <span class="bank-zone-head__hint">tu edytujesz</span>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--docs bank-zone--head">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <span class="bank-zone-head__title">Faktury</span>
+                        <span class="bank-zone-head__hint">tu edytujesz</span>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--sys bank-zone--head">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <span class="bank-zone-head__title">Kontekst</span>
+                        <span class="bank-zone-head__hint">z systemu</span>
+                    </div>
+                </th>
+            </tr>
+        </x-slot:head>
+
+        <x-slot:body>
+            @foreach($transactions as $transaction)
+                @include('livewire.partials.bank-transaction-row', [
+                    'transaction' => $transaction,
+                    'canUpdate' => $canUpdate,
+                    'categoryGroupOptions' => $categoryGroupOptions,
+                    'concernableTypeOptions' => $concernableTypeOptions,
+                ])
+            @endforeach
+        </x-slot:body>
+
+        <x-slot:cards>
+            @foreach($transactions as $transaction)
+                @include('livewire.partials.bank-transaction-row-card', [
+                    'transaction' => $transaction,
+                    'canUpdate' => $canUpdate,
+                    'categoryGroupOptions' => $categoryGroupOptions,
+                    'concernableTypeOptions' => $concernableTypeOptions,
+                ])
+            @endforeach
+        </x-slot:cards>
+
+        <x-slot:empty>
+            <x-ui.empty-state
+                icon="bank"
+                :message="$hasFilters ? 'Brak operacji spełniających kryteria.' : 'Brak wyciągów. Zaimportuj plik MT940 ze swojego banku.'"
+                :has-filters="$hasFilters"
+                clear-filters-action="wire:clearFilters"
+            />
+        </x-slot:empty>
+    </x-data-table>
+
+    <style>
+        .bank-month-nav {
+            display: inline-flex; align-items: center; gap: 0.55rem;
+            padding: 0.45rem 0.65rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .bank-month-nav__btn {
+            width: 2rem; height: 2rem; border-radius: 10px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-main);
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .bank-month-nav__btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(59, 130, 246, 0.12); }
+        .bank-month-nav__label { display: flex; flex-direction: column; min-width: 9.5rem; padding: 0 0.25rem; }
+        .bank-month-nav__hint {
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.06em;
+            text-transform: uppercase; color: var(--text-muted); line-height: 1.2;
+        }
+        .bank-month-nav__value { font-size: 1.05rem; font-weight: 650; line-height: 1.2; }
+
+        .bank-totals { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        .bank-total {
+            display: flex; flex-direction: column; gap: 0.15rem;
+            min-width: 9rem; padding: 0.6rem 0.9rem;
+            border: 1px solid var(--glass-border); border-radius: 14px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .bank-total--btn {
+            cursor: pointer; text-align: left; color: inherit;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .bank-total--btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(255, 255, 255, 0.05); }
+        .bank-total--warn { border-color: rgba(245, 158, 11, 0.45); }
+        .bank-total--active { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.12); }
+        .bank-total--debit { border-color: rgba(239, 68, 68, 0.35); }
+        .bank-total--credit { border-color: rgba(34, 197, 94, 0.35); }
+        .bank-total__label {
+            font-size: 0.66rem; font-weight: 650; letter-spacing: 0.06em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-total__value { font-size: 1.15rem; font-weight: 600; }
+        .bank-row-link { color: var(--text-main); text-decoration: none; }
+        .bank-row-link:hover { color: var(--primary); }
+        .bank-amount--debit { color: #f87171; }
+        .bank-amount--credit { color: #4ade80; }
+        .bank-op-cell { max-width: 16rem; min-width: 10rem; }
+        .bank-op-title {
+            display: block;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .bank-op-type {
+            display: block; margin-top: 0.15rem;
+            font-size: 0.68rem; color: var(--text-muted); line-height: 1.25;
+            max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-account-cell { max-width: 11rem; }
+        .bank-account-cell__name {
+            font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-account-cell__sub {
+            font-size: 0.68rem; line-height: 1.2;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+        .bank-coverage__hint {
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.06em;
+            text-transform: uppercase; color: var(--text-muted); margin-right: 0.25rem;
+        }
+        .bank-coverage__chip {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.35rem 0.65rem; border-radius: 999px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-main); font-size: 0.78rem;
+        }
+        .bank-coverage__chip.is-ok { border-color: rgba(34, 197, 94, 0.35); }
+        .bank-coverage__chip.is-missing { border-color: rgba(245, 158, 11, 0.4); }
+        .bank-coverage__chip.is-active { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.5); }
+        .bank-coverage__dot {
+            width: 0.45rem; height: 0.45rem; border-radius: 50%;
+            background: rgba(245, 158, 11, 0.9);
+        }
+        .bank-coverage__chip.is-ok .bank-coverage__dot { background: rgba(34, 197, 94, 0.95); }
+        .bank-coverage__label { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* 4-strefowy grid — bez poziomego scrolla */
+        .dt-table-card:has(.bank-ops-table) .table-responsive { overflow-x: visible; }
+        .bank-ops-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+        .bank-sort-bar {
+            display: inline-flex; align-items: center; gap: 0.45rem;
+            padding: 0.3rem 0.55rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.03);
+            font-size: 0.78rem;
+        }
+        .bank-sort-bar__label { color: var(--text-muted); font-weight: 650; letter-spacing: 0.03em; }
+        .bank-sort-bar__sep { color: rgba(148, 163, 184, 0.45); }
+        .bank-sort-bar__btn {
+            border: 0; background: transparent; color: var(--text-muted);
+            padding: 0.1rem 0.2rem; font-weight: 600; cursor: pointer;
+        }
+        .bank-sort-bar__btn:hover, .bank-sort-bar__btn.is-active { color: var(--text-main); }
+        .bank-sort-bar__dir { font-size: 0.68rem; margin-left: 0.1rem; opacity: 0.85; }
+
+        .bank-ops-table > thead > tr.bank-ops-head,
+        .bank-ops-table > tbody > tr.bank-ops-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 0.75fr);
+            align-items: stretch;
+        }
+        .bank-ops-table > thead > tr.bank-ops-head > th,
+        .bank-ops-table > tbody > tr.bank-ops-row > td {
+            display: block;
+            width: auto !important;
+            min-width: 0;
+            padding: 0 !important;
+            border: 0 !important;
+            vertical-align: middle;
+            position: relative;
+        }
+        .bank-ops-table > tbody > tr.bank-ops-row {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .bank-zone {
+            position: relative;
+            min-height: 100%;
+            border-left: 2px solid transparent;
+        }
+        .bank-zone__fade {
+            position: absolute; inset: 0; pointer-events: none;
+            opacity: 0.9;
+        }
+        .bank-zone__body {
+            position: relative; z-index: 1;
+            padding: 0.35rem 0.55rem 0.35rem 0.6rem;
+            min-width: 0;
+            min-height: 0;
+            max-height: none;
+            display: flex;
+            align-items: center;
+        }
+        .bank-ops-table > tbody > tr.bank-ops-row:not(.bank-ops-row--child):not(.bank-ops-row--split-foot) {
+            min-height: 0;
+        }
+        .bank-ops-table > tbody > tr.bank-ops-row:not(.bank-ops-row--parent):not(.bank-ops-row--child):not(.bank-ops-row--split-foot) .bank-zone__body {
+            min-height: 64px;
+            max-height: 80px;
+        }
+        .bank-zone--bank { border-left-color: rgba(148, 163, 184, 0.55); }
+        .bank-zone--bank .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0));
+        }
+        .bank-zone--pnl { border-left-color: rgba(245, 158, 11, 0.7); }
+        .bank-zone--pnl .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0));
+        }
+        .bank-zone--docs { border-left-color: rgba(148, 163, 184, 0.4); }
+        .bank-zone--docs .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0));
+        }
+        .bank-zone--sys { border-left-color: rgba(45, 212, 191, 0.65); }
+        .bank-zone--sys .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(45, 212, 191, 0.14), rgba(45, 212, 191, 0));
+        }
+        .bank-zone--head { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+        .bank-zone-head {
+            display: flex; align-items: baseline; justify-content: space-between; gap: 0.55rem;
+            padding: 0.4rem 0.65rem 0.4rem 0.7rem;
+            width: 100%;
+        }
+        .bank-zone-head__title {
+            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em;
+            text-transform: uppercase; color: var(--text-main);
+            min-width: 0;
+        }
+        .bank-zone-head__hint {
+            flex-shrink: 0;
+            font-size: 0.6rem; font-weight: 600; letter-spacing: 0.05em;
+            text-transform: uppercase; color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .bank-zone--pnl .bank-zone-head__title { color: #fbbf24; }
+        .bank-zone--sys .bank-zone-head__title { color: #5eead4; }
+        .bank-zone--head .bank-zone__body { min-height: 0; padding: 0; }
+
+        .cr-row { transition: background 0.4s ease; }
+        .cr-row--saved .bank-zone__body { outline: 1px solid rgba(34, 197, 94, 0.35); border-radius: 8px; }
+        .bank-ops-row--irrelevant { opacity: 0.62; }
+        .cr-card--irrelevant { opacity: 0.65; }
+
+        .bank-bank-grid {
+            display: grid;
+            grid-template-columns: 88px 150px minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
+        }
+        .bank-bank-date { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; min-width: 0; }
+        .bank-bank-date__val { font-size: 0.74rem; color: var(--text-muted); line-height: 1.2; }
+        .bank-bank-amount {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            min-width: 0; justify-content: flex-start;
+        }
+        .bank-bank-amount__val { font-size: 0.88rem; line-height: 1.15; white-space: nowrap; }
+        .bank-bank-amount__ccy { font-size: 0.68rem; color: var(--text-muted); font-weight: 500; margin-left: 0.12rem; }
+        .bank-bank-title { min-width: 0; }
+        .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
+        .bank-op-type { margin-top: 0.08rem; font-size: 0.68rem; line-height: 1.2; }
+        .bank-account-line {
+            margin-top: 0.1rem; font-size: 0.68rem; color: var(--text-muted); line-height: 1.2;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .bank-split-fork {
+            width: 26px; height: 26px; flex: 0 0 26px;
+            display: inline-flex; align-items: center; justify-content: center;
+            border: 1px solid #2dd4bf55;
+            border-radius: 8px;
+            background: transparent;
+            color: #5eead4;
+            opacity: 0.45;
+            padding: 0; line-height: 1;
+            cursor: pointer;
+            transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+        .bank-ops-row:hover .bank-split-fork {
+            opacity: 1;
+            background: rgba(45, 212, 191, 0.1);
+            border-color: rgba(45, 212, 191, 0.55);
+        }
+        .bank-split-badge {
+            display: inline-flex; align-items: center; gap: 0.15rem;
+            border: 1px solid rgba(45, 212, 191, 0.45);
+            background: rgba(45, 212, 191, 0.14);
+            color: #5eead4; border-radius: 999px;
+            font-size: 0.68rem; font-weight: 700;
+            padding: 0.15rem 0.4rem; line-height: 1.2;
+            cursor: pointer; white-space: nowrap;
+        }
+        .bank-split-badge:disabled { cursor: default; opacity: 0.85; }
+        .bank-split-badge__caret { font-size: 0.58rem; opacity: 0.85; }
+
+        .bank-pnl-stack {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 160px;
+            gap: 12px;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
+        }
+        .bank-pnl-cat { display: flex; flex-direction: column; gap: 0.15rem; align-items: flex-start; min-width: 0; }
+        .bank-cat-chip {
+            display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.02rem;
+            width: auto; max-width: 100%; text-align: left;
+            padding: 0.18rem 0.5rem; border-radius: 999px;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--text-main); font-size: 0.74rem; font-weight: 600;
+            cursor: pointer; line-height: 1.15;
+        }
+        .bank-cat-chip--empty {
+            border-style: dashed; border-color: rgba(96, 165, 250, 0.45);
+            background: transparent; color: #93c5fd; border-radius: 10px;
+            flex-direction: row; padding: 0.2rem 0.5rem;
+        }
+        .bank-cat-chip--readonly { cursor: default; }
+        .bank-cat-chip__group { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fbbf24; }
+        .bank-cat-chip__leaf {
+            font-size: 0.74rem; line-height: 1.15; max-width: 100%;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1;
+            overflow: hidden; word-break: break-word;
+        }
+        .bank-concern-line {
+            border: 0; background: transparent; padding: 0; text-align: left;
+            font-size: 0.68rem; color: var(--text-muted); cursor: pointer; line-height: 1.2;
+            max-width: 100%;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1;
+            overflow: hidden; word-break: break-word;
+        }
+        .bank-concern-line:hover { color: #93c5fd; }
+        .bank-concern-line--readonly { cursor: default; }
+        .bank-pnl-meta {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem;
+            width: 160px;
+        }
+        .bank-period-select {
+            width: 160px; min-width: 160px; max-width: 100%;
+            height: 32px;
+            min-height: 32px;
+            font-size: 0.74rem;
+            /* 10px lewy padding; prawy zapas na chevron Bootstrap — inaczej tekst wygląda jak „---” */
+            padding: 0 1.75rem 0 10px !important;
+            line-height: 30px;
+            border: 1px solid var(--glass-border);
+            background-color: rgba(255, 255, 255, 0.03);
+            color: var(--text-main);
+            border-radius: 8px;
+            background-position: right 0.45rem center !important;
+            background-size: 12px 10px !important;
+        }
+        .bank-istotny {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            border: 0; background: transparent; padding: 0; color: var(--text-muted);
+            cursor: pointer; font-size: 0.68rem;
+        }
+        .bank-istotny__label { letter-spacing: 0.02em; }
+        .bank-istotny:disabled { cursor: default; opacity: 0.75; }
+
+        .bank-docs-stack {
+            display: grid;
+            grid-template-columns: 96px minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
+        }
+        .bank-docs-stack:not(:has(.bank-note-input)) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .bank-docs-files { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; width: 96px; }
+        .bank-note-input { width: 100%; min-width: 0; font-size: 0.78rem; }
+        .bank-docs { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+        .bank-docs__item { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+        .bank-docs__unlink, .bank-ctx-card__unlink {
+            border: 0; background: transparent; color: var(--text-muted);
+            padding: 0.1rem 0.25rem; line-height: 1; border-radius: 4px;
+        }
+        .bank-docs__unlink:hover, .bank-ctx-card__unlink:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
+        .bank-docs__add, .bank-ctx__add {
+            display: inline-flex; align-items: center; gap: 0.2rem;
+            border: 1px dashed rgba(148, 163, 184, 0.35);
+            background: transparent; color: var(--text-muted);
+            font-size: 0.72rem; padding: 0.2rem 0.45rem; border-radius: 6px;
+            width: fit-content;
+        }
+        .bank-docs__add:hover, .bank-ctx__add:hover {
+            color: var(--text-main); border-color: rgba(96, 165, 250, 0.55);
+        }
+        .bank-ctx-card__row { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
+        .bank-docs__link, .bank-docs__add,
+        .cr-invoice__link, .cr-invoice__add {
+            display: inline-flex; align-items: center; gap: 0.3rem;
+            min-width: 0; color: var(--text-muted); font-size: 0.78rem;
+            text-decoration: none; cursor: pointer;
+        }
+        .bank-docs__link:hover, .bank-docs__add:hover,
+        .cr-invoice__link:hover, .cr-invoice__add:hover { color: var(--text-main); }
+        .bank-docs__name, .cr-invoice__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cr-invoice { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+        .cr-invoice__remove {
+            flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted);
+            padding: 0 0.15rem; line-height: 1; font-size: 0.7rem;
+        }
+        .cr-invoice__remove:hover { color: #f87171; }
+        .cr-inline {
+            border: 1px solid transparent; background: transparent; color: var(--text-main);
+            padding: 0.25rem 0.4rem; border-radius: 8px; box-shadow: none;
+        }
+        .cr-inline:hover:not(:disabled), .cr-inline:focus {
+            border-color: rgba(96, 165, 250, 0.4); background: rgba(255, 255, 255, 0.04); outline: none;
+        }
+        .cr-inline:disabled { opacity: 0.7; }
+
+        .bank-ctx { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+        .bank-ctx-card {
+            padding: 0.3rem 0.45rem;
+            border-radius: 8px;
+            border: 1px solid rgba(45, 212, 191, 0.28);
+            background: rgba(45, 212, 191, 0.08);
+            min-width: 0;
+        }
+        .bank-ctx-card__tag {
+            font-size: 0.58rem; font-weight: 700; letter-spacing: 0.08em;
+            text-transform: uppercase; color: #5eead4; margin-bottom: 0.15rem;
+        }
+        .bank-ctx-card__title {
+            display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-main);
+            text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        a.bank-ctx-card__title:hover { color: #99f6e4; }
+        .bank-ctx-card__meta {
+            margin-top: 0.12rem; font-size: 0.68rem; color: var(--text-muted);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .bank-pnl-band {
+            border: 1px solid rgba(245, 158, 11, 0.28);
+            background: rgba(245, 158, 11, 0.08);
+            border-radius: 12px;
+            padding: 0.55rem 0.65rem;
+        }
+        .bank-pnl-band__label {
+            font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
+            text-transform: uppercase; color: #fbbf24; margin-bottom: 0.35rem;
+        }
+        .bank-sys-band {
+            border: 1px solid rgba(45, 212, 191, 0.28);
+            background: rgba(45, 212, 191, 0.06);
+            border-radius: 12px;
+            padding: 0.55rem 0.65rem;
+        }
+
+        .cr-toggle {
+            width: 1.85rem; height: 1.05rem;
+            border-radius: 999px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.08);
+            position: relative;
+            padding: 0;
+            transition: background 0.15s ease, border-color 0.15s ease;
+            flex: 0 0 auto;
+        }
+        .cr-toggle::after {
+            content: '';
+            position: absolute; top: 2px; left: 2px;
+            width: calc(1.05rem - 6px); height: calc(1.05rem - 6px);
+            border-radius: 50%;
+            background: var(--text-muted);
+            transition: transform 0.15s ease, background 0.15s ease;
+        }
+        .cr-toggle--on { background: rgba(34, 197, 94, 0.25); border-color: rgba(34, 197, 94, 0.5); }
+        .cr-toggle--on::after { transform: translateX(0.78rem); background: #22c55e; }
+        .cr-toggle:disabled { cursor: default; opacity: 0.7; }
+
+        .cr-manual-hint {
+            font-size: 0.62rem; letter-spacing: 0.04em; text-transform: uppercase;
+            color: var(--text-muted); padding-left: 0.35rem; margin-top: 0.1rem;
+        }
+        .cr-cat-cell { min-width: 9.5rem; max-width: 12rem; }
+        .cr-cat-trigger {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 0.12rem;
+            width: 100%; min-width: 0; text-align: left;
+            padding: 0.35rem 0.5rem; border-radius: 8px;
+            border: 1px solid transparent; background: transparent; color: var(--text-main);
+            cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .cr-cat-trigger:hover, .cr-cat-trigger:focus-visible {
+            border-color: rgba(96, 165, 250, 0.45); background: rgba(255, 255, 255, 0.04); outline: none;
+        }
+        .cr-cat-trigger--readonly { cursor: default; }
+        .cr-cat-trigger__group {
+            font-size: 0.72rem; font-weight: 650; letter-spacing: 0.02em;
+            color: var(--text-main); line-height: 1.2;
+        }
+        .cr-cat-trigger__sub {
+            font-size: 0.78rem; color: var(--text-muted); line-height: 1.25;
+            max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .cr-cat-picker-backdrop {
+            position: fixed; inset: 0; z-index: 1080;
+            display: flex; align-items: center; justify-content: center;
+            padding: max(0.85rem, env(safe-area-inset-top)) 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+            background: rgba(2, 6, 14, 0.72);
+            backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        }
+        .cr-cat-picker-panel {
+            position: relative;
+            width: min(720px, calc(100vw - 1.7rem));
+            max-height: min(88vh, 780px);
+            display: flex; flex-direction: column; overflow: hidden;
+            border-radius: 16px;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.98), rgba(11, 16, 28, 0.98));
+            box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+                0 24px 64px rgba(0, 0, 0, 0.55),
+                0 8px 24px rgba(0, 0, 0, 0.35);
+            color: var(--text-main);
+        }
+        .cr-cat-picker-panel::before {
+            content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            pointer-events: none;
+        }
+        .cr-cat-picker-head {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+            padding: 1rem 1.05rem 0.85rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+            flex-shrink: 0;
+        }
+        .cr-cat-picker-head__title { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+        .cr-cat-picker-head__icon {
+            width: 2.1rem; height: 2.1rem; border-radius: 10px;
+            display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(168, 85, 247, 0.18));
+            border: 1px solid rgba(59, 130, 246, 0.28); color: #93c5fd; font-size: 1rem;
+        }
+        .cr-cat-picker-head h6 {
+            margin: 0; font-size: 0.98rem; font-weight: 650; letter-spacing: -0.01em;
+            line-height: 1.25; color: var(--text-main);
+        }
+        .cr-cat-picker-head__hint { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem; }
+        .cr-cat-picker-body {
+            padding: 0.85rem 1.05rem 1.05rem; overflow-y: auto; overscroll-behavior: contain; min-height: 0;
+        }
+        .cr-cat-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.85rem 1rem;
+        }
+        .cr-cat-picker-col__title {
+            font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+            color: var(--text-muted); padding-bottom: 0.45rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18); margin-bottom: 0.45rem;
+        }
+        .cr-cat-picker-col__leaves { display: flex; flex-direction: column; gap: 0.28rem; }
+        .cr-cat-picker-leaf {
+            display: block; width: 100%; text-align: left;
+            padding: 0.45rem 0.55rem; border-radius: 8px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            background: rgba(255, 255, 255, 0.03); color: var(--text-main);
+            font-size: 0.84rem; font-weight: 550; line-height: 1.25;
+            cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .cr-cat-picker-leaf:hover {
+            border-color: rgba(96, 165, 250, 0.45); background: rgba(59, 130, 246, 0.1);
+        }
+        .cr-cat-picker-leaf--on {
+            border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.16);
+            box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.2) inset;
+        }
+        @media (max-width: 767.98px) {
+            .cr-cat-picker-backdrop { align-items: flex-end; padding: 0; }
+            .cr-cat-picker-panel {
+                width: 100%; max-width: 100%; max-height: min(88vh, 720px);
+                border-radius: 16px 16px 0 0;
+            }
+            .cr-cat-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 420px) {
+            .cr-cat-picker-grid { grid-template-columns: 1fr; }
+        }
+
+        .cr-concern-panel { width: min(560px, calc(100vw - 1.7rem)); }
+        .cr-concern-types { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+        .cr-concern-type {
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-muted);
+            border-radius: 999px;
+            padding: 0.28rem 0.7rem;
+            font-size: 0.75rem;
+            font-weight: 650;
+            cursor: pointer;
+        }
+        .cr-concern-type:hover { color: var(--text-main); border-color: rgba(96, 165, 250, 0.45); }
+        .cr-concern-type--on {
+            color: var(--text-main);
+            border-color: rgba(59, 130, 246, 0.55);
+            background: rgba(59, 130, 246, 0.16);
+        }
+        .cr-concern-list { display: flex; flex-direction: column; gap: 0.28rem; max-height: 18rem; overflow-y: auto; }
+        .cr-concern-cell { position: relative; min-width: 8.5rem; max-width: 12rem; }
+        .cr-concern-open {
+            display: inline-flex; margin-top: 0.2rem; margin-left: 0.35rem;
+            font-size: 0.75rem; color: var(--text-muted);
+        }
+        .cr-concern-open:hover { color: var(--text-main); }
+        .cr-link { color: var(--primary); text-decoration: none; }
+        .cr-link:hover { color: var(--accent); }
+
+        .cr-inline-error { display: block; color: #f87171; font-size: 0.7rem; margin-top: 0.15rem; }
+
+        .bank-parent-pnl {
+            border: 0; background: transparent; padding: 0; text-align: left;
+            color: inherit; cursor: pointer;
+        }
+        .bank-parent-pnl:disabled { cursor: default; opacity: 0.85; }
+        .bank-parent-pnl__hint {
+            font-size: 0.78rem; font-style: italic; color: var(--text-muted);
+        }
+        .bank-parent-pnl:hover:not(:disabled) .bank-parent-pnl__hint { color: #93c5fd; }
+
+        .bank-ops-row--parent .bank-zone { border-bottom: 0; }
+        .bank-ops-row--split-group .bank-zone__body,
+        .bank-ops-row--child .bank-zone__body,
+        .bank-ops-row--split-foot .bank-zone__body {
+            background: rgba(8, 12, 22, 0.35);
+        }
+        .bank-ops-row--child .bank-zone--bank {
+            box-shadow: inset 3px 0 0 rgba(59, 130, 246, 0.75);
+        }
+        .bank-ops-row--child .bank-zone--bank .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(59, 130, 246, 0.16), rgba(59, 130, 246, 0));
+        }
+        .bank-child-remove {
+            border: 0; background: transparent; color: var(--text-muted);
+            padding: 0.15rem 0.3rem; line-height: 1; border-radius: 4px; margin-left: auto;
+        }
+        .bank-child-remove:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
+        .bank-child-bank {
+            display: grid;
+            grid-template-columns: auto minmax(5.5rem, 7rem) minmax(0, 1fr) auto;
+            gap: 0.45rem 0.55rem;
+            align-items: center;
+        }
+        .bank-child-tree {
+            color: rgba(148, 163, 184, 0.75);
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.78rem; line-height: 1; user-select: none;
+        }
+        .bank-child-amount { display: inline-flex; align-items: center; gap: 0.2rem; min-width: 0; }
+        .bank-child-amount__sign { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.84rem; font-weight: 600; line-height: 1; }
+        .bank-child-amount__input {
+            width: 5.5rem; padding: 0.22rem 0.35rem; text-align: right;
+            color: inherit;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.03); border-radius: 8px;
+        }
+        .bank-child-amount__ccy { font-size: 0.68rem; color: var(--text-muted); }
+        .bank-child-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 550; }
+        .bank-child-name {
+            min-width: 0; width: 100%;
+            padding: 0.22rem 0.4rem; font-size: 0.78rem; font-weight: 550;
+            border: 1px solid transparent; background: transparent; border-radius: 8px;
+            color: var(--text-main);
+        }
+        .bank-child-name::placeholder { color: var(--text-muted); opacity: 0.85; }
+        .bank-child-name:hover, .bank-child-name:focus {
+            border-color: var(--glass-border);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .bank-split-foot {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem;
+            padding: 0.1rem 0 0.15rem 1.1rem;
+        }
+        .bank-split-foot__remain { font-size: 0.74rem; color: var(--text-muted); }
+        .bank-split-foot__remain.is-ok strong { color: #4ade80; }
+        .bank-split-foot__remain.is-warn strong { color: #fbbf24; }
+        .bank-split-foot__check { color: #4ade80; margin-left: 0.2rem; font-weight: 700; }
+        .bank-split-foot__add,
+        .bank-split-foot__merge {
+            font-size: 0.74rem; color: #93c5fd !important; text-decoration: none !important;
+        }
+        .bank-split-foot__add:hover,
+        .bank-split-foot__merge:hover { color: #bfdbfe !important; }
+        .bank-split-foot__merge { color: var(--text-muted) !important; }
+        .bank-ops-row--split-foot .bank-zone {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .bank-zone--foot .bank-zone__body { min-height: 0; padding-top: 0.3rem; padding-bottom: 0.4rem; }
+        .bank-ops-row--child .bank-zone__body { min-height: 64px; }
+
+        .bank-split-panel { width: min(760px, calc(100vw - 1.7rem)); }
+        .bank-split-lines { display: flex; flex-direction: column; gap: 0.75rem; }
+        .bank-split-line {
+            padding: 0.75rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .bank-split-line__head {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 0.55rem;
+        }
+        .bank-split-line__idx {
+            font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-card-children { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.65rem; }
+        .bank-card-child {
+            padding: 0.65rem 0.75rem;
+            border: 1px solid rgba(45, 212, 191, 0.25);
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.45);
+        }
+        .bank-card-child__head {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 0.5rem; margin-bottom: 0.45rem;
+        }
+
+        @media (max-width: 1100px) {
+            .bank-ops-table > thead > tr.bank-ops-head,
+            .bank-ops-table > tbody > tr.bank-ops-row {
+                grid-template-columns: 1fr;
+            }
+            .bank-ops-row {
+                margin-bottom: 0.65rem;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 12px;
+                overflow: hidden;
+            }
+            .bank-ops-table > thead { display: none; }
+            .bank-ops-row > .bank-zone[data-zone]::before {
+                content: attr(data-zone);
+                display: block;
+                padding: 0.35rem 0.85rem 0;
+                font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
+                text-transform: uppercase; color: var(--text-muted);
+            }
+            .bank-docs-stack { grid-template-columns: 96px minmax(0, 1fr); }
+            .bank-bank-grid {
+                grid-template-columns: 88px minmax(120px, 150px) minmax(0, 1fr);
+            }
+            .bank-pnl-stack {
+                grid-template-columns: minmax(0, 1fr) 160px;
+            }
+        }
+    </style>
+
+    @include('livewire.partials.bank-category-picker')
+    @include('livewire.partials.bank-concernable-picker')
+    @include('livewire.partials.bank-link-picker')
+</div>

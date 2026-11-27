@@ -55,6 +55,7 @@
                 ])>
                     <div class="app-page-shell">
                         <x-work-item-list-nav />
+                        <x-vehicle-list-nav />
                         @yield('content')
                         @isset($slot)
                             {{ $slot }}

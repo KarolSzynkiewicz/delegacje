@@ -79,7 +79,7 @@ class AccommodationsTableTest extends TestCase
         Livewire::test(AccommodationsTable::class)
             ->set('statusDate', '2026-02-15')
             ->assertSee('Dom Historyczny Testowy')
-            ->assertSee('1 / 2')
+            ->assertSee('1/2')
             ->set('statusDate', '2026-06-01')
             ->assertDontSee('Dom Historyczny Testowy')
             ->set('tenureFilter', 'ended')

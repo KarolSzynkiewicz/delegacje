@@ -65,9 +65,9 @@ return [
         'items' => [
             'dashboard',
             'cost_registry',
-            'fixed_costs',
-            'project_variable_costs',
-            'transport_costs',
+            'cost_matching',
+            'ksef_invoices',
+            'bank_transactions',
         ],
     ],
 

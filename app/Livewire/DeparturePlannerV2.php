@@ -76,6 +76,9 @@ class DeparturePlannerV2 extends Component
     /** Modal: zmiana zakresu dat (zeruje przypisania — nowe okno czasowe / dostępności) */
     public bool $showDateChangeModal = false;
 
+    /** Blokada podwójnego submitu zapisu wyjazdu */
+    public bool $isSubmittingDeparture = false;
+
     public ?string $pendingDepartureDate = null;
 
     public ?string $pendingEndDate = null;
@@ -1055,6 +1058,10 @@ class DeparturePlannerV2 extends Component
 
     public function saveDeparture()
     {
+        if ($this->isSubmittingDeparture) {
+            return;
+        }
+
         // Wyczyść błędy z poprzedniej próby zapisu
         $this->resetErrorBag();
 
@@ -1178,6 +1185,8 @@ class DeparturePlannerV2 extends Component
             $routeDataForSession['route_segments'] = $this->routeSegments;
             $routeDataForSession['merged_own_route_waypoints'] = DepartureRoutePlan::mergeOwnSegmentWaypoints($this->routeSegments);
         }
+
+        $this->isSubmittingDeparture = true;
 
         // Zapisz dane w sesji (route_data może być duże, więc lepiej przez sesję)
         session([

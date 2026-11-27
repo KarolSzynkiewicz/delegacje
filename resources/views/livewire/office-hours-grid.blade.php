@@ -49,7 +49,7 @@
                     {{ $monthStart->format('d.m.Y') }} – {{ $monthEnd->format('d.m.Y') }}
                 @endif
                 <span class="oh-subtitle__sep">·</span>
-                wpisz od–do, godziny policzą się same
+                wpisz <strong>od</strong> przy wejściu — <strong>do</strong> możesz dodać później; godziny policzą się same
             </p>
         </div>
 
@@ -87,7 +87,7 @@
             @endunless
             <button
                 type="button"
-                class="btn btn-sm btn-primary"
+                class="btn btn-sm btn-primary oh-save-btn"
                 wire:click="save"
                 wire:loading.attr="disabled"
             >
@@ -265,13 +265,17 @@
                                     $hasCellErr = $startErr || $endErr;
                                     $starts = $cell['starts_at'] ?? '';
                                     $ends = $cell['ends_at'] ?? '';
+                                    $notes = trim((string) ($cell['notes'] ?? ''));
+                                    $hasNotes = $notes !== '';
+                                    $isOpenShift = ! $isLeave && $starts !== '' && $ends === '';
+                                    $isEndOnly = ! $isLeave && $starts === '' && $ends !== '';
                                     $hasRange = ! $isLeave && $starts !== '' && $ends !== '' && $hours > 0;
-                                    $needsHours = ! $hasRange && ! $isLeave && (
-                                        $locEnum !== OfficeWorkLocation::Office
-                                        || $starts !== ''
-                                        || $ends !== ''
+                                    // Samo OD = świadomy zapis „w toku”; ostrzegaj tylko gdy brakuje OD albo lokalizacja bez godzin.
+                                    $needsHours = ! $hasRange && ! $isLeave && ! $isOpenShift && (
+                                        $isEndOnly
+                                        || $locEnum !== OfficeWorkLocation::Office
                                     );
-                                    $isEmptyDay = ! $hasRange && ! $isLeave && ! $needsHours;
+                                    $isEmptyDay = ! $hasRange && ! $isLeave && ! $needsHours && ! $isOpenShift && ! $hasNotes;
                                     $locIcon = match ($locEnum) {
                                         OfficeWorkLocation::Remote => 'bi-wifi',
                                         OfficeWorkLocation::Leave => 'bi-calendar-x',
@@ -301,6 +305,7 @@
                                                 'oh-day-card--today' => $isToday,
                                                 'oh-day-card--error' => $hasCellErr,
                                                 'oh-day-card--empty' => $isEmptyDay,
+                                                'oh-day-card--open-shift' => $isOpenShift,
                                                 'oh-day-card--needs-hours' => $needsHours,
                                                 'is-open' => $isEmptyDay && $hasCellErr,
                                             ])
@@ -313,6 +318,13 @@
                                                 @focusin="$el.classList.add('is-open')"
                                             @endif
                                         >
+                                            <div class="oh-day-card__daylabel" aria-hidden="true">
+                                                <span class="oh-day-card__daynum">{{ $day->format('d.m') }}</span>
+                                                <span class="oh-day-card__daywd">{{ $day->locale('pl')->isoFormat('dd') }}</span>
+                                                @if($isToday)
+                                                    <span class="oh-day-card__today">dziś</span>
+                                                @endif
+                                            </div>
                                             <div class="oh-day-card__body">
                                                 <div class="oh-week-main">
                                                     <div class="oh-week-clock-col">
@@ -322,6 +334,7 @@
                                                             'hours' => $hours,
                                                             'locEnum' => $locEnum,
                                                             'isLeave' => $isLeave,
+                                                            'isOpenShift' => $isOpenShift,
                                                             'expectedHours' => $dayExpected,
                                                         ])
                                                         <div class="oh-week-hours">
@@ -330,6 +343,12 @@
                                                                 <div class="oh-week-range">urlop</div>
                                                             @elseif($hasRange)
                                                                 <div class="oh-week-total">{{ number_format($hours, 1, ',', '') }}<span class="oh-week-total__unit">h</span></div>
+                                                            @elseif($isOpenShift)
+                                                                <div class="oh-week-empty oh-week-empty--open">
+                                                                    <span class="oh-week-empty__dot oh-week-empty__dot--open" aria-hidden="true"></span>
+                                                                    w toku
+                                                                </div>
+                                                                <div class="oh-week-range">od {{ $starts }}</div>
                                                             @elseif($needsHours)
                                                                 <div class="oh-week-empty oh-week-empty--needs">
                                                                     <span class="oh-week-empty__dot" aria-hidden="true"></span>
@@ -360,13 +379,13 @@
                                                                     <input
                                                                         type="text"
                                                                         inputmode="numeric"
-                                                                        placeholder="—"
+                                                                        placeholder="9:00"
                                                                         maxlength="5"
                                                                         autocomplete="off"
                                                                         @class(['oh-time', 'time-input', 'oh-time--error' => (bool) $startErr])
                                                                         wire:model.blur="cells.{{ $key }}.starts_at"
                                                                         x-on:blur.capture="onTimeBlur($event)"
-                                                                        title="{{ $startErr ?: 'Od' }}"
+                                                                        title="{{ $startErr ?: 'Od — możesz zapisać bez „do”' }}"
                                                                         aria-label="Od"
                                                                     >
                                                                 </label>
@@ -375,14 +394,14 @@
                                                                     <input
                                                                         type="text"
                                                                         inputmode="numeric"
-                                                                        placeholder="—"
+                                                                        placeholder="opcjonalnie"
                                                                         maxlength="5"
                                                                         autocomplete="off"
-                                                                        @class(['oh-time', 'time-input', 'oh-time--error' => (bool) $endErr])
+                                                                        @class(['oh-time', 'time-input', 'oh-time--error' => (bool) $endErr, 'oh-time--optional' => $isOpenShift || ($starts === '' && $ends === '')])
                                                                         wire:model.blur="cells.{{ $key }}.ends_at"
                                                                         x-on:blur.capture="onTimeBlur($event)"
-                                                                        title="{{ $endErr ?: 'Do' }}"
-                                                                        aria-label="Do"
+                                                                        title="{{ $endErr ?: 'Do — opcjonalne przy wejściu, uzupełnij przy wyjściu' }}"
+                                                                        aria-label="Do (opcjonalnie)"
                                                                     >
                                                                 </label>
                                                             </div>
@@ -404,13 +423,24 @@
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                class="oh-day-copy"
-                                                                wire:click="copyPreviousDay('{{ $key }}')"
-                                                                title="Kopiuj z poprzedniego dnia roboczego"
+                                                                @class(['oh-day-note', 'oh-day-note--filled' => $hasNotes])
+                                                                wire:click="openNoteModal('{{ $key }}')"
+                                                                title="{{ $hasNotes ? 'Edytuj notatkę dnia' : 'Dodaj notatkę dnia' }}"
+                                                                aria-label="{{ $hasNotes ? 'Edytuj notatkę dnia' : 'Dodaj notatkę dnia' }}"
                                                             >
-                                                                <i class="bi bi-copy"></i>
+                                                                <i class="bi {{ $hasNotes ? 'bi-sticky-fill' : 'bi-sticky' }}"></i>
                                                             </button>
                                                         </div>
+                                                        @if($hasNotes)
+                                                            <button
+                                                                type="button"
+                                                                class="oh-day-note-preview"
+                                                                wire:click="openNoteModal('{{ $key }}')"
+                                                                title="{{ $notes }}"
+                                                            >
+                                                                {{ \Illuminate\Support\Str::limit($notes, 72) }}
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                 </div>
                                             </div>
@@ -445,26 +475,26 @@
                                         <input
                                             type="text"
                                             inputmode="numeric"
-                                            placeholder="08:00"
+                                            placeholder="od"
                                             maxlength="5"
                                             autocomplete="off"
                                             @class(['oh-time', 'time-input', 'font-mono', 'oh-time--error' => (bool) $startErr])
                                             wire:model.blur="cells.{{ $key }}.starts_at"
                                             x-on:blur.capture="onTimeBlur($event)"
-                                            title="{{ $startErr ?: 'Od — np. 9, 900, 09:00' }}"
+                                            title="{{ $startErr ?: 'Od — możesz zapisać bez „do” (np. 9, 900, 09:00)' }}"
                                             aria-label="Od"
                                         >
                                         <input
                                             type="text"
                                             inputmode="numeric"
-                                            placeholder="16:00"
+                                            placeholder="do?"
                                             maxlength="5"
                                             autocomplete="off"
                                             @class(['oh-time', 'time-input', 'font-mono', 'oh-time--error' => (bool) $endErr])
                                             wire:model.blur="cells.{{ $key }}.ends_at"
                                             x-on:blur.capture="onTimeBlur($event)"
-                                            title="{{ $endErr ?: 'Do — np. 16, 1600, 16:00' }}"
-                                            aria-label="Do"
+                                            title="{{ $endErr ?: 'Do — opcjonalne (np. 16, 1600, 16:00)' }}"
+                                            aria-label="Do (opcjonalnie)"
                                         >
                                         @if($hasCellErr)
                                             <div class="oh-cell__err">{{ $startErr ?: $endErr }}</div>
@@ -514,6 +544,51 @@
                     </tr>
                 </tfoot>
             </table>
+        </div>
+    @endif
+
+    @if($noteModalKey)
+        <div
+            class="modal fade show d-block oh-note-modal"
+            tabindex="-1"
+            role="dialog"
+            aria-modal="true"
+            style="background: rgba(0,0,0,.65);"
+            wire:click.self="closeNoteModal"
+            wire:key="oh-note-modal-{{ $noteModalKey }}"
+        >
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content oh-note-modal__content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title mb-0">Notatka dnia</h5>
+                            <div class="oh-note-modal__date text-muted small">{{ $noteModalLabel }}</div>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" wire:click="closeNoteModal" aria-label="Zamknij"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label" for="oh-note-draft">Komentarz dotyczący pracy</label>
+                        <textarea
+                            id="oh-note-draft"
+                            class="form-control oh-note-modal__textarea"
+                            rows="5"
+                            maxlength="2000"
+                            wire:model="noteDraft"
+                            placeholder="Np. spotkanie z klientem, praca nad X, home office z powodu…"
+                        ></textarea>
+                        @error('noteDraft')
+                            <div class="text-danger small mt-1">{{ $message }}</div>
+                        @enderror
+                        <div class="oh-note-modal__hint text-muted small mt-2">
+                            Zapisz notatkę tutaj, a potem kliknij „Zapisz” na siatce, żeby utrwalić dzień.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" wire:click="closeNoteModal">Anuluj</button>
+                        <button type="button" class="btn btn-primary" wire:click="saveNoteModal">Zapisz notatkę</button>
+                    </div>
+                </div>
+            </div>
         </div>
     @endif
 
@@ -792,6 +867,29 @@
         .oh-day-card--office { border-bottom: 3px solid rgba(34, 197, 94, 0.55); }
         .oh-day-card--remote { border-bottom: 3px solid rgba(56, 189, 248, 0.6); }
         .oh-day-card--leave { border-bottom: 3px solid rgba(168, 85, 247, 0.6); }
+        .oh-day-card__daylabel {
+            display: none;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.45rem 0.65rem 0;
+            font-size: 0.8rem;
+            font-weight: 650;
+            color: #cbd5e1;
+        }
+        .oh-day-card__daynum { font-variant-numeric: tabular-nums; color: #f8fafc; }
+        .oh-day-card__daywd { text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; font-size: 0.72rem; }
+        .oh-day-card__today {
+            margin-left: auto;
+            font-size: 0.62rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 0.12rem 0.4rem;
+            border-radius: 999px;
+            color: #c7d2fe;
+            background: rgba(99, 102, 241, 0.3);
+            border: 1px solid rgba(129, 140, 248, 0.45);
+        }
         .oh-day-card--empty { border-bottom-color: rgba(255,255,255,0.1); cursor: pointer; }
         .oh-day-card--empty:not(.is-open):not(:hover):not(:focus-within) { opacity: 0.55; filter: saturate(0.6); }
         .oh-day-card--empty:not(.is-open):not(:hover):not(:focus-within) .oh-week-main {
@@ -801,6 +899,11 @@
         .oh-day-card--empty.is-open,
         .oh-day-card--empty:hover,
         .oh-day-card--empty:focus-within { opacity: 1; filter: none; cursor: default; }
+        .oh-day-card--open-shift {
+            border-color: rgba(56, 189, 248, 0.55);
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+            background: linear-gradient(165deg, rgba(20, 40, 56, 0.96), rgba(14, 24, 36, 0.94));
+        }
         .oh-day-card--needs-hours {
             border-color: rgba(245, 158, 11, 0.55);
             box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22);
@@ -844,14 +947,22 @@
         .oh-week-total__unit { font-size: 0.75rem; font-weight: 650; color: #e2e8f0; }
         .oh-week-range { font-size: 0.75rem; color: #94a3b8; text-transform: lowercase; }
         .oh-week-empty { font-size: 0.75rem; font-weight: 600; color: #94a3b8; }
-        .oh-week-empty--needs {
+        .oh-week-empty--needs,
+        .oh-week-empty--open {
             display: inline-flex; align-items: center; gap: 0.3rem;
-            color: #fbbf24; font-size: 0.75rem; font-weight: 650;
+            font-size: 0.75rem; font-weight: 650;
         }
+        .oh-week-empty--needs { color: #fbbf24; }
+        .oh-week-empty--open { color: #7dd3fc; }
         .oh-week-empty__dot {
             width: 0.45rem; height: 0.45rem; border-radius: 999px; background: #fbbf24;
             box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); flex-shrink: 0;
         }
+        .oh-week-empty__dot--open {
+            background: #38bdf8;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+        }
+        .oh-time--optional::placeholder { color: #64748b; font-style: italic; }
         .oh-week-delta {
             font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.35rem; border-radius: 999px;
             white-space: nowrap; font-variant-numeric: tabular-nums;
@@ -872,12 +983,48 @@
         .oh-loc-chip--office { color: #86efac; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
         .oh-loc-chip--remote { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.14); }
         .oh-loc-chip--leave { color: #d8b4fe; border-color: rgba(168, 85, 247, 0.5); background: rgba(168, 85, 247, 0.14); }
-        .oh-day-copy {
+        .oh-day-note {
             width: 1.45rem; height: 1.45rem; border-radius: 0.35rem;
             border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04);
             color: #94a3b8; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; font-size: 0.7rem;
         }
-        .oh-day-copy:hover { color: var(--text-main); border-color: rgba(255,255,255,0.25); }
+        .oh-day-note:hover { color: var(--text-main); border-color: rgba(255,255,255,0.25); }
+        .oh-day-note--filled {
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.45);
+            background: rgba(245, 158, 11, 0.14);
+        }
+        .oh-day-note-preview {
+            display: block; width: 100%; margin: 0; padding: 0.25rem 0.35rem;
+            border: 1px dashed rgba(245, 158, 11, 0.35); border-radius: 0.35rem;
+            background: rgba(245, 158, 11, 0.08); color: #fde68a;
+            font-size: 0.72rem; line-height: 1.25; text-align: left; cursor: pointer;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .oh-day-note-preview:hover { border-color: rgba(245, 158, 11, 0.55); color: #fef3c7; }
+        .oh-note-modal__content {
+            background: var(--bg-card, rgba(13, 18, 30, 0.96));
+            border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+            color: var(--text-main, #f1f5f9);
+        }
+        .oh-note-modal .modal-header,
+        .oh-note-modal .modal-footer {
+            border-color: var(--glass-border, rgba(255,255,255,0.1));
+        }
+        .oh-note-modal__date { text-transform: lowercase; }
+        .oh-note-modal__textarea {
+            min-height: 8rem;
+            background: rgba(255,255,255,0.04);
+            border-color: rgba(255,255,255,0.14);
+            color: var(--text-main, #f1f5f9);
+        }
+        .oh-note-modal__textarea:focus {
+            background: rgba(59, 130, 246, 0.08);
+            border-color: rgba(59, 130, 246, 0.55);
+            color: var(--text-main, #f1f5f9);
+            box-shadow: none;
+        }
+        .oh-note-modal__hint { line-height: 1.35; }
 
         /* —— clock —— */
         .oh-clock { display: grid; place-items: center; margin: 0; flex-shrink: 0; width: 4.5rem; height: 4.5rem; }
@@ -888,6 +1035,13 @@
             stroke-dasharray: 3 3; stroke: rgba(255,255,255,0.24); fill: rgba(255,255,255,0.03);
         }
         .oh-clock--empty .oh-clock__track { stroke: rgba(255,255,255,0.12); stroke-dasharray: 4 4; }
+        .oh-clock--open .oh-clock__face { stroke: rgba(56, 189, 248, 0.55); fill: rgba(56, 189, 248, 0.08); }
+        .oh-clock--open .oh-clock__track { stroke: rgba(56, 189, 248, 0.22); }
+        .oh-clock__open-dot {
+            fill: #38bdf8;
+            stroke: rgba(14, 165, 233, 0.9);
+            stroke-width: 1.5;
+        }
         .oh-clock__tick { stroke: rgba(255,255,255,0.35); stroke-width: 1.1; }
         .oh-clock__tick--major { stroke: rgba(255,255,255,0.55); stroke-width: 1.5; }
         .oh-clock__num {
@@ -959,6 +1113,142 @@
             .oh-toolbar__nav, .oh-toolbar__actions { justify-content: flex-start; }
             .oh-kpis { grid-template-columns: repeat(2, 1fr); }
             .oh-table-wrap { max-height: none; }
+        }
+
+        /* Telefon: tydzień jako lista kart (nie 7 kolumn w rzędzie). */
+        @media (max-width: 767.98px) {
+            .oh-root { padding-bottom: 4.75rem; }
+            .oh-title { font-size: 1.15rem; }
+            .oh-title__mode { display: block; margin-top: 0.15rem; }
+            .oh-subtitle { font-size: 0.78rem; line-height: 1.35; }
+            .oh-kpis { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+            .oh-kpi { padding: 0.6rem 0.7rem; }
+            .oh-kpi__value { font-size: 1.15rem; }
+
+            .oh-table-wrap--week { overflow: visible; padding: 0; }
+            .oh-table--week,
+            .oh-table--week thead,
+            .oh-table--week tbody,
+            .oh-table--week tfoot,
+            .oh-table--week tr,
+            .oh-table--week th,
+            .oh-table--week td {
+                display: block;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+            }
+            .oh-table--week { border-spacing: 0; }
+            .oh-table--week thead { display: none; }
+            .oh-table--week tfoot { display: none; }
+            .oh-table--week tbody tr {
+                margin-bottom: 1.1rem;
+                padding-bottom: 0.25rem;
+            }
+            .oh-table--week .oh-sticky.oh-col-person,
+            .oh-table--week tbody td.oh-sticky {
+                position: static !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: none !important;
+                margin-bottom: 0.55rem;
+                background: transparent !important;
+            }
+            .oh-table--week .oh-person-card {
+                min-height: 0;
+                padding: 0.7rem 0.8rem;
+            }
+            .oh-table--week .oh-row--collapsed:not(.is-expanded) .oh-person-card {
+                min-height: 0;
+            }
+            .oh-table--week .oh-cell--tile {
+                padding: 0;
+                margin-bottom: 0.55rem;
+                height: auto !important;
+            }
+            .oh-table--week tbody td.oh-today,
+            .oh-table--week tbody td.oh-weekend {
+                background: transparent !important;
+                box-shadow: none;
+            }
+            .oh-table--week .oh-day-card {
+                min-height: 0;
+            }
+            .oh-day-card__daylabel { display: flex; }
+            .oh-table--week .oh-week-main {
+                grid-template-columns: 5rem 1fr;
+                gap: 0.65rem;
+                align-items: stretch;
+            }
+            .oh-table--week .oh-week-times { gap: 0.4rem; }
+            .oh-table--week .oh-week-time-row {
+                grid-template-columns: 2rem 1fr;
+                gap: 0.45rem;
+            }
+            .oh-table--week .oh-time {
+                min-height: 2.75rem;
+                font-size: 1.05rem;
+                padding: 0.55rem 0.65rem;
+                border-radius: 0.5rem;
+            }
+            .oh-table--week .oh-week-time-label { font-size: 0.8rem; }
+            .oh-table--week .oh-loc-chip {
+                min-height: 2.4rem;
+                font-size: 0.82rem;
+                padding: 0.4rem 0.55rem;
+            }
+            .oh-table--week .oh-day-note {
+                width: 2.4rem;
+                height: 2.4rem;
+                font-size: 0.9rem;
+            }
+            .oh-day-note-preview {
+                white-space: normal;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+            }
+            .oh-table--week .oh-row-collapsed-cell {
+                height: 2.75rem;
+                margin-bottom: 0.45rem;
+            }
+            .oh-day-card--empty:not(.is-open):not(:hover):not(:focus-within) .oh-week-side {
+                display: flex;
+            }
+            .oh-day-card--empty:not(.is-open):not(:hover):not(:focus-within) .oh-week-main {
+                grid-template-columns: 5rem 1fr;
+                justify-items: stretch;
+            }
+            .oh-day-card--empty { opacity: 1; filter: none; cursor: default; }
+
+            /* Widok miesiąca: przewijanie poziome z większymi polami. */
+            .oh-table-wrap:not(.oh-table-wrap--week) {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            .oh-table:not(.oh-table--week) .oh-time {
+                min-height: 2.4rem;
+                font-size: 0.9rem;
+                max-width: 5.2rem;
+            }
+            .oh-table:not(.oh-table--week) .oh-sticky {
+                min-width: 9.5rem;
+                max-width: 11rem;
+            }
+
+            .oh-save-btn {
+                position: fixed;
+                left: 0.85rem;
+                right: 0.85rem;
+                bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
+                z-index: 40;
+                min-height: 3rem;
+                font-size: 1rem;
+                font-weight: 650;
+                border-radius: 0.75rem;
+                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+            }
         }
     </style>
 </div>

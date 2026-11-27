@@ -2,10 +2,17 @@
 
 namespace App\Livewire;
 
+use App\Models\Accommodation;
 use App\Models\Company;
 use App\Models\CostEntry;
+use App\Models\Employee;
+use App\Models\LogisticsEvent;
+use App\Models\Project;
+use App\Models\Vehicle;
 use App\Support\CostRegistryListing;
+use App\Support\CostTaxonomy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -13,12 +20,10 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /**
- * Rejestr kosztów — jedna filtrowalna tablica nad kosztami ogólnofirmowymi,
- * projektowymi, transportu i serwisu, edytowana inline.
+ * Rejestr kosztów systemowych — kontekst do matchingu (nazwa, kategoria, dotyczy, kwota).
  *
- * Każda widoczna pozycja ma swój wpis w `$rows[id]` (nazwa, spółka, miesiąc,
- * komentarz). Zmiana pola w wierszu zapisuje się od razu przez
- * {@see updatedRows()}; kwoty i daty zostają na kartach źródłowych.
+ * Tag kategorii / „dotyczy” pochodzi ze źródła (read-only na liście).
+ * P&L (istotność, FV, spółka z konta, data cash) siedzi na bank_transactions.
  */
 class CostRegistryTable extends Component
 {
@@ -32,6 +37,12 @@ class CostRegistryTable extends Component
 
     #[Url(except: '')]
     public string $sourceTypeFilter = '';
+
+    #[Url(except: '')]
+    public string $categoryGroupFilter = '';
+
+    #[Url(except: '')]
+    public string $categoryFilter = '';
 
     #[Url(except: '')]
     public string $companyFilter = '';
@@ -48,6 +59,9 @@ class CostRegistryTable extends Component
     #[Url(except: '')]
     public string $currencyFilter = '';
 
+    #[Url(except: '')]
+    public string $attachmentFilter = '';
+
     #[Url(except: 'period')]
     public string $sortField = 'period';
 
@@ -55,12 +69,40 @@ class CostRegistryTable extends Component
     public string $sortDirection = 'desc';
 
     /**
-     * Edytowalne pola pozycji z bieżącej strony: id => [name, company_id, period, comment].
+     * Edytowalne pola pozycji z bieżącej strony.
      * `period` to "RRRR-MM" — jeden select zamiast pary rok/miesiąc.
      *
-     * @var array<int, array{name: string, company_id: string, period: string, comment: string}>
+     * @var array<int, array{name: string, company_id: string, period: string, comment: string, category: string, category_group: string}>
      */
     public array $rows = [];
+
+    public bool $showDraft = false;
+
+    /**
+     * Picker kategorii / „dotyczy” tylko dla draftu (nowy koszt ręczny).
+     * Istniejące pozycje mają tagi ze źródła — read-only.
+     */
+    public ?string $categoryPickerFor = null;
+
+    public ?string $concernablePickerFor = null;
+
+    public string $concernablePickerType = 'project';
+
+    public string $concernableSearch = '';
+
+    /** @var array{name: string, amount: string, currency: string, category_group: string, category: string, company_id: string, period: string, comment: string, concernable_type: string, concernable_id: string} */
+    public array $draft = [
+        'name' => '',
+        'amount' => '',
+        'currency' => 'PLN',
+        'category_group' => 'other',
+        'category' => CostTaxonomy::UNCATEGORIZED,
+        'company_id' => '',
+        'period' => '',
+        'comment' => '',
+        'concernable_type' => '',
+        'concernable_id' => '',
+    ];
 
     public function updating(string $property): void
     {
@@ -74,12 +116,15 @@ class CostRegistryTable extends Component
         $this->reset([
             'search',
             'sourceTypeFilter',
-            'companyFilter',
+            'categoryGroupFilter',
+            'categoryFilter',
             'yearFilter',
             'monthFilter',
-            'irrelevantFilter',
             'currencyFilter',
         ]);
+        $this->companyFilter = '';
+        $this->irrelevantFilter = '';
+        $this->attachmentFilter = '';
         $this->resetPage();
     }
 
@@ -87,16 +132,16 @@ class CostRegistryTable extends Component
     {
         return $this->search !== ''
             || $this->sourceTypeFilter !== ''
-            || $this->companyFilter !== ''
+            || $this->categoryGroupFilter !== ''
+            || $this->categoryFilter !== ''
             || $this->yearFilter !== ''
             || $this->monthFilter !== ''
-            || $this->irrelevantFilter !== ''
             || $this->currencyFilter !== '';
     }
 
     public function sortBy(string $field): void
     {
-        if (! in_array($field, ['name', 'period', 'source_type', 'company'], true)) {
+        if (! in_array($field, ['name', 'period', 'category', 'source_type', 'company'], true)) {
             return;
         }
 
@@ -138,17 +183,6 @@ class CostRegistryTable extends Component
                 $entry->update(['name' => $value]);
                 break;
 
-            case 'company_id':
-                $this->validateInline("rows.{$id}.company_id", ['nullable', 'integer', 'exists:companies,id'], 'spółka');
-                $entry->update(['company_id' => $value === '' || $value === null ? null : (int) $value]);
-                break;
-
-            case 'period':
-                $this->validateInline("rows.{$id}.period", ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'], 'miesiąc');
-                [$year, $month] = explode('-', (string) $value);
-                $entry->update(['period_year' => (int) $year, 'period_month' => (int) $month]);
-                break;
-
             case 'comment':
                 $this->validateInline("rows.{$id}.comment", ['nullable', 'string', 'max:5000'], 'komentarz');
                 $entry->update(['comment' => $value === '' || $value === null ? null : $value]);
@@ -161,6 +195,241 @@ class CostRegistryTable extends Component
         $this->dispatch('cost-registry-saved', id: (int) $id, field: $field);
     }
 
+    public function openCategoryPicker(string $for): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless($for === 'draft' && $this->showDraft, 403);
+        $this->concernablePickerFor = null;
+        $this->categoryPickerFor = 'draft';
+    }
+
+    public function closeCategoryPicker(): void
+    {
+        $this->categoryPickerFor = null;
+    }
+
+    public function pickCategory(string $leaf): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless(CostTaxonomy::isValid($leaf), 422);
+        abort_unless($this->categoryPickerFor === 'draft' && $this->showDraft, 400);
+
+        $this->draft['category'] = $leaf;
+        $this->draft['category_group'] = CostTaxonomy::groupOf($leaf) ?? 'other';
+        $this->categoryPickerFor = null;
+    }
+
+    public function openConcernablePicker(string $for): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless($for === 'draft' && $this->showDraft, 403);
+        $this->categoryPickerFor = null;
+        $this->concernablePickerFor = 'draft';
+        $this->concernablePickerType = $this->draft['concernable_type'] !== ''
+            ? $this->draft['concernable_type']
+            : 'project';
+        $this->concernableSearch = '';
+    }
+
+    public function closeConcernablePicker(): void
+    {
+        $this->concernablePickerFor = null;
+        $this->concernableSearch = '';
+    }
+
+    public function setConcernablePickerType(string $type): void
+    {
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        $this->concernablePickerType = $type;
+        $this->concernableSearch = '';
+    }
+
+    public function clearConcernable(): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless($this->concernablePickerFor === 'draft', 400);
+
+        $this->draft['concernable_type'] = '';
+        $this->draft['concernable_id'] = '';
+        $this->concernablePickerFor = null;
+    }
+
+    public function pickConcernable(int $targetId): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless($this->concernablePickerFor === 'draft' && $this->showDraft, 400);
+        $type = $this->concernablePickerType;
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+
+        $modelClass = $this->concernableModelClass($type);
+        abort_unless($modelClass::query()->whereKey($targetId)->exists(), 404);
+
+        $this->draft['concernable_type'] = $type;
+        $this->draft['concernable_id'] = (string) $targetId;
+        $this->concernablePickerFor = null;
+        $this->concernableSearch = '';
+    }
+
+    /**
+     * @return class-string
+     */
+    private function concernableModelClass(string $type): string
+    {
+        return match ($type) {
+            'project' => Project::class,
+            'employee' => Employee::class,
+            'vehicle' => Vehicle::class,
+            'accommodation' => Accommodation::class,
+            'logistics_event' => LogisticsEvent::class,
+            default => throw new \InvalidArgumentException('Unknown concernable type'),
+        };
+    }
+
+    /**
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    protected function concernableOptions(): Collection
+    {
+        if ($this->concernablePickerFor === null) {
+            return collect();
+        }
+
+        $term = trim($this->concernableSearch);
+        $type = $this->concernablePickerType;
+
+        return match ($type) {
+            'project' => Project::query()
+                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+                ->orderBy('name')
+                ->limit(25)
+                ->get(['id', 'name'])
+                ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->name]),
+            'employee' => Employee::query()
+                ->when($term !== '', function ($q) use ($term) {
+                    $q->where(function ($inner) use ($term) {
+                        $inner->where('first_name', 'like', '%'.$term.'%')
+                            ->orWhere('last_name', 'like', '%'.$term.'%')
+                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", ['%'.$term.'%']);
+                    });
+                })
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->limit(25)
+                ->get(['id', 'first_name', 'last_name'])
+                ->map(fn (Employee $e) => ['id' => $e->id, 'label' => $e->full_name]),
+            'vehicle' => Vehicle::query()
+                ->when($term !== '', fn ($q) => $q->where('registration_number', 'like', '%'.$term.'%'))
+                ->orderBy('registration_number')
+                ->limit(25)
+                ->get(['id', 'registration_number'])
+                ->map(fn (Vehicle $v) => ['id' => $v->id, 'label' => $v->registration_number]),
+            'accommodation' => Accommodation::query()
+                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+                ->orderBy('name')
+                ->limit(25)
+                ->get(['id', 'name'])
+                ->map(fn (Accommodation $a) => ['id' => $a->id, 'label' => $a->name ?: ('Mieszkanie #'.$a->id)]),
+            'logistics_event' => LogisticsEvent::query()
+                ->when($term !== '', function ($q) use ($term) {
+                    if (ctype_digit($term)) {
+                        $q->where('id', (int) $term);
+                    } else {
+                        $q->where('notes', 'like', '%'.$term.'%');
+                    }
+                })
+                ->latest('event_date')
+                ->limit(25)
+                ->get(['id', 'event_date', 'type'])
+                ->map(fn (LogisticsEvent $e) => [
+                    'id' => $e->id,
+                    'label' => 'Wyjazd #'.$e->id
+                        .($e->event_date ? ' · '.$e->event_date->format('Y-m-d') : '')
+                        .($e->type ? ' · '.$e->type->label() : ''),
+                ]),
+            default => collect(),
+        };
+    }
+
+    public function startDraft(): void
+    {
+        $this->ensureCanUpdate();
+        $this->showDraft = true;
+        $this->draft = [
+            'name' => '',
+            'amount' => '',
+            'currency' => 'PLN',
+            'category_group' => 'other',
+            'category' => CostTaxonomy::UNCATEGORIZED,
+            'company_id' => '',
+            'period' => now()->format('Y-m'),
+            'comment' => '',
+            'concernable_type' => '',
+            'concernable_id' => '',
+        ];
+        $this->resetErrorBag('draft.*');
+    }
+
+    public function cancelDraft(): void
+    {
+        $this->showDraft = false;
+        $this->resetErrorBag('draft.*');
+    }
+
+    public function saveDraft(): void
+    {
+        $this->ensureCanUpdate();
+
+        $this->draft['amount'] = str_replace([' ', ','], ['', '.'], trim((string) $this->draft['amount']));
+        // Okres/spółka nie są już w UI — kasowo bierzemy „dziś”; P&L i spółka siedzą na wyciągu.
+        $this->draft['period'] = now()->format('Y-m');
+
+        $this->validate([
+            'draft.name' => ['required', 'string', 'max:255'],
+            'draft.amount' => ['required', 'numeric', 'min:0'],
+            'draft.currency' => ['required', 'string', 'size:3'],
+            'draft.category' => ['required', 'string', Rule::in(array_keys(CostTaxonomy::leaves()))],
+            'draft.comment' => ['nullable', 'string', 'max:5000'],
+        ], [], [
+            'draft.name' => 'nazwa',
+            'draft.amount' => 'kwota',
+            'draft.currency' => 'waluta',
+            'draft.category' => 'kategoria',
+            'draft.comment' => 'komentarz',
+        ]);
+
+        [$year, $month] = explode('-', $this->draft['period']);
+        $amount = (float) $this->draft['amount'];
+
+        $concernType = $this->draft['concernable_type'] !== '' ? $this->draft['concernable_type'] : null;
+        $concernId = $this->draft['concernable_id'] !== '' ? (int) $this->draft['concernable_id'] : null;
+        if ($concernType !== null && ! array_key_exists($concernType, CostEntry::concernableTypeOptions())) {
+            $concernType = null;
+            $concernId = null;
+        }
+
+        $entry = CostEntry::create([
+            'source_type' => null,
+            'source_id' => null,
+            'company_id' => null,
+            'name' => trim($this->draft['name']),
+            'amount' => $amount,
+            'currency' => strtoupper(trim($this->draft['currency'])),
+            'incurred_date' => now()->toDateString(),
+            'category' => $this->draft['category'],
+            'concernable_type' => $concernType,
+            'concernable_id' => $concernId,
+            'classification_manual' => true,
+            'period_year' => (int) $year,
+            'period_month' => (int) $month,
+            'financially_irrelevant' => false,
+            'comment' => trim((string) $this->draft['comment']) !== '' ? trim($this->draft['comment']) : null,
+        ]);
+
+        $this->showDraft = false;
+        $this->resetPage();
+        $this->dispatch('cost-registry-saved', id: $entry->id, field: 'create');
+    }
+
     /**
      * @param  list<string|Rule>  $rules
      */
@@ -168,16 +437,6 @@ class CostRegistryTable extends Component
     {
         $this->resetErrorBag($attribute);
         $this->validateOnly($attribute, [$attribute => $rules], [], [$attribute => $label]);
-    }
-
-    public function toggleIrrelevant(int $id): void
-    {
-        $this->ensureCanUpdate();
-
-        $entry = CostEntry::query()->findOrFail($id);
-        $entry->update(['financially_irrelevant' => ! $entry->financially_irrelevant]);
-
-        $this->dispatch('cost-registry-saved', id: $id, field: 'financially_irrelevant');
     }
 
     public function canUpdate(): bool
@@ -199,11 +458,14 @@ class CostRegistryTable extends Component
         return new CostRegistryListing(
             search: $this->search,
             sourceTypeFilter: $this->sourceTypeFilter,
+            categoryGroupFilter: $this->categoryGroupFilter,
+            categoryFilter: $this->categoryFilter,
             companyFilter: $this->companyFilter,
             yearFilter: $this->yearFilter,
             monthFilter: $this->monthFilter,
             irrelevantFilter: $this->irrelevantFilter,
             currencyFilter: $this->currencyFilter,
+            attachmentFilter: $this->attachmentFilter,
             sortField: $this->sortField,
             sortDirection: $this->sortDirection,
         );
@@ -215,57 +477,32 @@ class CostRegistryTable extends Component
     }
 
     /**
-     * Podsumowanie bieżącego filtra: suma per waluta (bez pozycji nieistotnych),
-     * liczba pozycji, ile bez spółki, ile nieistotnych.
+     * Podsumowanie kontekstu systemowego (nie P&L — ten buduje się z wyciągu).
      *
-     * @return array{totals: array<string, float>, count: int, without_company: int, irrelevant: int}
+     * @return array{totals: array<string, float>, count: int}
      */
     protected function summary(): array
     {
         $totals = [];
 
-        $sources = [
-            CostEntry::SOURCE_FIXED => ['fixed_cost_entries', 'amount'],
-            CostEntry::SOURCE_PROJECT => ['project_variable_costs', 'amount'],
-            CostEntry::SOURCE_TRANSPORT => ['transport_costs', 'amount'],
-            CostEntry::SOURCE_REPAIR => ['vehicle_repairs', 'price'],
-        ];
+        $rows = $this->baseQuery()
+            ->whereNotNull('cost_entries.amount')
+            ->groupBy(DB::raw('UPPER(cost_entries.currency)'))
+            ->get([
+                DB::raw('UPPER(cost_entries.currency) as currency'),
+                DB::raw('SUM(cost_entries.amount) as total'),
+            ]);
 
-        foreach ($sources as $alias => [$table, $column]) {
-            if ($this->sourceTypeFilter !== '' && $this->sourceTypeFilter !== $alias) {
-                continue;
-            }
-
-            $rows = $this->baseQuery()
-                ->where('cost_entries.source_type', $alias)
-                ->where('cost_entries.financially_irrelevant', false)
-                ->join($table, "{$table}.id", '=', 'cost_entries.source_id')
-                ->whereNotNull("{$table}.{$column}")
-                ->groupBy(DB::raw("UPPER({$table}.currency)"))
-                ->get([
-                    DB::raw("UPPER({$table}.currency) as currency"),
-                    DB::raw("SUM({$table}.{$column}) as total"),
-                ]);
-
-            foreach ($rows as $row) {
-                $currency = $row->currency ?: 'PLN';
-                $totals[$currency] = round(($totals[$currency] ?? 0.0) + (float) $row->total, 2);
-            }
+        foreach ($rows as $row) {
+            $currency = $row->currency ?: 'PLN';
+            $totals[$currency] = round(($totals[$currency] ?? 0.0) + (float) $row->total, 2);
         }
 
         ksort($totals);
 
-        $counts = $this->baseQuery()
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw('SUM(CASE WHEN cost_entries.company_id IS NULL THEN 1 ELSE 0 END) as without_company')
-            ->selectRaw('SUM(CASE WHEN cost_entries.financially_irrelevant = 1 THEN 1 ELSE 0 END) as irrelevant')
-            ->first();
-
         return [
             'totals' => $totals,
-            'count' => (int) ($counts->total ?? 0),
-            'without_company' => (int) ($counts->without_company ?? 0),
-            'irrelevant' => (int) ($counts->irrelevant ?? 0),
+            'count' => (int) $this->baseQuery()->count(),
         ];
     }
 
@@ -297,12 +534,19 @@ class CostRegistryTable extends Component
         // więc nic nie ginie, a wiersz zawsze pokazuje stan po walidacji.
         $this->rows = [];
         foreach ($entries as $entry) {
+            $category = (string) ($entry->category ?: CostTaxonomy::UNCATEGORIZED);
             $this->rows[$entry->id] = [
                 'name' => $entry->name,
                 'company_id' => $entry->company_id ? (string) $entry->company_id : '',
                 'period' => sprintf('%04d-%02d', $entry->period_year, $entry->period_month),
                 'comment' => (string) ($entry->comment ?? ''),
+                'category' => $category,
+                'category_group' => CostTaxonomy::groupOf($category) ?? 'other',
             ];
+        }
+
+        if ($this->draft['period'] === '') {
+            $this->draft['period'] = now()->format('Y-m');
         }
 
         $bounds = CostEntry::query()
@@ -322,6 +566,11 @@ class CostRegistryTable extends Component
             'periodOptions' => self::periodOptions($years),
             'companies' => $companies,
             'sourceTypeOptions' => CostEntry::sourceTypeOptions(),
+            'categoryGroupOptions' => CostTaxonomy::groups(),
+            'categoryLeafOptions' => CostTaxonomy::leafOptions(),
+            'categoryLeafGroups' => CostTaxonomy::leafOptionsGrouped(),
+            'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
+            'concernableOptions' => $this->concernableOptions(),
             'monthOptions' => CostEntry::monthOptions(),
             'hasFilters' => $this->hasActiveFilters(),
             'canUpdate' => $this->canUpdate(),

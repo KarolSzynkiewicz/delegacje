@@ -89,6 +89,9 @@ class TransferCreateBoard extends Component
 
     public ?string $successBanner = null;
 
+    /** Blokada podwójnego zatwierdzenia transferu */
+    public bool $isCommittingTransfer = false;
+
     // --- Transport bez reassignment ---
     public array $selectedEmployeeIds = [];
 
@@ -1428,6 +1431,10 @@ class TransferCreateBoard extends Component
             return;
         }
 
+        if ($this->isCommittingTransfer) {
+            return;
+        }
+
         $validation = $this->validateTransferBeforeCommit();
         if ($validation !== null) {
             session()->flash('warning', $validation);
@@ -1441,13 +1448,17 @@ class TransferCreateBoard extends Component
             return;
         }
 
+        $this->isCommittingTransfer = true;
+
         try {
             $event = $this->transferService->commitTransfer($this->buildCommitTransferPayload());
         } catch (ValidationException $e) {
+            $this->isCommittingTransfer = false;
             session()->flash('warning', collect($e->errors())->flatten()->first() ?: $e->getMessage());
 
             return;
         } catch (\Throwable $e) {
+            $this->isCommittingTransfer = false;
             session()->flash('warning', $e->getMessage());
 
             return;
@@ -1540,6 +1551,10 @@ class TransferCreateBoard extends Component
 
     public function saveSimpleTransfer(): void
     {
+        if ($this->isCommittingTransfer) {
+            return;
+        }
+
         if ($this->selectedEmployeeIds === []) {
             session()->flash('warning', 'Wybierz co najmniej jednego uczestnika.');
 
@@ -1656,6 +1671,8 @@ class TransferCreateBoard extends Component
             }
         }
 
+        $this->isCommittingTransfer = true;
+
         try {
             $event = $this->transferService->commitTransfer([
                 'employee_ids' => $this->selectedEmployeeIds,
@@ -1678,10 +1695,12 @@ class TransferCreateBoard extends Component
                 'related_departure_id' => $this->relatedDepartureId,
             ]);
         } catch (ValidationException $e) {
+            $this->isCommittingTransfer = false;
             session()->flash('warning', collect($e->errors())->flatten()->first() ?: $e->getMessage());
 
             return;
         } catch (\Throwable $e) {
+            $this->isCommittingTransfer = false;
             session()->flash('warning', $e->getMessage());
 
             return;

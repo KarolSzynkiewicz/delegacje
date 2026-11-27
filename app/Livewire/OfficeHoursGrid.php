@@ -21,10 +21,16 @@ class OfficeHoursGrid extends Component
 
     public bool $onlyMine = false;
 
-    /** @var array<string, array{starts_at: string, ends_at: string, location: string}> */
+    /** @var array<string, array{starts_at: string, ends_at: string, location: string, notes: string}> */
     public array $cells = [];
 
     public string $flash = '';
+
+    public ?string $noteModalKey = null;
+
+    public string $noteDraft = '';
+
+    public string $noteModalLabel = '';
 
     public function mount(?string $month = null, ?string $week = null, ?string $viewMode = null, bool $onlyMine = false): void
     {
@@ -120,6 +126,7 @@ class OfficeHoursGrid extends Component
                 'starts_at' => '',
                 'ends_at' => '',
                 'location' => OfficeWorkLocation::Office->value,
+                'notes' => '',
             ];
         }
 
@@ -134,60 +141,49 @@ class OfficeHoursGrid extends Component
         }
     }
 
-    /**
-     * Skopiuj poprzedni dzień roboczy na wskazaną komórkę.
-     */
-    public function copyPreviousDay(string $key): void
+    public function openNoteModal(string $key): void
     {
-        $service = app(OfficeHoursService::class);
-        try {
-            [$profileId, $date] = (function () use ($service, $key) {
-                if (! preg_match('/^(\d+)_(\d{8})$/', $key, $m)) {
-                    return [null, null];
-                }
-                $ymd = $m[2];
-
-                return [
-                    (int) $m[1],
-                    substr($ymd, 0, 4).'-'.substr($ymd, 4, 2).'-'.substr($ymd, 6, 2),
-                ];
-            })();
-        } catch (\Throwable) {
+        if (! isset($this->cells[$key])) {
             return;
         }
 
-        if (! $profileId || ! $date) {
+        if (! preg_match('/^(\d+)_(\d{8})$/', $key, $m)) {
             return;
         }
 
-        $cursor = Carbon::parse($date)->subDay();
-        for ($i = 0; $i < 14; $i++) {
-            if ($cursor->isWeekend()) {
-                $cursor->subDay();
+        $ymd = $m[2];
+        $date = Carbon::createFromFormat('Ymd', $ymd);
+        $this->noteModalKey = $key;
+        $this->noteDraft = (string) ($this->cells[$key]['notes'] ?? '');
+        $this->noteModalLabel = $date
+            ? $date->locale('pl')->isoFormat('dddd D.MM.YYYY')
+            : $key;
+        $this->resetErrorBag('noteDraft');
+    }
 
-                continue;
-            }
-            $prevKey = $service->cellKey($profileId, $cursor->format('Y-m-d'));
-            $prev = $this->cells[$prevKey] ?? null;
-            if (! $prev) {
-                $cursor->subDay();
+    public function closeNoteModal(): void
+    {
+        $this->noteModalKey = null;
+        $this->noteDraft = '';
+        $this->noteModalLabel = '';
+        $this->resetErrorBag('noteDraft');
+    }
 
-                continue;
-            }
-            $loc = $prev['location'] ?? OfficeWorkLocation::Office->value;
-            $hasTimes = ($prev['starts_at'] ?? '') !== '' && ($prev['ends_at'] ?? '') !== '';
-            $isLeave = $loc === OfficeWorkLocation::Leave->value;
-            if ($hasTimes || $isLeave) {
-                $this->cells[$key] = [
-                    'starts_at' => $prev['starts_at'] ?? '',
-                    'ends_at' => $prev['ends_at'] ?? '',
-                    'location' => $loc,
-                ];
+    public function saveNoteModal(): void
+    {
+        if ($this->noteModalKey === null || ! isset($this->cells[$this->noteModalKey])) {
+            $this->closeNoteModal();
 
-                return;
-            }
-            $cursor->subDay();
+            return;
         }
+
+        $validated = validator(
+            ['noteDraft' => $this->noteDraft],
+            ['noteDraft' => ['nullable', 'string', 'max:2000']]
+        )->validate();
+
+        $this->cells[$this->noteModalKey]['notes'] = trim((string) ($validated['noteDraft'] ?? ''));
+        $this->closeNoteModal();
     }
 
     /**
@@ -239,6 +235,7 @@ class OfficeHoursGrid extends Component
                 'starts_at' => $template['starts_at'] ?? '',
                 'ends_at' => $template['ends_at'] ?? '',
                 'location' => $template['location'] ?? OfficeWorkLocation::Office->value,
+                'notes' => $this->cells[$key]['notes'] ?? '',
             ];
             $copied++;
         }
@@ -403,13 +400,14 @@ class OfficeHoursGrid extends Component
                 $key = $service->cellKey((int) $profile->id, $date);
                 $dayTotals[$date] = ($dayTotals[$date] ?? 0) + ($cellHours[$key] ?? 0);
 
-                $cell = $this->cells[$key] ?? ['starts_at' => '', 'ends_at' => '', 'location' => 'office'];
+                $cell = $this->cells[$key] ?? ['starts_at' => '', 'ends_at' => '', 'location' => 'office', 'notes' => ''];
                 $loc = $cell['location'] ?? 'office';
                 if (
                     ($cellHours[$key] ?? 0) > 0
                     || $loc !== OfficeWorkLocation::Office->value
                     || ($cell['starts_at'] ?? '') !== ''
                     || ($cell['ends_at'] ?? '') !== ''
+                    || trim((string) ($cell['notes'] ?? '')) !== ''
                 ) {
                     $weekHasEntries = true;
                 }
@@ -497,6 +495,7 @@ class OfficeHoursGrid extends Component
                     'starts_at' => $existing['starts_at'] ?? '',
                     'ends_at' => $existing['ends_at'] ?? '',
                     'location' => $existing['location'] ?? OfficeWorkLocation::Office->value,
+                    'notes' => $existing['notes'] ?? '',
                 ];
             }
         }
@@ -516,6 +515,7 @@ class OfficeHoursGrid extends Component
                         'starts_at' => $existing['starts_at'] ?? '',
                         'ends_at' => $existing['ends_at'] ?? '',
                         'location' => $existing['location'] ?? OfficeWorkLocation::Office->value,
+                        'notes' => $existing['notes'] ?? '',
                     ];
                 }
             }

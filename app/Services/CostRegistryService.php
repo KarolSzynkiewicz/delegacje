@@ -7,6 +7,7 @@ use App\Models\FixedCostEntry;
 use App\Models\ProjectVariableCost;
 use App\Models\TransportCost;
 use App\Models\VehicleRepair;
+use App\Support\CostTaxonomy;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -14,20 +15,19 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Utrzymuje rejestr kosztów ({@see CostEntry}) w zgodzie z tabelami źródłowymi.
  *
- * Zasady:
- * - Jedna pozycja źródłowa = jedna otoczka. Powtórny zapis źródła nie nadpisuje
- *   nazwy ani miesiąca w rejestrze (są własnością osoby prowadzącej rejestr);
- *   kwota, waluta i data nie są kopiowane, więc zawsze są świeże.
- * - Zakończona naprawa pojazdu tworzy kopię w `fixed_cost_entries`
- *   ({@see VehicleRepairService}). Do rejestru wchodzi NAPRAWA, a wpis stały,
- *   na który wskazuje `vehicle_repairs.fixed_cost_entry_id`, jest pomijany —
- *   inaczej ten sam rachunek byłby w tablicy dwa razy.
- * - Naprawa bez ceny nie jest kosztem i otoczki nie dostaje.
+ * Faza unifikacji: cost_entries trzyma już kwotę / walutę / datę / kategorię /
+ * „dotyczy”. Stare tabele źródłowe nadal istnieją — przy zapisie źródła
+ * synchronizujemy pola pieniężne i taksonomię (dual-write). Nazwa rejestru,
+ * okres i spółka pozostają własnością osoby prowadzącej rejestr.
+ *
+ * - Zakończona naprawa tworzy kopię w fixed_cost_entries — do rejestru wchodzi
+ *   NAPRAWA, kopia fixed jest pomijana (bez dubli).
+ * - Naprawa bez ceny nie jest kosztem.
  */
 class CostRegistryService
 {
     /**
-     * Dopisz brakującą otoczkę po zapisie źródła (create/update).
+     * Dopisz brakującą pozycję albo odśwież kwotę/kategorię po zapisie źródła.
      */
     public function syncFor(Model $source): ?CostEntry
     {
@@ -51,7 +51,11 @@ class CostRegistryService
         CostEntry::query()
             ->where('source_type', $source->getMorphClass())
             ->where('source_id', $source->getKey())
-            ->delete();
+            ->get()
+            ->each(function (CostEntry $entry) {
+                $entry->deleteInvoiceFile();
+                $entry->delete();
+            });
     }
 
     /**
@@ -88,9 +92,48 @@ class CostRegistryService
         return $created;
     }
 
+    /**
+     * Uzupełnij amount/currency/date/category/concernable na istniejących pozycjach
+     * (migracja unifikacyjna + ponowne uruchomienie z CLI).
+     *
+     * @return int liczba zaktualizowanych wierszy
+     */
+    public function hydrateMoneyAndTaxonomy(): int
+    {
+        $updated = 0;
+
+        CostEntry::query()->with('source')->chunkById(200, function ($entries) use (&$updated) {
+            foreach ($entries as $entry) {
+                $source = $entry->source;
+                if (! $source) {
+                    if ($entry->category === null) {
+                        $entry->forceFill(['category' => CostTaxonomy::UNCATEGORIZED])->saveQuietly();
+                        $updated++;
+                    }
+
+                    continue;
+                }
+
+                $payload = $this->moneyAndTaxonomyPayload($source, respectManual: (bool) $entry->classification_manual);
+                $dirty = false;
+                foreach ($payload as $key => $value) {
+                    if ($entry->{$key} != $value) {
+                        $dirty = true;
+                        break;
+                    }
+                }
+                if ($dirty) {
+                    $entry->forceFill($payload)->saveQuietly();
+                    $updated++;
+                }
+            }
+        });
+
+        return $updated;
+    }
+
     private function syncRepair(VehicleRepair $repair): ?CostEntry
     {
-        // Kopia w kosztach stałych nie może wejść do rejestru obok naprawy.
         if ($repair->fixed_cost_entry_id) {
             CostEntry::query()
                 ->where('source_type', CostEntry::SOURCE_FIXED)
@@ -127,8 +170,12 @@ class CostRegistryService
     private function ensureEntry(Model $source): CostEntry
     {
         $entry = $this->existing($source);
+        $money = $this->moneyAndTaxonomyPayload($source, respectManual: (bool) $entry?->classification_manual);
+
         if ($entry) {
-            return $entry;
+            $entry->forceFill($money)->save();
+
+            return $entry->fresh();
         }
 
         $date = $this->defaultDate($source) ?? Carbon::today();
@@ -142,7 +189,53 @@ class CostRegistryService
             'period_month' => (int) $date->format('n'),
             'financially_irrelevant' => false,
             'comment' => null,
+            'classification_manual' => false,
+            ...$money,
         ]);
+    }
+
+    /**
+     * @return array{
+     *     amount: ?float,
+     *     currency: ?string,
+     *     incurred_date: ?string,
+     *     category?: string,
+     *     concernable_type?: ?string,
+     *     concernable_id?: ?int
+     * }
+     */
+    private function moneyAndTaxonomyPayload(Model $source, bool $respectManual = false): array
+    {
+        $date = $this->defaultDate($source);
+
+        $payload = [
+            'amount' => $this->sourceAmount($source),
+            'currency' => $this->sourceCurrency($source),
+            'incurred_date' => $date?->toDateString(),
+        ];
+
+        if (! $respectManual) {
+            [$concernType, $concernId] = CostTaxonomy::concernableFromSource($source);
+            $payload['category'] = CostTaxonomy::fromSource($source);
+            $payload['concernable_type'] = $concernType;
+            $payload['concernable_id'] = $concernId;
+        }
+
+        return $payload;
+    }
+
+    private function sourceAmount(Model $source): ?float
+    {
+        $value = $source instanceof VehicleRepair ? $source->price : ($source->amount ?? null);
+
+        return $value === null ? null : (float) $value;
+    }
+
+    private function sourceCurrency(Model $source): ?string
+    {
+        $currency = $source->currency ?? null;
+
+        return $currency ? strtoupper((string) $currency) : null;
     }
 
     public function defaultName(Model $source): string

@@ -1,39 +1,39 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Rejestr kosztów">
+        <x-ui.page-header title="Koszty">
             <x-slot name="right">
                 <div class="d-flex flex-wrap gap-2">
                     <x-ui.button
-                        variant="primary"
-                        href="{{ route('cost-registry.create-many') }}"
-                        routeName="cost-registry.create-many"
-                        action="create"
+                        variant="ghost"
+                        href="{{ route('ksef-invoices.index') }}"
+                        routeName="ksef-invoices.index"
+                        action="view"
                     >
-                        Dodaj wiele
+                        Faktury KSeF
                     </x-ui.button>
                     <x-ui.button
                         variant="ghost"
-                        href="{{ route('fixed-cost-entries.create') }}"
-                        routeName="fixed-cost-entries.create"
-                        action="create"
+                        href="{{ route('bank-transactions.index') }}"
+                        routeName="bank-transactions.index"
+                        action="view"
                     >
-                        Koszt ogólnofirmowy
+                        Wyciągi bankowe
                     </x-ui.button>
                     <x-ui.button
                         variant="ghost"
-                        href="{{ route('project-variable-costs.create') }}"
-                        routeName="project-variable-costs.create"
-                        action="create"
+                        href="{{ route('cost-matching.index') }}"
+                        routeName="cost-matching.index"
+                        action="view"
                     >
-                        Koszt projektowy
+                        Dopasowania
                     </x-ui.button>
                     <x-ui.button
                         variant="ghost"
-                        href="{{ route('transport-costs.create') }}"
-                        routeName="transport-costs.create"
-                        action="create"
+                        href="{{ route('fixed-costs.tab.templates') }}"
+                        routeName="fixed-costs.tab.templates"
+                        action="view"
                     >
-                        Koszt transportu
+                        Szablony cykliczne
                     </x-ui.button>
                 </div>
             </x-slot>

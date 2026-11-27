@@ -1,14 +1,19 @@
-<nav class="navbar navbar-expand-lg navbar-light" @if(config('app.env') !== 'production') style="background: #000000 !important;" @endif>
+<nav @class([
+    'navbar navbar-expand-lg navbar-light',
+    'navbar--nonprod' => ! app()->environment('production'),
+])>
     <div class="container-fluid">
         <!-- Logo -->
         <a class="navbar-brand d-flex align-items-center gap-2" href="{{ route('dashboard') }}">
             <x-application-logo class="d-block navbar-logo" />
             <span class="navbar-brand-name">Chrono<span class="navbar-brand-name__accent">Logic</span></span>
-            @if(config('app.env') !== 'production')
-                <span class="badge bg-danger-white fw-semibold">
-                    {{ strtoupper(config('app.env')) }}
+            @unless(app()->environment('production'))
+                <span class="navbar-env-badge" title="Środowisko nieprodukcyjne">
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                    <i class="bi bi-cone-striped" aria-hidden="true"></i>
+                    {{ strtoupper((string) config('app.env')) }}
                 </span>
-            @endif
+            @endunless
         </a>
 
         {{-- Dzwonek + hamburger zawsze widoczne na mobile (poza collapse) --}}

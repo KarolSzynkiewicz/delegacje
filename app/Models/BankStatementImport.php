@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class BankStatementImport extends Model
+{
+    public const STATUS_IMPORTED = 'imported';
+
+    public const STATUS_FAILED = 'failed';
+
+    public const FORMAT_MT940 = 'mt940';
+
+    protected $fillable = [
+        'company_id',
+        'bank_account_id',
+        'format',
+        'transaction_reference',
+        'statement_number',
+        'statement_sequence',
+        'opening_balance_date',
+        'opening_balance_dc',
+        'opening_balance',
+        'closing_balance_date',
+        'closing_balance_dc',
+        'closing_balance',
+        'currency',
+        'original_filename',
+        'content_sha256',
+        'storage_path',
+        'transaction_count',
+        'created_count',
+        'duplicate_count',
+        'status',
+        'error',
+        'imported_by',
+        'imported_at',
+    ];
+
+    protected $casts = [
+        'opening_balance_date' => 'date',
+        'closing_balance_date' => 'date',
+        'opening_balance' => 'decimal:2',
+        'closing_balance' => 'decimal:2',
+        'statement_sequence' => 'integer',
+        'transaction_count' => 'integer',
+        'created_count' => 'integer',
+        'duplicate_count' => 'integer',
+        'imported_at' => 'datetime',
+    ];
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class);
+    }
+
+    public function importedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'imported_by');
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(BankTransaction::class);
+    }
+}

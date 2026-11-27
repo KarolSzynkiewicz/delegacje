@@ -4,6 +4,8 @@
     $locationTracker = app(\App\Services\LocationTrackingService::class);
     $locationStatus = $locationTracker->getVehicleLocationStatus($vehicle, $checkDate);
     $condition = \App\Enums\VehicleCondition::tryFrom($vehicle->technical_condition);
+    $brandModel = trim(($vehicle->brand ?? '').' '.($vehicle->model ?? ''));
+    $openUrl = $openUrl ?? \App\Support\VehicleListNavigator::itemUrl($vehicle);
 @endphp
 
 <x-ui.card class="dt-card" wire:key="vehicle-card-{{ $vehicle->id }}">
@@ -17,12 +19,14 @@
         />
         <div class="flex-grow-1 min-width-0">
             <div class="dt-card__title mb-0">
-                <a href="{{ route('vehicles.show', $vehicle) }}" class="stretched-link">{{ $vehicle->registration_number }}</a>
+                <a href="{{ $openUrl }}" class="stretched-link">{{ $vehicle->registration_number }}</a>
                 @if($vehicle->isRetired())
                     <x-ui.badge variant="danger">Wycofany</x-ui.badge>
                 @endif
             </div>
-            <div class="small text-muted">{{ trim(($vehicle->brand ?? '') . ' ' . ($vehicle->model ?? '')) }}</div>
+            @if($brandModel !== '')
+                <div class="small text-muted text-truncate">{{ $brandModel }}</div>
+            @endif
         </div>
     </div>
 
@@ -36,7 +40,7 @@
         <span class="dt-card__value">
             @if($locationStatus['in_transit'])
                 <x-ui.badge variant="warning">W podróży</x-ui.badge>
-            @elseif(!$locationStatus['outside_base'])
+            @elseif(! $locationStatus['outside_base'])
                 <x-ui.badge variant="success">Baza</x-ui.badge>
             @else
                 <x-ui.badge variant="info">Poza bazą</x-ui.badge>
@@ -44,10 +48,15 @@
         </span>
     </div>
 
-    @if($locationStatus['capacity'] && !$locationStatus['in_transit'])
+    @if($locationStatus['capacity'] && ! $locationStatus['in_transit'])
         <div class="dt-card__row">
             <span class="dt-card__label">Zapełnienie</span>
-            <span class="dt-card__value">{{ $locationStatus['occupancy'] }}/{{ $locationStatus['capacity'] }}</span>
+            <span class="dt-card__value">
+                <x-ui.fill-meter
+                    :value="$locationStatus['occupancy']"
+                    :max="$locationStatus['capacity']"
+                />
+            </span>
         </div>
     @endif
 

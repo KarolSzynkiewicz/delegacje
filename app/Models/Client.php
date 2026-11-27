@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 
 class Client extends Model
 {
@@ -89,6 +90,34 @@ class Client extends Model
     public function displayName(): string
     {
         return $this->short_name ?: $this->name;
+    }
+
+    /**
+     * Faktury KSeF powiązane z tym kontrahentem po NIP (sprzedawca lub nabywca).
+     *
+     * @return Builder<\App\Models\KsefInvoice>
+     */
+    public function ksefInvoicesQuery(): Builder
+    {
+        $nip = preg_replace('/\D/', '', (string) $this->nip);
+        if (strlen($nip) !== 10) {
+            return KsefInvoice::query()->whereRaw('0 = 1');
+        }
+
+        return KsefInvoice::query()->forCounterpartyNip($nip);
+    }
+
+    /**
+     * @return Collection<int, KsefInvoice>
+     */
+    public function relatedKsefInvoices(int $limit = 100): Collection
+    {
+        return $this->ksefInvoicesQuery()
+            ->with('company')
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     public function syncLegacyContactFields(): void

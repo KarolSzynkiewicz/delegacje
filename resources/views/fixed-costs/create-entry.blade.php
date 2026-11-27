@@ -4,7 +4,7 @@
             <x-slot name="left">
                 <x-ui.button 
                     variant="ghost" 
-                    href="{{ route('fixed-costs.tab.entries') }}"
+                    href="{{ route('cost-registry.index') }}"
                     action="back"
                 >
                     Powrót
@@ -129,7 +129,7 @@
                     <div class="d-flex justify-content-end align-items-center gap-2">
                         <x-ui.button 
                             variant="ghost" 
-                            href="{{ route('fixed-costs.tab.entries') }}"
+                            href="{{ route('cost-registry.index') }}"
                             action="cancel"
                         >
                             Anuluj

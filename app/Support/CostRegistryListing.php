@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
 
 /**
- * Filtr i sortowanie rejestru kosztów — jedno miejsce dla tabeli Livewire
+ * Filtr i sortowanie listy kosztów — jedno miejsce dla tabeli Livewire
  * i eksportu CSV, żeby plik zawsze odpowiadał temu, co widać na ekranie.
  */
 class CostRegistryListing
@@ -21,16 +21,19 @@ class CostRegistryListing
     public const COMPANY_NONE = 'none';
 
     /** @var list<string> */
-    private const SORTABLE = ['name', 'period', 'source_type', 'company'];
+    private const SORTABLE = ['name', 'period', 'category', 'company', 'source_type'];
 
     public function __construct(
         public readonly string $search = '',
         public readonly string $sourceTypeFilter = '',
+        public readonly string $categoryGroupFilter = '',
+        public readonly string $categoryFilter = '',
         public readonly string $companyFilter = '',
         public readonly string $yearFilter = '',
         public readonly string $monthFilter = '',
         public readonly string $irrelevantFilter = '',
         public readonly string $currencyFilter = '',
+        public readonly string $attachmentFilter = '',
         public readonly string $sortField = 'period',
         public readonly string $sortDirection = 'desc',
     ) {}
@@ -43,11 +46,14 @@ class CostRegistryListing
         return new self(
             search: self::queryString($request, 'search'),
             sourceTypeFilter: self::queryString($request, 'sourceTypeFilter'),
+            categoryGroupFilter: self::queryString($request, 'categoryGroupFilter'),
+            categoryFilter: self::queryString($request, 'categoryFilter'),
             companyFilter: self::queryString($request, 'companyFilter'),
             yearFilter: self::queryString($request, 'yearFilter'),
             monthFilter: self::queryString($request, 'monthFilter'),
             irrelevantFilter: self::queryString($request, 'irrelevantFilter'),
             currencyFilter: self::queryString($request, 'currencyFilter'),
+            attachmentFilter: self::queryString($request, 'attachmentFilter'),
             sortField: in_array($sortField, self::SORTABLE, true) ? $sortField : 'period',
             sortDirection: $sortDirection === 'asc' ? 'asc' : 'desc',
         );
@@ -55,8 +61,6 @@ class CostRegistryListing
 
     public function query(): Builder
     {
-        // Kolumny kwalifikowane nazwą tabeli — summary() dokleja JOIN
-        // do tabel źródłowych, które też mają `name` czy `currency`.
         $query = CostEntry::query();
 
         if ($this->search !== '') {
@@ -69,6 +73,16 @@ class CostRegistryListing
 
         if ($this->sourceTypeFilter !== '' && array_key_exists($this->sourceTypeFilter, CostEntry::sourceTypeOptions())) {
             $query->where('cost_entries.source_type', $this->sourceTypeFilter);
+        }
+
+        if ($this->categoryFilter !== '' && CostTaxonomy::isValid($this->categoryFilter)) {
+            $query->where('cost_entries.category', $this->categoryFilter);
+        } elseif ($this->categoryGroupFilter !== '' && array_key_exists($this->categoryGroupFilter, CostTaxonomy::groups())) {
+            $leaves = collect(CostTaxonomy::leaves())
+                ->filter(fn (array $meta) => $meta['group'] === $this->categoryGroupFilter)
+                ->keys()
+                ->all();
+            $query->whereIn('cost_entries.category', $leaves);
         }
 
         if ($this->companyFilter === self::COMPANY_NONE) {
@@ -91,25 +105,30 @@ class CostRegistryListing
             $query->where('cost_entries.financially_irrelevant', false);
         }
 
+        if ($this->attachmentFilter === 'yes') {
+            $query->whereNotNull('cost_entries.invoice_path');
+        } elseif ($this->attachmentFilter === 'no') {
+            $query->whereNull('cost_entries.invoice_path');
+        }
+
         if ($this->currencyFilter !== '') {
             $currency = strtoupper(trim($this->currencyFilter));
-            $query->whereHasMorph(
-                'source',
-                array_values(CostEntry::sourceModels()),
-                fn (Builder $q) => $q->whereRaw('UPPER(currency) = ?', [$currency])
-            );
+            $query->whereRaw('UPPER(cost_entries.currency) = ?', [$currency]);
         }
 
         return $query;
     }
 
     /**
-     * Zapytanie gotowe do listy i eksportu: relacje źródła plus bieżące sortowanie.
+     * Zapytanie gotowe do listy i eksportu: relacje plus bieżące sortowanie.
      */
     public function sortedQuery(): Builder
     {
         $query = $this->query()->with([
             'company:id,name',
+            'concernable',
+            'activeCostLinks.ksefInvoice:id,invoice_number,seller_name',
+            'activeCostLinks.bankTransaction',
             'source' => function (MorphTo $morphTo) {
                 $morphTo->morphWith([
                     ProjectVariableCost::class => ['project:id,name'],
@@ -131,6 +150,7 @@ class CostRegistryListing
 
         match ($field) {
             'name' => $query->orderBy('cost_entries.name', $dir),
+            'category' => $query->orderBy('cost_entries.category', $dir)->orderBy('cost_entries.name'),
             'source_type' => $query->orderBy('cost_entries.source_type', $dir)->orderBy('cost_entries.name'),
             'company' => $query
                 ->orderBy(
@@ -156,6 +176,7 @@ class CostRegistryListing
                 ? str_pad($this->monthFilter, 2, '0', STR_PAD_LEFT)
                 : null,
             $this->currencyFilter !== '' ? strtolower($this->currencyFilter) : null,
+            $this->categoryGroupFilter !== '' ? $this->categoryGroupFilter : null,
         ]);
 
         return $parts === [] ? '' : '-'.implode('-', $parts);

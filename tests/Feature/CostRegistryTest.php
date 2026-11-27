@@ -14,6 +14,8 @@ use App\Models\Vehicle;
 use App\Models\VehicleRepair;
 use App\Services\VehicleRepairService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -41,8 +43,15 @@ class CostRegistryTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('cost-registry.index'))
             ->assertOk()
-            ->assertSee('Rejestr kosztów')
-            ->assertSee('Eksport CSV');
+            ->assertSee('Koszty')
+            ->assertSee('Eksport CSV')
+            ->assertSee('Szablony cykliczne')
+            ->assertSee('Faktury KSeF')
+            ->assertSee('Wyciągi bankowe')
+            ->assertSee('Dopasowania')
+            ->assertSee('+ Dodaj koszt')
+            ->assertDontSee('Dodaj wiele')
+            ->assertDontSee('+ z projektu');
     }
 
     public function test_export_csv_respects_filters_and_uses_excel_format(): void
@@ -90,10 +99,9 @@ class CostRegistryTest extends TestCase
 
         $csv = $response->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
-        $this->assertStringContainsString('Nazwa;Kontekst;Rodzaj;Spółka;"Miesiąc rozliczeniowy";Data;Kwota;Waluta;"Istotny finansowo";Komentarz', $csv);
-        $this->assertStringContainsString('"Czynsz marcowy";"Biuro (czynsze biurowe, media)";Ogólnofirmowy;"Alfa Sp. z o.o.";2026-03;2026-03-05;1234,50;PLN;tak;"Faktura 3/2026"', $csv);
+        $this->assertStringContainsString('Nazwa;Kategoria;Dotyczy;Data;Kwota;Waluta;Komentarz;KSeF;Bank', $csv);
+        $this->assertStringContainsString('"Czynsz marcowy";"Najmy / lokale — Czynsz biura";"Biuro (czynsze biurowe, media)";2026-03-05;1234,50;PLN;"Faktura 3/2026"', $csv);
         $this->assertStringContainsString('"Przesunięcie wewnętrzne";', $csv);
-        $this->assertStringContainsString(';nie;', $csv);
         $this->assertStringNotContainsString('Czynsz kwietniowy', $csv);
     }
 
@@ -122,6 +130,45 @@ class CostRegistryTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_legacy_cost_invoice_route_still_downloads_existing_file(): void
+    {
+        Storage::fake('local');
+
+        $withFile = $this->entryFor($this->fixedCost(['name' => 'Czynsz z załącznikiem']));
+        Storage::disk('local')->put('cost-invoices/fv.pdf', 'pdf');
+        $withFile->update([
+            'invoice_path' => 'cost-invoices/fv.pdf',
+            'invoice_original_name' => 'fv.pdf',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('cost-registry.invoice', $withFile))
+            ->assertOk();
+
+        $without = $this->entryFor($this->fixedCost(['name' => 'Media bez załącznika']));
+        $this->actingAs($this->admin)
+            ->get(route('cost-registry.invoice', $without))
+            ->assertNotFound();
+    }
+
+    public function test_deleting_source_removes_invoice_file(): void
+    {
+        Storage::fake('local');
+
+        $fixed = $this->fixedCost(['name' => 'Czynsz']);
+        $entry = $this->entryFor($fixed);
+        Storage::disk('local')->put('cost-invoices/fv.pdf', 'pdf');
+        $entry->update([
+            'invoice_path' => 'cost-invoices/fv.pdf',
+            'invoice_original_name' => 'fv.pdf',
+        ]);
+
+        $fixed->delete();
+
+        $this->assertDatabaseCount('cost_entries', 0);
+        Storage::disk('local')->assertMissing('cost-invoices/fv.pdf');
+    }
+
     public function test_each_source_type_gets_a_registry_entry_on_create(): void
     {
         $fixed = $this->fixedCost(['name' => 'Czynsz biurowy', 'accounting_date' => '2026-03-05']);
@@ -139,24 +186,32 @@ class CostRegistryTest extends TestCase
             'period_month' => 3,
             'company_id' => null,
             'financially_irrelevant' => false,
+            'category' => 'rent.office',
         ]);
         $this->assertDatabaseHas('cost_entries', [
             'source_type' => CostEntry::SOURCE_PROJECT,
             'source_id' => $project->id,
             'name' => 'Rusztowania',
             'period_month' => 4,
+            'category' => 'project.material',
+            'concernable_type' => 'project',
+            'concernable_id' => $project->project_id,
         ]);
         $this->assertDatabaseHas('cost_entries', [
             'source_type' => CostEntry::SOURCE_TRANSPORT,
             'source_id' => $transport->id,
             'name' => 'Paliwo',
             'period_month' => 5,
+            'category' => 'transport.fuel',
         ]);
         $this->assertDatabaseHas('cost_entries', [
             'source_type' => CostEntry::SOURCE_REPAIR,
             'source_id' => $repair->id,
             'name' => 'Serwis '.$repair->vehicle->registration_number,
             'period_month' => 6,
+            'category' => 'fleet.repair',
+            'concernable_type' => 'vehicle',
+            'concernable_id' => $repair->vehicle_id,
         ]);
     }
 
@@ -216,52 +271,38 @@ class CostRegistryTest extends TestCase
         $this->assertDatabaseCount('cost_entries', 0);
     }
 
-    public function test_totals_skip_irrelevant_entries_and_keep_currencies_apart(): void
+    public function test_totals_include_all_system_entries_and_keep_currencies_apart(): void
     {
         $this->fixedCost(['name' => 'A', 'amount' => 100, 'currency' => 'PLN']);
         $this->projectCost(['name' => 'B', 'amount' => 50, 'currency' => 'PLN']);
         $this->transportCost(['amount' => 70, 'currency' => 'EUR']);
         $repair = $this->repair(['price' => 30, 'currency' => 'EUR']);
 
+        // Istotność na cost_entry nie wpływa już na sumę rejestru (P&L = bank).
         $this->entryFor($repair)->update(['financially_irrelevant' => true]);
 
         Livewire::actingAs($this->admin)
             ->test(CostRegistryTable::class)
-            ->assertViewHas('summary', fn (array $summary) => $summary['totals'] === ['EUR' => 70.0, 'PLN' => 150.0]
-                && $summary['count'] === 4
-                && $summary['irrelevant'] === 1
-                && $summary['without_company'] === 4);
+            ->assertViewHas('summary', fn (array $summary) => $summary['totals'] === ['EUR' => 100.0, 'PLN' => 150.0]
+                && $summary['count'] === 4);
     }
 
-    public function test_filters_by_company_including_none(): void
-    {
-        $company = Company::create(['name' => 'Alfa Sp. z o.o.', 'nip' => '1234567890']);
-        $withCompany = $this->fixedCost(['name' => 'Koszt spółki Alfa']);
-        $this->fixedCost(['name' => 'Koszt bez spółki']);
-
-        $this->entryFor($withCompany)->update(['company_id' => $company->id]);
-
-        Livewire::actingAs($this->admin)
-            ->test(CostRegistryTable::class)
-            ->set('companyFilter', (string) $company->id)
-            ->assertSee('Koszt spółki Alfa')
-            ->assertDontSee('Koszt bez spółki')
-            ->set('companyFilter', CostRegistryTable::COMPANY_NONE)
-            ->assertSee('Koszt bez spółki')
-            ->assertDontSee('Koszt spółki Alfa');
-    }
-
-    public function test_filters_by_type_month_and_currency(): void
+    public function test_filters_by_category_group_month_and_currency(): void
     {
         $this->fixedCost(['name' => 'Styczniowy PLN', 'accounting_date' => '2026-01-10', 'currency' => 'PLN']);
         $this->transportCost(['description' => 'Lutowy EUR', 'cost_date' => '2026-02-10', 'currency' => 'EUR']);
 
         $component = Livewire::actingAs($this->admin)->test(CostRegistryTable::class);
 
-        $component->set('sourceTypeFilter', CostEntry::SOURCE_TRANSPORT)
+        $component->set('categoryGroupFilter', 'transport')
             ->assertSee('Lutowy EUR')
             ->assertDontSee('Styczniowy PLN')
-            ->set('sourceTypeFilter', '');
+            ->set('categoryGroupFilter', '');
+
+        $component->set('categoryFilter', 'transport.fuel')
+            ->assertSee('Lutowy EUR')
+            ->assertDontSee('Styczniowy PLN')
+            ->set('categoryFilter', '');
 
         $component->set('monthFilter', '1')
             ->assertSee('Styczniowy PLN')
@@ -273,9 +314,91 @@ class CostRegistryTest extends TestCase
             ->assertDontSee('Styczniowy PLN');
     }
 
+    public function test_legacy_cost_indexes_redirect_to_unified_list(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('project-variable-costs.index'))
+            ->assertRedirect(route('cost-registry.index', ['categoryGroupFilter' => 'project']));
+
+        $this->actingAs($this->admin)
+            ->get(route('fixed-costs.index'))
+            ->assertRedirect(route('cost-registry.index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('fixed-costs.tab.templates'))
+            ->assertOk();
+    }
+
+    public function test_existing_row_category_is_read_only_and_follows_source(): void
+    {
+        $transport = $this->transportCost(['cost_type' => 'ticket', 'description' => 'Bilet PKP']);
+        $entry = $this->entryFor($transport);
+        $this->assertSame('transport.ticket', $entry->category);
+        $this->assertFalse($entry->classification_manual);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->call('openCategoryPicker', (string) $entry->id)
+            ->assertForbidden();
+
+        $entry->refresh();
+        $this->assertSame('transport.ticket', $entry->category);
+
+        $transport->update(['amount' => 88.5, 'cost_type' => 'fuel', 'description' => 'Paliwo']);
+        $entry->refresh();
+
+        $this->assertSame(88.5, $entry->amount());
+        $this->assertSame('transport.fuel', $entry->category);
+        $this->assertFalse($entry->classification_manual);
+    }
+
+    public function test_inline_draft_creates_standalone_cost(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->call('startDraft')
+            ->assertSet('showDraft', true)
+            ->set('draft.name', 'Ręczny koszt biura')
+            ->set('draft.amount', '150,50')
+            ->set('draft.currency', 'PLN')
+            ->set('draft.category', 'rent.office')
+            ->set('draft.comment', 'Bez źródła')
+            ->call('saveDraft')
+            ->assertHasNoErrors()
+            ->assertSet('showDraft', false);
+
+        $this->assertDatabaseHas('cost_entries', [
+            'name' => 'Ręczny koszt biura',
+            'source_type' => null,
+            'source_id' => null,
+            'category' => 'rent.office',
+            'classification_manual' => 1,
+            'company_id' => null,
+            'period_year' => (int) now()->format('Y'),
+            'period_month' => (int) now()->format('n'),
+            'comment' => 'Bez źródła',
+        ]);
+    }
+
+    public function test_existing_row_concernable_is_read_only(): void
+    {
+        $transport = $this->transportCost(['cost_type' => 'ticket', 'description' => 'Bilet']);
+        $entry = $this->entryFor($transport);
+        $beforeType = $entry->concernable_type;
+        $beforeId = $entry->concernable_id;
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->call('openConcernablePicker', (string) $entry->id)
+            ->assertForbidden();
+
+        $entry->refresh();
+        $this->assertSame($beforeType, $entry->concernable_type);
+        $this->assertSame($beforeId, $entry->concernable_id);
+    }
+
     public function test_edit_saves_wrapper_fields_only(): void
     {
-        $company = Company::create(['name' => 'Beta Sp. z o.o.', 'nip' => '9876543210']);
         $fixed = $this->fixedCost(['name' => 'Oryginalna nazwa', 'amount' => 123]);
         $entry = $this->entryFor($fixed);
 
@@ -283,20 +406,13 @@ class CostRegistryTest extends TestCase
             ->test(CostRegistryTable::class)
             ->assertSet("rows.{$entry->id}.name", 'Oryginalna nazwa')
             ->set("rows.{$entry->id}.name", '  Nazwa z rejestru ')
-            ->set("rows.{$entry->id}.company_id", (string) $company->id)
-            ->set("rows.{$entry->id}.period", '2025-12')
             ->set("rows.{$entry->id}.comment", 'Przelew wewnątrz holdingu')
-            ->call('toggleIrrelevant', $entry->id)
             ->assertHasNoErrors()
             ->assertDispatched('cost-registry-saved')
             ->assertSet("rows.{$entry->id}.name", 'Nazwa z rejestru');
 
         $entry->refresh();
         $this->assertSame('Nazwa z rejestru', $entry->name);
-        $this->assertSame($company->id, $entry->company_id);
-        $this->assertSame(2025, $entry->period_year);
-        $this->assertSame(12, $entry->period_month);
-        $this->assertTrue($entry->financially_irrelevant);
         $this->assertSame('Przelew wewnątrz holdingu', $entry->comment);
 
         $fixed->refresh();
@@ -318,13 +434,6 @@ class CostRegistryTest extends TestCase
         Livewire::actingAs($viewer)
             ->test(CostRegistryTable::class)
             ->assertSee('Koszt stały')
-            ->call('toggleIrrelevant', $entry->id)
-            ->assertForbidden();
-
-        $this->assertFalse($entry->fresh()->financially_irrelevant);
-
-        Livewire::actingAs($viewer)
-            ->test(CostRegistryTable::class)
             ->set("rows.{$entry->id}.name", 'Próba zmiany')
             ->assertForbidden();
 
@@ -349,7 +458,8 @@ class CostRegistryTest extends TestCase
             ->get(route('cost-registry.create-many'))
             ->assertOk()
             ->assertSee('Dodaj wiele kosztów')
-            ->assertSee('Domyślne dla nowych wierszy');
+            ->assertSee('Spółkę wybierasz raz u góry')
+            ->assertDontSee('>Spółka</th>', false);
     }
 
     public function test_store_many_creates_fixed_costs_with_registry_fields(): void
@@ -358,28 +468,25 @@ class CostRegistryTest extends TestCase
 
         $this->actingAs($this->admin)
             ->post(route('cost-registry.store-many'), [
+                'company_id' => (string) $company->id,
                 'entries' => [
                     [
                         'accounting_date' => '2026-10-05',
                         'name' => 'Czynsz biuro',
                         'amount' => '4500',
                         'currency' => 'pln',
-                        'company_id' => (string) $company->id,
                         'period' => '2026-10',
                         'category' => 'office',
                         'comment' => 'Faktura 10/2026',
-                        'financially_irrelevant' => '0',
                     ],
                     [
                         'accounting_date' => '2026-10-07',
                         'name' => 'Przelew wewnętrzny',
                         'amount' => '12000.50',
                         'currency' => 'EUR',
-                        'company_id' => '',
                         'period' => '2026-09',
                         'category' => '',
                         'comment' => '',
-                        'financially_irrelevant' => '1',
                     ],
                 ],
             ])
@@ -404,10 +511,10 @@ class CostRegistryTest extends TestCase
 
         $second = FixedCostEntry::where('name', 'Przelew wewnętrzny')->firstOrFail();
         $secondEntry = $this->entryFor($second);
-        $this->assertNull($secondEntry->company_id);
+        $this->assertSame($company->id, $secondEntry->company_id, 'Spółka z batcha dotyczy wszystkich wierszy.');
         $this->assertSame(9, $secondEntry->period_month);
         $this->assertNull($secondEntry->comment);
-        $this->assertTrue($secondEntry->financially_irrelevant);
+        $this->assertFalse($secondEntry->financially_irrelevant);
     }
 
     public function test_store_many_validates_rows_and_creates_nothing(): void

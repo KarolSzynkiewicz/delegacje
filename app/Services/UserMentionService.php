@@ -18,13 +18,77 @@ class UserMentionService
     public const MENTION_REGEX = '/@([\w\-\.@]+)([!?])?/u';
 
     /**
-     * Dopasowanie użytkownika po fragmencie po @ — bez rozróżniania wielkości liter (user1 = User1).
+     * Dopasowanie użytkownika po fragmencie po @ — bez rozróżniania wielkości liter.
+     * Kolejność: dokładna nazwa → unikalne pierwsze imię → unikalny prefiks nazwy.
+     * Dzięki temu `@daria` łapie `Daria` / `Daria Kowalska` (gdy jednoznaczne).
      */
     public static function resolveUserByMentionHandle(string $handle): ?User
     {
-        return User::query()
-            ->whereRaw('LOWER(name) = LOWER(?)', [$handle])
-            ->first();
+        $matched = self::matchKnownUserName(
+            $handle,
+            User::orderedDirectory()
+                ->map(fn (User $user): array => ['name' => $user->name])
+                ->all()
+        );
+
+        if ($matched === null) {
+            return null;
+        }
+
+        return User::orderedDirectory()
+            ->first(fn (User $user): bool => $user->name === $matched);
+    }
+
+    /**
+     * @param  array<int, array{name?: string}>  $knownUsers
+     */
+    public static function matchKnownUserName(string $handle, array $knownUsers): ?string
+    {
+        $needle = mb_strtolower(trim($handle), 'UTF-8');
+        if ($needle === '' || $needle === 'wszyscy') {
+            return null;
+        }
+
+        $names = [];
+        foreach ($knownUsers as $user) {
+            if (! isset($user['name'])) {
+                continue;
+            }
+            $name = trim((string) $user['name']);
+            if ($name !== '') {
+                $names[] = $name;
+            }
+        }
+        $names = array_values(array_unique($names));
+
+        foreach ($names as $name) {
+            if (mb_strtolower($name, 'UTF-8') === $needle) {
+                return $name;
+            }
+        }
+
+        $byFirstName = [];
+        foreach ($names as $name) {
+            $first = preg_split('/\s+/u', $name, 2)[0] ?? '';
+            if ($first !== '' && mb_strtolower($first, 'UTF-8') === $needle) {
+                $byFirstName[] = $name;
+            }
+        }
+        if (count($byFirstName) === 1) {
+            return $byFirstName[0];
+        }
+
+        $byPrefix = [];
+        foreach ($names as $name) {
+            if (str_starts_with(mb_strtolower($name, 'UTF-8'), $needle)) {
+                $byPrefix[] = $name;
+            }
+        }
+        if (count($byPrefix) === 1) {
+            return $byPrefix[0];
+        }
+
+        return null;
     }
 
     /**
@@ -137,15 +201,8 @@ class UserMentionService
                     return self::mentionChipHtml('wszyscy', $suffix, false, true);
                 }
 
-                foreach ($knownUsers as $u) {
-                    if (! isset($u['name'])) {
-                        continue;
-                    }
-                    $canonical = (string) $u['name'];
-                    if (mb_strtolower($canonical, 'UTF-8') !== mb_strtolower($handle, 'UTF-8')) {
-                        continue;
-                    }
-
+                $canonical = self::matchKnownUserName($handle, $knownUsers);
+                if ($canonical !== null) {
                     $isSelf = is_string($selfName)
                         && mb_strtolower($canonical, 'UTF-8') === mb_strtolower($selfName, 'UTF-8');
 

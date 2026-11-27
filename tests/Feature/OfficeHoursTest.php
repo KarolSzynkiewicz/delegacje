@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\OfficeContractType;
-use App\Enums\OfficePayMode;
 use App\Enums\OfficeWorkLocation;
 use App\Livewire\OfficeHoursGrid;
 use App\Livewire\OfficeProfilesTable;
@@ -145,6 +144,7 @@ class OfficeHoursTest extends TestCase
         }
         $key = $profile->id.'_'.$date->format('Ymd');
         $month = $date->format('Y-m');
+        $week = $date->copy()->startOfWeek()->format('Y-m-d');
 
         Livewire::actingAs($this->admin)
             ->test(OfficeHoursGrid::class, ['month' => $month, 'viewMode' => 'month', 'onlyMine' => false])
@@ -161,6 +161,17 @@ class OfficeHoursTest extends TestCase
             'ends_at' => null,
             'hours' => 0,
         ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(OfficeHoursGrid::class, [
+                'month' => $month,
+                'week' => $week,
+                'viewMode' => 'week',
+                'onlyMine' => false,
+            ])
+            ->assertSee('w toku', false)
+            ->assertSee('od 09:15', false)
+            ->assertDontSee('brak godzin', false);
 
         Livewire::actingAs($this->admin)
             ->test(OfficeHoursGrid::class, ['month' => $month, 'viewMode' => 'month', 'onlyMine' => false])
@@ -254,6 +265,54 @@ class OfficeHoursTest extends TestCase
             'starts_at' => null,
             'ends_at' => null,
         ]);
+    }
+
+    public function test_day_note_modal_saves_with_hours(): void
+    {
+        $profile = OfficeProfile::factory()->create();
+        $date = now()->startOfMonth()->addDays(2);
+        while ($date->isWeekend()) {
+            $date->addDay();
+        }
+        $key = $profile->id.'_'.$date->format('Ymd');
+        $month = $date->format('Y-m');
+        $week = $date->copy()->startOfWeek()->format('Y-m-d');
+
+        Livewire::actingAs($this->admin)
+            ->test(OfficeHoursGrid::class, [
+                'month' => $month,
+                'week' => $week,
+                'viewMode' => 'week',
+                'onlyMine' => false,
+            ])
+            ->set("cells.{$key}.starts_at", '09:00')
+            ->set("cells.{$key}.ends_at", '17:00')
+            ->call('openNoteModal', $key)
+            ->assertSet('noteModalKey', $key)
+            ->set('noteDraft', 'Spotkanie z klientem + raport tygodniowy')
+            ->call('saveNoteModal')
+            ->assertSet('noteModalKey', null)
+            ->assertSet("cells.{$key}.notes", 'Spotkanie z klientem + raport tygodniowy')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('office_work_days', [
+            'office_profile_id' => $profile->id,
+            'work_date' => $date->toDateString(),
+            'starts_at' => '09:00:00',
+            'ends_at' => '17:00:00',
+            'notes' => 'Spotkanie z klientem + raport tygodniowy',
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(OfficeHoursGrid::class, [
+                'month' => $month,
+                'week' => $week,
+                'viewMode' => 'week',
+                'onlyMine' => false,
+            ])
+            ->assertSee('Spotkanie z klientem', false)
+            ->assertDontSee('Kopiuj z poprzedniego dnia roboczego', false);
     }
 
     public function test_mine_grid_only_allows_own_profile(): void

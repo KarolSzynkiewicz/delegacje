@@ -1,5 +1,9 @@
 <div>
-    <x-data-table :paginator="$accommodations" :has-filters="$this->hasExtraFilters()">
+    <x-data-table
+        class="accommodations-table"
+        :paginator="$accommodations"
+        :has-filters="$this->hasExtraFilters()"
+    >
         <x-slot:filters>
             <x-data-table-filters :count="$accommodations->total()">
                 @if($statusDate)
@@ -9,7 +13,7 @@
                 @endif
                 <x-data-table-search
                     wire:model.live.debounce.300ms="search"
-                    placeholder="Nazwa, adres, miasto..."
+                    placeholder="Nazwa, adres, miasto…"
                 />
                 <input
                     type="date"
@@ -61,13 +65,12 @@
 
         <x-slot:head>
             <tr>
-                <th class="text-start">Zdjęcie</th>
-                <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Nazwa</x-livewire.sortable-header>
+                <th class="accommodations-table__photo" aria-label="Zdjęcie"></th>
+                <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Mieszkanie</x-livewire.sortable-header>
                 <th class="text-start">Lokalizacja</th>
-                <th class="text-start d-none d-xl-table-cell">Współrzędne</th>
                 <th class="text-start">Najem</th>
                 <th class="text-start">Pojemność</th>
-                <th class="text-start">Obłożenie</th>
+                <th class="text-start">Status</th>
                 <th class="text-end">Akcje</th>
             </tr>
         </x-slot:head>

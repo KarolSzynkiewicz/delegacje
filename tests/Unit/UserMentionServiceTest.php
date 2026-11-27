@@ -2,11 +2,15 @@
 
 namespace Tests\Unit;
 
+use App\Models\User;
 use App\Services\UserMentionService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class UserMentionServiceTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_extract_handles_keeps_bang_mentions_as_plain_handles(): void
     {
         $handles = UserMentionService::extractHandles('Cześć @robert! i @anna oraz @wszyscy!');
@@ -131,5 +135,43 @@ class UserMentionServiceTest extends TestCase
 
         $this->assertSame('zobacz https://kotki.pl/foto', $fields['title']);
         $this->assertNull($fields['description']);
+    }
+
+    public function test_resolve_handle_is_case_insensitive(): void
+    {
+        $daria = User::factory()->create(['name' => 'Daria']);
+
+        $this->assertTrue($daria->is(UserMentionService::resolveUserByMentionHandle('daria')));
+        $this->assertTrue($daria->is(UserMentionService::resolveUserByMentionHandle('DARIA')));
+        $this->assertTrue($daria->is(UserMentionService::resolveUserByMentionHandle('Daria')));
+    }
+
+    public function test_resolve_handle_matches_unique_first_name(): void
+    {
+        $daria = User::factory()->create(['name' => 'Daria Kowalska']);
+        User::factory()->create(['name' => 'Anna Nowak']);
+
+        $this->assertTrue($daria->is(UserMentionService::resolveUserByMentionHandle('daria')));
+        $this->assertTrue($daria->is(UserMentionService::resolveUserByMentionHandle('Daria Kowalska')));
+    }
+
+    public function test_resolve_handle_stays_ambiguous_for_shared_first_name(): void
+    {
+        User::factory()->create(['name' => 'Daria Kowalska']);
+        User::factory()->create(['name' => 'Daria Nowak']);
+
+        $this->assertNull(UserMentionService::resolveUserByMentionHandle('daria'));
+        $this->assertNotNull(UserMentionService::resolveUserByMentionHandle('Daria Kowalska'));
+    }
+
+    public function test_highlight_is_case_insensitive_for_known_users(): void
+    {
+        $html = UserMentionService::highlightMentions(
+            e('@daria sprawdź to'),
+            [['name' => 'Daria', 'initials' => 'D']]
+        );
+
+        $this->assertStringContainsString('comment-chip--notify', $html);
+        $this->assertStringContainsString('>Daria</span>', $html);
     }
 }

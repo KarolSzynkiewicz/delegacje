@@ -12,13 +12,13 @@ use App\Models\Location;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Role;
-use App\Models\TransportCost;
 use App\Models\Vehicle;
 use App\Services\AccommodationAssignmentService;
 use App\Services\AssignmentQueryService;
 use App\Services\DepartureService;
 use App\Services\DepartureVehicleSwapService;
 use App\Services\ProjectAssignmentService;
+use App\Services\TransportCostTicketService;
 use App\Services\VehicleAssignmentService;
 use App\Services\VehicleValidationService;
 use App\Support\DepartureRoutePlan;
@@ -29,6 +29,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -44,7 +45,8 @@ class DepartureController extends Controller
         protected VehicleAssignmentService $vehicleAssignmentService,
         protected AccommodationAssignmentService $accommodationAssignmentService,
         protected VehicleValidationService $vehicleValidationService,
-        protected DepartureVehicleSwapService $departureVehicleSwapService
+        protected DepartureVehicleSwapService $departureVehicleSwapService,
+        protected TransportCostTicketService $transportCostTicketService
     ) {}
 
     /**
@@ -629,11 +631,42 @@ class DepartureController extends Controller
      */
     public function storeV2(Request $request): RedirectResponse
     {
-        // Get data from session (set by Livewire component) or from request (fallback)
-        $sessionData = session('departure_v2_data', []);
+        $lock = Cache::lock('departures.store-v2.user.'.(auth()->id() ?? 0), 120);
+        if (! $lock->get()) {
+            return redirect()
+                ->route('departures.index')
+                ->with('warning', 'Zapis wyjazdu już trwa lub został wykonany. Sprawdź listę wyjazdów.');
+        }
+
+        try {
+            return $this->storeV2Locked($request);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    protected function storeV2Locked(Request $request): RedirectResponse
+    {
+        // Consume-once: pull before work so a second request cannot reuse the same payload.
+        $sessionData = session()->pull('departure_v2_data', []);
+        if (! is_array($sessionData)) {
+            $sessionData = [];
+        }
+
+        if ($sessionData === [] && ! $request->filled('departure_date')) {
+            return redirect()
+                ->route('departures.index')
+                ->with('warning', 'Brak danych wyjazdu do zapisu (mogły zostać już użyte). Sprawdź listę wyjazdów.');
+        }
 
         // Merge session data with request data (request takes precedence)
         $data = array_merge($sessionData, $request->all());
+
+        $restoreSession = function () use ($sessionData): void {
+            if ($sessionData !== []) {
+                session(['departure_v2_data' => $sessionData]);
+            }
+        };
 
         // Normalize empty strings to null for integer/nullable fields
         // (session data bypasses ConvertEmptyStringsToNull middleware)
@@ -667,6 +700,7 @@ class DepartureController extends Controller
         ]);
 
         if ($validator->fails()) {
+            $restoreSession();
             $errorMessages = collect($validator->errors()->all())->implode(' | ');
 
             return redirect()
@@ -684,6 +718,8 @@ class DepartureController extends Controller
                 (empty($ticketCostsLineItems) || ! is_array($ticketCostsLineItems))
                 && (empty($ticketCostsPerEmployee) || ! is_array($ticketCostsPerEmployee))
             ) {
+                $restoreSession();
+
                 return redirect()
                     ->route('departures.create-v2')
                     ->with('error', 'Przy wyjeździe bez auta musisz uzupełnić koszty biletów dla każdej osoby.');
@@ -1040,11 +1076,11 @@ class DepartureController extends Controller
                             $airportText = 'Lotnisko: '.$startAirportName.' → '.$endAirportName;
                         }
 
-                        TransportCost::create([
-                            'logistics_event_id' => $departure->id,
-                            'vehicle_id' => null,
-                            'transport_id' => null,
-                            'cost_type' => 'ticket',
+                        if ($employeeId <= 0) {
+                            continue;
+                        }
+
+                        $this->transportCostTicketService->upsertTicket($departure, $employeeId, [
                             'amount' => (float) ($line['amount'] ?? 0),
                             'currency' => strtoupper((string) ($line['currency'] ?? 'PLN')),
                             'cost_date' => $departureDate->toDateString(),
@@ -1054,6 +1090,7 @@ class DepartureController extends Controller
                                 ! empty($destinationStopLocationName) ? ('Przystanek docelowy: '.$destinationStopLocationName) : null,
                                 $airportText,
                             ])->filter()->implode(' | ') ?: null,
+                            'segment_index' => $segIndex,
                             'created_by' => auth()->id() ?? 1,
                         ]);
                     }
@@ -1085,11 +1122,7 @@ class DepartureController extends Controller
                             $airportText = 'Lotnisko: '.$startAirportName.' → '.$endAirportName;
                         }
 
-                        TransportCost::create([
-                            'logistics_event_id' => $departure->id,
-                            'vehicle_id' => null,
-                            'transport_id' => null,
-                            'cost_type' => 'ticket',
+                        $this->transportCostTicketService->upsertTicket($departure, (int) $employeeId, [
                             'amount' => (float) ($costData['amount'] ?? 0),
                             'currency' => strtoupper((string) ($costData['currency'] ?? 'PLN')),
                             'cost_date' => $departureDate->toDateString(),
@@ -1099,6 +1132,7 @@ class DepartureController extends Controller
                                 ! empty($destinationStopLocationName) ? ('Przystanek docelowy: '.$destinationStopLocationName) : null,
                                 $airportText,
                             ])->filter()->implode(' | ') ?: null,
+                            'segment_index' => 0,
                             'created_by' => auth()->id() ?? 1,
                         ]);
                     }
@@ -1197,14 +1231,12 @@ class DepartureController extends Controller
 
             DB::commit();
 
-            // Clear session data after SUCCESS
-            session()->forget('departure_v2_data');
-
             return redirect()
                 ->route('departures.index')
                 ->with('success', 'Wyjazd został utworzony pomyślnie!');
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
+            $restoreSession();
 
             return redirect()
                 ->route('departures.create-v2')
@@ -1213,6 +1245,7 @@ class DepartureController extends Controller
                 ->with('error', 'Błąd walidacji danych. Sprawdź wprowadzone dane.');
         } catch (\Illuminate\Database\QueryException $e) {
             DB::rollBack();
+            $restoreSession();
             Log::error('Database error creating V2 departure: '.$e->getMessage(), [
                 'exception' => $e,
                 'request' => $validated,
@@ -1236,6 +1269,7 @@ class DepartureController extends Controller
                 ->with('error', $errorMessage);
         } catch (\Exception $e) {
             DB::rollBack();
+            $restoreSession();
             Log::error('Error creating V2 departure: '.$e->getMessage(), [
                 'exception' => $e,
                 'request' => $validated,

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Company extends Model
 {
@@ -41,6 +42,36 @@ class Company extends Model
     public function employeeDocuments(): HasMany
     {
         return $this->hasMany(EmployeeDocument::class);
+    }
+
+    public function ksefCredential(): HasOne
+    {
+        return $this->hasOne(KsefCredential::class);
+    }
+
+    public function ksefInvoices(): HasMany
+    {
+        return $this->hasMany(KsefInvoice::class);
+    }
+
+    public function ksefSyncRuns(): HasMany
+    {
+        return $this->hasMany(KsefSyncRun::class);
+    }
+
+    public function bankAccounts(): HasMany
+    {
+        return $this->hasMany(BankAccount::class);
+    }
+
+    public function bankTransactions(): HasMany
+    {
+        return $this->hasMany(BankTransaction::class);
+    }
+
+    public function bankStatementImports(): HasMany
+    {
+        return $this->hasMany(BankStatementImport::class);
     }
 
     public function employees(): BelongsToMany

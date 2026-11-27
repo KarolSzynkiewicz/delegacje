@@ -74,7 +74,7 @@
                     <div class="mb-4">
                         <label class="form-label fw-semibold">Kierownictwo Projektów</label>
                         <p class="text-muted small mb-2">Wybierz projekty, którymi użytkownik będzie zarządzał jako kierownik</p>
-                        <div class="border rounded p-3 bg-light" style="max-height: 300px; overflow-y: auto;">
+                        <div class="border rounded p-3 bg-light" style="max-height: 300px; overflow-x: hidden; overflow-y: auto;">
                             @php
                                 $selectedProjects = old('projects', $user->managedProjects->pluck('id')->toArray());
                             @endphp
@@ -90,10 +90,10 @@
                                                 id="project_{{ $project->id }}"
                                                 {{ in_array($project->id, $selectedProjects) ? 'checked' : '' }}
                                             >
-                                            <label class="form-check-label" for="project_{{ $project->id }}">
+                                            <label class="form-check-label text-break" for="project_{{ $project->id }}">
                                                 {{ $project->name }}
-                                                @if($project->client)
-                                                    <span class="text-muted small">({{ $project->client }})</span>
+                                                @if($project->client?->name || $project->client_name)
+                                                    <span class="text-muted small">({{ $project->clientLabel() }})</span>
                                                 @endif
                                             </label>
                                         </div>

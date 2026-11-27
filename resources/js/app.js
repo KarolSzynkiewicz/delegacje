@@ -147,8 +147,13 @@ document.addEventListener('alpine:init', () => {
             const fragment = m[2];
             if (fragment.length === 0) { this.close(); return; }
 
-            const q = fragment.toLowerCase();
-            this.results = this.users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 8);
+            const q = fragment.toLocaleLowerCase('pl');
+            this.results = this.users.filter((u) => {
+                const name = String(u.name || '').toLocaleLowerCase('pl');
+                const first = String(u.name || '').trim().split(/\s+/)[0]?.toLocaleLowerCase('pl') || '';
+
+                return name.includes(q) || first.startsWith(q) || name.startsWith(q);
+            }).slice(0, 8);
             this.activeIdx = 0;
             this.show = this.results.length > 0;
         },

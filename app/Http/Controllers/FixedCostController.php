@@ -14,11 +14,11 @@ use Illuminate\View\View;
 class FixedCostController extends Controller
 {
     /**
-     * Display a listing of the resource (accounting entries by default).
+     * Wpisy ogólnofirmowe → wspólny ekran Koszty; szablony zostają pod /fixed-costs/tab/templates.
      */
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        return $this->indexEntries();
+        return redirect()->route('cost-registry.index');
     }
 
     /**
@@ -40,13 +40,9 @@ class FixedCostController extends Controller
     /**
      * Display entries tab.
      */
-    public function indexEntries(): View
+    public function indexEntries(): RedirectResponse
     {
-        return view('fixed-costs.index', [
-            'templatesCount' => FixedCostTemplate::count(),
-            'entriesCount' => FixedCostEntry::count(),
-            'activeTab' => 'entries',
-        ]);
+        return redirect()->route('cost-registry.index');
     }
 
     /**

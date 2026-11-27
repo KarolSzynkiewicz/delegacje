@@ -18,22 +18,18 @@
             size="48px"
             shape="rounded"
         />
-        <div class="dt-card__title mb-0 flex-grow-1">
-            <a href="{{ route('accommodations.show', $accommodation) }}" class="stretched-link">{{ $accommodation->name }}</a>
-        </div>
-    </div>
-
-    <div class="dt-card__row">
-        <span class="dt-card__label">Lokalizacja</span>
-        <span class="dt-card__value">
-            @if($accommodation->location)
-                {{ $accommodation->location->name }}
+        <div class="flex-grow-1 min-width-0">
+            <div class="dt-card__title mb-0">
+                <a href="{{ route('accommodations.show', $accommodation) }}" class="stretched-link">{{ $accommodation->name }}</a>
+            </div>
+            @if($accommodation->location?->city || $accommodation->location?->name)
+                <div class="small text-muted text-truncate">
+                    {{ $accommodation->location->name }}{{ $accommodation->location->city ? ' · '.$accommodation->location->city : '' }}
+                </div>
             @elseif($accommodation->address)
-                {{ $accommodation->address }}
-            @else
-                —
+                <div class="small text-muted text-truncate">{{ $accommodation->address }}</div>
             @endif
-        </span>
+        </div>
     </div>
 
     <div class="dt-card__row">
@@ -42,7 +38,7 @@
             @if($tenure === 'rented')
                 Najem
                 @if($coveringLease?->end_date)
-                    do {{ $coveringLease->end_date->format('d.m.Y') }}
+                    <span class="font-mono text-muted">do {{ $coveringLease->end_date->format('d.m.Y') }}</span>
                 @endif
             @elseif($tenure === 'ended')
                 Najem zakończony
@@ -54,8 +50,8 @@
 
     <div class="dt-card__row">
         <span class="dt-card__label">Pojemność</span>
-        <span class="dt-card__value {{ $isOverfilled ? 'text-danger' : '' }}">
-            {{ $currentCount }} / {{ $accommodation->capacity }}
+        <span class="dt-card__value">
+            <x-ui.fill-meter :value="$currentCount" :max="$accommodation->capacity" />
         </span>
     </div>
 
@@ -69,15 +65,14 @@
             @elseif($isFull)
                 <x-ui.badge variant="warning">Pełne</x-ui.badge>
             @else
-                <x-ui.badge variant="success">Wolne miejsca</x-ui.badge>
+                <x-ui.badge variant="success">Wolne</x-ui.badge>
             @endif
         </span>
     </div>
 
     <div class="dt-card__actions">
-        <x-action-buttons
-            editRoute="{{ route('accommodations.edit', $accommodation) }}"
-            deleteRoute="{{ route('accommodations.destroy', $accommodation) }}"
-        />
+        <x-ui.button variant="ghost" href="{{ route('accommodations.edit', $accommodation) }}" class="btn-sm">
+            <i class="bi bi-pencil"></i> Edytuj
+        </x-ui.button>
     </div>
 </x-ui.card>

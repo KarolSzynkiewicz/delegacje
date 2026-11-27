@@ -11,10 +11,12 @@ use App\Models\LogisticsEvent;
 use App\Models\Vehicle;
 use App\Services\AssignmentQueryService;
 use App\Services\ReturnTripService;
+use App\Services\TransportCostTicketService;
 use App\Support\VehicleDocumentExpiry;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -23,7 +25,8 @@ class ReturnTripController extends Controller
 {
     public function __construct(
         protected ReturnTripService $returnTripService,
-        protected AssignmentQueryService $assignmentQueryService
+        protected AssignmentQueryService $assignmentQueryService,
+        protected TransportCostTicketService $transportCostTicketService
     ) {}
 
     /**
@@ -436,48 +439,63 @@ class ReturnTripController extends Controller
      */
     public function storeV2(Request $request): RedirectResponse
     {
-        $data = session('return_trip_v2_data', []);
-        session()->forget('return_trip_v2_data');
-
-        if (empty($data['return_date']) || empty($data['employee_ids'])) {
-            return redirect()->route('return-trips.create')
-                ->with('error', 'Brak danych zjazdu. Spróbuj ponownie.');
+        $lock = Cache::lock('return-trips.store-v2.user.'.(auth()->id() ?? 0), 120);
+        if (! $lock->get()) {
+            return redirect()
+                ->route('return-trips.index')
+                ->with('warning', 'Zapis zjazdu już trwa lub został wykonany. Sprawdź listę zjazdów.');
         }
 
         try {
-            $returnDate = Carbon::parse($data['return_date']);
-            $endDate = ! empty($data['end_date']) ? Carbon::parse($data['end_date']) : null;
-            $vehicle = ! empty($data['vehicle_id']) ? Vehicle::find($data['vehicle_id']) : null;
-            $employeeIds = $data['employee_ids'];
-
-            $preparation = $this->returnTripService->prepareZjazd(
-                $employeeIds,
-                $returnDate,
-                $vehicle,
-                $endDate,
-            );
-
-            $returnTrip = $this->returnTripService->commitZjazd(
-                $preparation,
-                $data['notes'] ?? null,
-                endDate: $endDate,
-            );
-
-            // Create ticket costs for public transport
-            if (! empty($data['is_public_transport']) && ! empty($data['ticket_costs_per_employee'])) {
-                $this->createReturnTripTicketCosts($returnTrip, $data);
+            $data = session()->pull('return_trip_v2_data', []);
+            if (! is_array($data)) {
+                $data = [];
             }
 
-            return redirect()->route('return-trips.show', $returnTrip)
-                ->with('success', 'Zjazd został pomyślnie zapisany.');
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            $msg = collect($e->errors())->flatten()->first() ?? 'Błąd walidacji.';
+            if (empty($data['return_date']) || empty($data['employee_ids'])) {
+                return redirect()->route('return-trips.create')
+                    ->with('error', 'Brak danych zjazdu. Spróbuj ponownie.');
+            }
 
-            return redirect()->route('return-trips.create')
-                ->with('error', $msg);
-        } catch (\Exception $e) {
-            return redirect()->route('return-trips.create')
-                ->with('error', 'Błąd podczas zapisu zjazdu: '.$e->getMessage());
+            try {
+                $returnDate = Carbon::parse($data['return_date']);
+                $endDate = ! empty($data['end_date']) ? Carbon::parse($data['end_date']) : null;
+                $vehicle = ! empty($data['vehicle_id']) ? Vehicle::find($data['vehicle_id']) : null;
+                $employeeIds = $data['employee_ids'];
+
+                $preparation = $this->returnTripService->prepareZjazd(
+                    $employeeIds,
+                    $returnDate,
+                    $vehicle,
+                    $endDate,
+                );
+
+                $returnTrip = $this->returnTripService->commitZjazd(
+                    $preparation,
+                    $data['notes'] ?? null,
+                    endDate: $endDate,
+                );
+
+                if (! empty($data['is_public_transport']) && ! empty($data['ticket_costs_per_employee'])) {
+                    $this->createReturnTripTicketCosts($returnTrip, $data);
+                }
+
+                return redirect()->route('return-trips.show', $returnTrip)
+                    ->with('success', 'Zjazd został pomyślnie zapisany.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                session(['return_trip_v2_data' => $data]);
+                $msg = collect($e->errors())->flatten()->first() ?? 'Błąd walidacji.';
+
+                return redirect()->route('return-trips.create')
+                    ->with('error', $msg);
+            } catch (\Exception $e) {
+                session(['return_trip_v2_data' => $data]);
+
+                return redirect()->route('return-trips.create')
+                    ->with('error', 'Błąd podczas zapisu zjazdu: '.$e->getMessage());
+            }
+        } finally {
+            $lock->release();
         }
     }
 
@@ -497,22 +515,30 @@ class ReturnTripController extends Controller
                 continue;
             }
 
-            $employee = \App\Models\Employee::find($employeeId);
+            $employee = Employee::find($employeeId);
             if (! $employee) {
                 continue;
             }
 
-            \App\Models\TransportCost::create([
-                'logistics_event_id' => $returnTrip->id,
-                'cost_type' => 'ticket',
-                'cost_date' => $costDateString,
+            $airportNote = null;
+            if ($startAirportId || $endAirportId) {
+                $airportNames = Location::whereIn('id', array_filter([(int) $startAirportId, (int) $endAirportId]))
+                    ->pluck('name', 'id');
+                $fromName = $airportNames[(int) $startAirportId] ?? null;
+                $toName = $airportNames[(int) $endAirportId] ?? null;
+                if ($fromName && $toName) {
+                    $airportNote = 'Lotnisko: '.$fromName.' → '.$toName;
+                }
+            }
+
+            $this->transportCostTicketService->upsertTicket($returnTrip, (int) $employeeId, [
                 'amount' => $amount,
                 'currency' => $currency,
-                'employee_id' => $employeeId,
-                'from_location_id' => $startAirportId,
-                'to_location_id' => $endAirportId,
+                'cost_date' => $costDateString,
+                'description' => 'Bilet powrotny – '.$employee->full_name,
                 'file_path' => $costData['attachment_path'] ?? null,
-                'notes' => 'Bilet powrotny – '.$employee->full_name,
+                'notes' => $airportNote,
+                'segment_index' => 0,
                 'created_by' => auth()->id() ?? 1,
             ]);
         }

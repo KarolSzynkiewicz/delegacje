@@ -2,19 +2,19 @@
 
 namespace App\Models;
 
+use App\Support\CostTaxonomy;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Storage;
 
 /**
- * Pozycja rejestru kosztów — otoczka nad jednym rekordem źródłowym
- * (koszt ogólnofirmowy, projektowy, transportu albo serwis pojazdu).
+ * Wspólna pozycja kosztu (dawniej cienka otoczka rejestru).
  *
- * Nie przechowuje kwoty, waluty ani daty: te zawsze czyta ze źródła,
- * więc poprawka na karcie transportu czy naprawy od razu widać w rejestrze.
- * Otoczka trzyma spółkę, miesiąc rozliczeniowy, nazwę rejestrową,
- * komentarz i znacznik „nieistotny finansowo”.
+ * Trzyma kwotę, walutę, datę, kategorię taksonomii i opcjonalne „dotyczy”
+ * (concernable). source_type/source_id to legacy link do starego CRUD-u
+ * (dual-write) — docelowo zbędny po wyłączeniu osobnych tabel źródeł.
  */
 class CostEntry extends Model
 {
@@ -31,20 +31,32 @@ class CostEntry extends Model
         'source_id',
         'company_id',
         'name',
+        'amount',
+        'currency',
+        'incurred_date',
+        'category',
+        'concernable_type',
+        'concernable_id',
+        'classification_manual',
         'period_year',
         'period_month',
         'financially_irrelevant',
         'comment',
+        'invoice_path',
+        'invoice_original_name',
     ];
 
     protected $casts = [
+        'amount' => 'decimal:2',
+        'incurred_date' => 'date',
         'period_year' => 'integer',
         'period_month' => 'integer',
         'financially_irrelevant' => 'boolean',
+        'classification_manual' => 'boolean',
     ];
 
     /**
-     * @return array<string, string> alias morph → etykieta rodzaju
+     * @return array<string, string> alias morph → etykieta pochodzenia (legacy UI)
      */
     public static function sourceTypeOptions(): array
     {
@@ -90,7 +102,61 @@ class CostEntry extends Model
         ];
     }
 
+    public const INVOICE_DISK = 'local';
+
+    public function hasInvoice(): bool
+    {
+        return filled($this->invoice_path);
+    }
+
+    public function invoiceLabel(): string
+    {
+        $name = trim((string) $this->invoice_original_name);
+
+        return $name !== '' ? $name : 'faktura';
+    }
+
+    public function replaceInvoice(string $path, string $originalName): void
+    {
+        $previous = $this->invoice_path;
+
+        $this->update([
+            'invoice_path' => $path,
+            'invoice_original_name' => $originalName,
+        ]);
+
+        if ($previous && $previous !== $path) {
+            Storage::disk(self::INVOICE_DISK)->delete($previous);
+        }
+    }
+
+    public function clearInvoice(): void
+    {
+        $previous = $this->invoice_path;
+
+        $this->update([
+            'invoice_path' => null,
+            'invoice_original_name' => null,
+        ]);
+
+        if ($previous) {
+            Storage::disk(self::INVOICE_DISK)->delete($previous);
+        }
+    }
+
+    public function deleteInvoiceFile(): void
+    {
+        if ($this->invoice_path) {
+            Storage::disk(self::INVOICE_DISK)->delete($this->invoice_path);
+        }
+    }
+
     public function source(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function concernable(): MorphTo
     {
         return $this->morphTo();
     }
@@ -100,9 +166,63 @@ class CostEntry extends Model
         return $this->belongsTo(Company::class);
     }
 
+    public function costLinks(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(CostLink::class);
+    }
+
+    public function activeCostLinks(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->costLinks()->where('status', '!=', CostLink::STATUS_REJECTED);
+    }
+
     public function getSourceTypeLabelAttribute(): string
     {
+        if (! $this->source_type) {
+            return 'Ręczny';
+        }
+
         return self::sourceTypeOptions()[$this->source_type] ?? $this->source_type;
+    }
+
+    /**
+     * @return array<string, string> morph alias → etykieta w pickerze „Dotyczy”
+     */
+    public static function concernableTypeOptions(): array
+    {
+        return [
+            'project' => 'Projekt',
+            'employee' => 'Pracownik',
+            'vehicle' => 'Pojazd',
+            'accommodation' => 'Mieszkanie',
+            'logistics_event' => 'Wyjazd',
+        ];
+    }
+
+    public function concernableUrl(): ?string
+    {
+        $target = $this->concernable;
+        if (! $target) {
+            return null;
+        }
+
+        return match (true) {
+            $target instanceof Project => route('projects.show', $target),
+            $target instanceof Vehicle => route('vehicles.show', $target),
+            $target instanceof Employee => route('employees.show', $target),
+            $target instanceof Accommodation => route('accommodations.show', $target),
+            default => null,
+        };
+    }
+
+    public function concernableLabel(): ?string
+    {
+        return $this->sourceContext();
+    }
+
+    public function getCategoryLabelAttribute(): string
+    {
+        return CostTaxonomy::label($this->category);
     }
 
     public function getPeriodLabelAttribute(): string
@@ -114,7 +234,12 @@ class CostEntry extends Model
 
     public function sourceBadgeVariant(): string
     {
-        return match ($this->source_type) {
+        return match (CostTaxonomy::groupOf($this->category) ?? $this->source_type) {
+            'transport' => 'accent',
+            'fleet' => 'warning',
+            'rent' => 'secondary',
+            'project' => 'info',
+            'overhead' => 'secondary',
             self::SOURCE_FIXED => 'secondary',
             self::SOURCE_PROJECT => 'info',
             self::SOURCE_TRANSPORT => 'accent',
@@ -124,32 +249,41 @@ class CostEntry extends Model
     }
 
     /**
-     * Kwota ze źródła (serwis trzyma ją w `price`, reszta w `amount`).
+     * Kwota z lokalnej kolumny; fallback do źródła (rekordy sprzed hydracji).
      */
     public function amount(): ?float
     {
+        if (array_key_exists('amount', $this->attributes) && $this->attributes['amount'] !== null) {
+            return (float) $this->attributes['amount'];
+        }
+
         $source = $this->source;
         if (! $source) {
             return null;
         }
 
-        $value = $source instanceof VehicleRepair ? $source->price : $source->amount;
+        $value = $source instanceof VehicleRepair ? $source->price : ($source->amount ?? null);
 
         return $value === null ? null : (float) $value;
     }
 
     public function currency(): ?string
     {
+        if (array_key_exists('currency', $this->attributes) && filled($this->attributes['currency'])) {
+            return strtoupper((string) $this->attributes['currency']);
+        }
+
         $currency = $this->source?->currency;
 
         return $currency ? strtoupper((string) $currency) : null;
     }
 
-    /**
-     * Data poniesienia/księgowania ze źródła — do wyświetlenia obok miesiąca rozliczeniowego.
-     */
     public function sourceDate(): ?CarbonInterface
     {
+        if ($this->incurred_date) {
+            return $this->incurred_date;
+        }
+
         $source = $this->source;
 
         return match (true) {
@@ -162,10 +296,22 @@ class CostEntry extends Model
     }
 
     /**
-     * Kontekst źródła: projekt, pojazd, kategoria — jedna linijka pod nazwą.
+     * Kontekst: najpierw concernable, potem legacy sourceContext.
      */
     public function sourceContext(): ?string
     {
+        if ($this->concernable) {
+            return match (true) {
+                $this->concernable instanceof Project => $this->concernable->name,
+                $this->concernable instanceof Vehicle => $this->concernable->registration_number,
+                $this->concernable instanceof Employee => $this->concernable->full_name,
+                $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
+                $this->concernable instanceof LogisticsEvent => 'Wyjazd #'.$this->concernable->id
+                    .($this->concernable->event_date ? ' · '.$this->concernable->event_date->format('Y-m-d') : ''),
+                default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
+            };
+        }
+
         $source = $this->source;
 
         return match (true) {
