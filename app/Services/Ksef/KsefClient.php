@@ -20,6 +20,9 @@ class KsefClient
         if (! array_key_exists($environment, (array) config('ksef.environments'))) {
             throw KsefException::certificate("Nieznane środowisko KSeF: {$environment}.");
         }
+
+        // ChronoLogic production → tylko api.ksef.mf.gov.pl (nie test/demo).
+        \App\Models\KsefCredential::assertEnvironmentAllowed($environment);
     }
 
     public static function for(string $environment): static

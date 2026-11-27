@@ -69,13 +69,71 @@ class KsefCredential extends Model
     protected $hidden = ['certificate', 'private_key', 'access_token', 'refresh_token'];
 
     /**
+     * Etykiety wszystkich znanych środowisk KSeF (filtry, badge, historia).
+     *
      * @return array<string, string>
      */
-    public static function environmentOptions(): array
+    public static function environmentLabels(): array
     {
         return collect((array) config('ksef.environments'))
             ->map(fn (array $env) => (string) $env['label'])
             ->all();
+    }
+
+    /**
+     * Środowiska do wyboru przy konfiguracji spółki.
+     * Na ChronoLogic production (APP_ENV=production) tylko produkcyjne API KSeF.
+     *
+     * @return array<string, string>
+     */
+    public static function selectableEnvironmentOptions(): array
+    {
+        $labels = self::environmentLabels();
+
+        if (app()->isProduction()) {
+            return array_intersect_key($labels, ['prod' => true]);
+        }
+
+        return $labels;
+    }
+
+    /**
+     * @deprecated Używaj {@see selectableEnvironmentOptions()} albo {@see environmentLabels()}.
+     *
+     * @return array<string, string>
+     */
+    public static function environmentOptions(): array
+    {
+        return self::selectableEnvironmentOptions();
+    }
+
+    public static function defaultEnvironment(): string
+    {
+        return app()->isProduction() ? 'prod' : 'test';
+    }
+
+    public static function isEnvironmentAllowed(string $environment): bool
+    {
+        return array_key_exists($environment, self::selectableEnvironmentOptions());
+    }
+
+    public static function assertEnvironmentAllowed(string $environment): void
+    {
+        if (self::isEnvironmentAllowed($environment)) {
+            return;
+        }
+
+        throw \App\Exceptions\KsefException::certificate(
+            'Na środowisku produkcyjnym ChronoLogic dozwolone jest tylko produkcyjne API KSeF (api.ksef.mf.gov.pl). '
+            .'Test i demo są dostępne wyłącznie poza produkcją aplikacji.'
+        );
+    }
+
+    public function taxpayerAppUrl(): ?string
+    {
+        $url = config("ksef.environments.{$this->environment}.taxpayer_app_url");
+
+        return is_string($url) && $url !== '' ? $url : null;
     }
 
     /**
@@ -122,7 +180,7 @@ class KsefCredential extends Model
 
     public function environmentLabel(): string
     {
-        return self::environmentOptions()[$this->environment] ?? $this->environment;
+        return self::environmentLabels()[$this->environment] ?? $this->environment;
     }
 
     public function isProduction(): bool

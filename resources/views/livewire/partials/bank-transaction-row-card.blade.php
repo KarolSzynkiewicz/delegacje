@@ -38,7 +38,6 @@
             @endif
         </div>
         <div class="d-flex flex-column align-items-end gap-1">
-            <x-ui.badge variant="{{ $transaction->sideBadgeVariant() }}">{{ $transaction->sideLabel() }}</x-ui.badge>
             <div class="font-mono fw-semibold {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
                 <span class="bank-amount-with-badge">
                     {{ $transaction->isDebit() ? '−' : '+' }}{{ number_format((float) $transaction->amount, 2, ',', ' ') }}
@@ -48,6 +47,15 @@
                 </span>
             </div>
             <div class="small text-muted font-mono">{{ $transaction->currency }}</div>
+            @if($companyLabel !== '—' || $accountLabel)
+                <div class="small text-muted text-end mt-1" title="{{ $account?->iban }}">
+                    <div>{{ $companyLabel }}</div>
+                    @if($account?->ibanLast4())
+                        <div>z rachunku</div>
+                        <div class="font-mono">…{{ $account->ibanLast4() }}</div>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
 

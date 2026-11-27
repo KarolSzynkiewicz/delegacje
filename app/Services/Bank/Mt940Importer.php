@@ -21,6 +21,59 @@ class Mt940Importer
     public function __construct(private readonly Mt940Parser $parser) {}
 
     /**
+     * Podgląd rachunków z pliku + dopasowanie do istniejących kont w systemie.
+     *
+     * @return list<array{
+     *     account_identification: string,
+     *     currency: string,
+     *     transaction_count: int,
+     *     account: ?BankAccount
+     * }>
+     */
+    public function previewAccounts(string $content): array
+    {
+        $statements = $this->parser->parse($content);
+        $byId = [];
+
+        foreach ($statements as $statement) {
+            $id = BankAccount::normalizeAccountId($statement['account_identification']);
+            if ($id === '') {
+                continue;
+            }
+            if (! isset($byId[$id])) {
+                $byId[$id] = [
+                    'account_identification' => $id,
+                    'currency' => (string) ($statement['currency'] ?? 'PLN'),
+                    'transaction_count' => 0,
+                    'account' => $this->findAccountByIdentification($id),
+                ];
+            }
+            $byId[$id]['transaction_count'] += count($statement['transactions']);
+            if (($statement['currency'] ?? null) && ! filled($byId[$id]['currency'])) {
+                $byId[$id]['currency'] = (string) $statement['currency'];
+            }
+        }
+
+        return array_values($byId);
+    }
+
+    public function findAccountByIdentification(string $accountIdentification): ?BankAccount
+    {
+        $id = BankAccount::normalizeAccountId($accountIdentification);
+        if ($id === '') {
+            return null;
+        }
+
+        return BankAccount::query()
+            ->with('company:id,name')
+            ->where(function ($q) use ($id) {
+                $q->where('account_identification', $id)
+                    ->orWhere('iban', $id);
+            })
+            ->first();
+    }
+
+    /**
      * @return list<BankStatementImport>
      */
     public function importString(
@@ -50,6 +103,8 @@ class Mt940Importer
                     $bankAccount = $this->resolveAccount($company, $fileAccountId, $currency);
                 }
 
+                $ownerCompanyId = (int) $bankAccount->company_id;
+
                 $existing = BankStatementImport::query()
                     ->where('bank_account_id', $bankAccount->id)
                     ->where('content_sha256', $sha)
@@ -61,10 +116,10 @@ class Mt940Importer
                     return $existing;
                 }
 
-                $path = $this->storeRaw($company->id, $sha, $content, $originalFilename);
+                $path = $this->storeRaw($ownerCompanyId, $sha, $content, $originalFilename);
 
                 $import = BankStatementImport::create([
-                    'company_id' => $company->id,
+                    'company_id' => $ownerCompanyId,
                     'bank_account_id' => $bankAccount->id,
                     'format' => BankStatementImport::FORMAT_MT940,
                     'transaction_reference' => $statement['transaction_reference'],
@@ -92,7 +147,7 @@ class Mt940Importer
                     try {
                         $valueDate = \Carbon\Carbon::parse($tx['value_date']);
                         BankTransaction::create([
-                            'company_id' => $company->id,
+                            'company_id' => $ownerCompanyId,
                             'bank_account_id' => $bankAccount->id,
                             'bank_statement_import_id' => $import->id,
                             'value_date' => $tx['value_date'],
@@ -167,6 +222,15 @@ class Mt940Importer
     private function resolveAccount(Company $company, string $accountIdentification, string $currency): BankAccount
     {
         $id = BankAccount::normalizeAccountId($accountIdentification);
+
+        // Najpierw globalnie — nie twórz drugiego konta pod inną spółką dla tego samego IBAN.
+        $existing = $this->findAccountByIdentification($id);
+        if ($existing) {
+            $this->syncAccountMeta($existing, $id, $currency);
+
+            return $existing->fresh() ?? $existing;
+        }
+
         $iban = preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]+$/', $id) ? $id : null;
         $bankCode = BankAccount::guessBankCodeFromIban($iban ?: $id);
         $bankName = BankAccount::bankNameForCode($bankCode);
@@ -175,23 +239,17 @@ class Mt940Importer
             ? "{$bankName} {$currency} …{$last4}"
             : ($iban ? "Konto {$iban}" : "Konto {$id}");
 
-        $account = BankAccount::query()->firstOrCreate(
-            [
-                'company_id' => $company->id,
-                'account_identification' => $id,
-            ],
-            [
-                'name' => $defaultName,
-                'iban' => $iban,
-                'bank_code' => $bankCode,
-                'currency' => $currency,
-                'is_active' => true,
-            ],
-        );
+        $account = BankAccount::query()->create([
+            'company_id' => $company->id,
+            'account_identification' => $id,
+            'name' => $defaultName,
+            'iban' => $iban,
+            'bank_code' => $bankCode,
+            'currency' => $currency,
+            'is_active' => true,
+        ]);
 
-        $this->syncAccountMeta($account, $id, $currency);
-
-        return $account->fresh() ?? $account;
+        return $account;
     }
 
     private function syncAccountMeta(BankAccount $account, string $accountIdentification, string $currency): void

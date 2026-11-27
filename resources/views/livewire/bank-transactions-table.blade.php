@@ -392,6 +392,10 @@
         .bank-ops-table > tbody > tr.bank-ops-row {
             border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
+        .bank-ops-table > tbody > tr.bank-ops-row:hover,
+        .bank-ops-table > tbody > tr.bank-ops-row:focus-within {
+            z-index: 4;
+        }
         .bank-zone {
             position: relative;
             min-height: 100%;
@@ -461,7 +465,7 @@
 
         .bank-bank-grid {
             display: grid;
-            grid-template-columns: 88px 150px minmax(0, 1fr);
+            grid-template-columns: 88px 188px minmax(0, 1fr);
             gap: 12px;
             align-items: center;
             width: 100%;
@@ -470,17 +474,69 @@
         .bank-bank-date { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; min-width: 0; }
         .bank-bank-date__val { font-size: 0.74rem; color: var(--text-muted); line-height: 1.2; }
         .bank-bank-amount {
-            display: inline-flex; align-items: center; gap: 0.35rem;
-            min-width: 0; justify-content: flex-start;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 2.75rem 28px;
+            column-gap: 0.35rem;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
         }
-        .bank-bank-amount__val { font-size: 0.88rem; line-height: 1.15; white-space: nowrap; }
-        .bank-bank-amount__ccy { font-size: 0.68rem; color: var(--text-muted); font-weight: 500; margin-left: 0.12rem; }
-        .bank-bank-title { min-width: 0; }
+        .bank-bank-amount__val {
+            font-size: 0.88rem; line-height: 1.15; white-space: nowrap;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            min-width: 0;
+        }
+        .bank-bank-amount__ccy {
+            font-size: 0.68rem; color: var(--text-muted); font-weight: 500;
+            letter-spacing: 0.02em;
+            width: 2.75rem;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .bank-bank-amount__action {
+            width: 28px; height: 28px;
+            display: inline-flex; align-items: center; justify-content: center;
+            flex: 0 0 28px;
+        }
+        .bank-bank-title { position: relative; min-width: 0; }
         .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
         .bank-op-type { margin-top: 0.08rem; font-size: 0.68rem; line-height: 1.2; }
-        .bank-account-line {
-            margin-top: 0.1rem; font-size: 0.68rem; color: var(--text-muted); line-height: 1.2;
+        .bank-account-hover {
+            position: absolute;
+            left: 0;
+            top: calc(100% + 0.15rem);
+            z-index: 8;
+            min-width: 11rem;
+            max-width: min(22rem, 70vw);
+            padding: 0.4rem 0.55rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            background: rgba(13, 18, 30, 0.96);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(-2px);
+            transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+        }
+        .bank-ops-row:hover .bank-account-hover,
+        .bank-ops-row:focus-within .bank-account-hover {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        .bank-account-hover__company {
+            font-size: 0.72rem; font-weight: 600; color: var(--text-main); line-height: 1.25;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-account-hover__label {
+            margin-top: 0.15rem;
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.05em;
+            text-transform: uppercase; color: var(--text-muted); line-height: 1.2;
+        }
+        .bank-account-hover__iban {
+            font-size: 0.74rem; color: var(--text-muted); line-height: 1.2;
         }
 
         .bank-split-fork {
@@ -506,8 +562,9 @@
             background: rgba(45, 212, 191, 0.14);
             color: #5eead4; border-radius: 999px;
             font-size: 0.68rem; font-weight: 700;
-            padding: 0.15rem 0.4rem; line-height: 1.2;
+            padding: 0.15rem 0.35rem; line-height: 1.2;
             cursor: pointer; white-space: nowrap;
+            max-width: 100%;
         }
         .bank-split-badge:disabled { cursor: default; opacity: 0.85; }
         .bank-split-badge__caret { font-size: 0.58rem; opacity: 0.85; }
@@ -964,7 +1021,7 @@
             }
             .bank-docs-stack { grid-template-columns: 96px minmax(0, 1fr); }
             .bank-bank-grid {
-                grid-template-columns: 88px minmax(120px, 150px) minmax(0, 1fr);
+                grid-template-columns: 88px minmax(160px, 188px) minmax(0, 1fr);
             }
             .bank-pnl-stack {
                 grid-template-columns: minmax(0, 1fr) 160px;

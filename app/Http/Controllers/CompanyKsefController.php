@@ -101,6 +101,12 @@ class CompanyKsefController extends Controller
             return back()->with('error', KsefException::notConfigured($company->name)->getMessage());
         }
 
+        try {
+            KsefCredential::assertEnvironmentAllowed($credential->environment);
+        } catch (KsefException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
         return $this->verify($company, $credential, $authenticator, 'Połączenie z KSeF działa');
     }
 
@@ -132,6 +138,7 @@ class CompanyKsefController extends Controller
         }
 
         try {
+            KsefCredential::assertEnvironmentAllowed($credential->environment);
             $run = $sync->syncPeriod($company, $from, $to, $request->user(), $data['date_type']);
         } catch (KsefException $e) {
             return back()->with('error', $e->getMessage())->withInput();

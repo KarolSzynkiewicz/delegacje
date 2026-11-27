@@ -7,6 +7,17 @@
     $canTest = $can('companies.ksef.test');
     $canSync = $can('companies.ksef.sync');
     $format = old('certificate_format', 'pem');
+    $appIsProduction = app()->isProduction();
+    $selectableEnvironments = \App\Models\KsefCredential::selectableEnvironmentOptions();
+    $defaultEnvironment = old(
+        'environment',
+        $credential && array_key_exists($credential->environment, $selectableEnvironments)
+            ? $credential->environment
+            : \App\Models\KsefCredential::defaultEnvironment()
+    );
+    $credentialBlockedOnProd = $credential
+        && $appIsProduction
+        && ! \App\Models\KsefCredential::isEnvironmentAllowed($credential->environment);
 @endphp
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -87,7 +98,13 @@
                             </div>
                         </dl>
 
-                        @if($credential->isThrottled())
+                        @if($credentialBlockedOnProd)
+                            <x-ui.alert variant="danger" class="mt-3 mb-0">
+                                Zapisane środowisko to <strong>{{ $credential->environmentLabel() }}</strong>, a na produkcji ChronoLogic
+                                dozwolone jest tylko produkcyjne API KSeF. Zmień środowisko na produkcyjne (i wgraj certyfikat z
+                                <span class="font-mono">ap.ksef.mf.gov.pl</span>), zanim sprawdzisz połączenie lub pobierzesz faktury.
+                            </x-ui.alert>
+                        @elseif($credential->isThrottled())
                             <x-ui.alert variant="warning" class="mt-3 mb-0">
                                 <i class="bi bi-hourglass-split"></i>
                                 KSeF wstrzymał zapytania tej spółki do {{ $credential->throttled_until->format('H:i') }} (limit zapytań).
@@ -96,9 +113,9 @@
                             <x-ui.alert variant="danger" class="mt-3 mb-0">{{ $credential->last_error }}</x-ui.alert>
                         @endif
 
-                        @if($canTest || $canDelete)
+                        @if(($canTest && ! $credentialBlockedOnProd) || $canDelete)
                             <div class="d-flex flex-wrap gap-2 mt-3">
-                                @if($canTest)
+                                @if($canTest && ! $credentialBlockedOnProd)
                                     <form method="POST" action="{{ route('companies.ksef.test', $company) }}" x-data="{ busy: false }" @submit="busy = true">
                                         @csrf
                                         <x-ui.button variant="ghost" type="submit" x-bind:disabled="busy">
@@ -148,6 +165,8 @@
 
                     @if(! $credential)
                         <p class="text-muted mb-0">Najpierw skonfiguruj certyfikat.</p>
+                    @elseif($credentialBlockedOnProd)
+                        <p class="text-muted mb-0">Najpierw przełącz połączenie na produkcyjne KSeF (formularz poniżej).</p>
                     @elseif(! $canSync)
                         <p class="text-muted mb-0">Nie masz uprawnienia do pobierania faktur.</p>
                     @else
@@ -194,12 +213,9 @@
             <div class="col-12">
                 <x-ui.card reveal>
                     <div class="card-body">
-                        <h5 class="mb-1">{{ $credential ? 'Zmień certyfikat lub środowisko' : 'Wgraj certyfikat' }}</h5>
-                        <p class="text-muted small mb-3">
-                            Najwygodniejszy jest <strong>certyfikat KSeF</strong> (Aplikacja Podatnika KSeF → Certyfikaty, typ „uwierzytelnienie”) —
-                            KSeF weryfikuje go od razu. Działa też pieczęć kwalifikowana spółki albo podpis kwalifikowany osoby z uprawnieniem
-                            do faktur tej spółki. Plik czytamy w pamięci, a certyfikat i klucz zapisujemy w bazie zaszyfrowane.
-                        </p>
+                        <h5 class="mb-3">{{ $credential ? 'Zmień certyfikat lub środowisko' : 'Wgraj certyfikat' }}</h5>
+
+                        @include('companies.partials.ksef-setup-guide')
 
                         @error('certificate')
                             <x-ui.alert variant="danger" class="mb-3">{{ $message }}</x-ui.alert>
@@ -211,13 +227,21 @@
 
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label" for="ksef-environment">Środowisko</label>
-                                    <select id="ksef-environment" name="environment" class="form-select @error('environment') is-invalid @enderror">
-                                        @foreach(\App\Models\KsefCredential::environmentOptions() as $value => $label)
-                                            <option value="{{ $value }}" @selected(old('environment', $credential?->environment ?? 'test') === $value)>{{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                    <div class="form-text">Testowe i demo nie mają mocy prawnej — tylko do sprawdzenia integracji.</div>
+                                    <label class="form-label" for="ksef-environment">Środowisko KSeF</label>
+                                    @if(count($selectableEnvironments) === 1)
+                                        @php($onlyEnv = array_key_first($selectableEnvironments))
+                                        <input type="hidden" name="environment" value="{{ $onlyEnv }}">
+                                        <input type="text" id="ksef-environment" class="form-control" value="{{ $selectableEnvironments[$onlyEnv] }}" disabled readonly>
+                                        <div class="form-text">Na produkcji ChronoLogic dostępne jest wyłącznie produkcyjne API KSeF.</div>
+                                    @else
+                                        <select id="ksef-environment" name="environment" class="form-select @error('environment') is-invalid @enderror">
+                                            @foreach($selectableEnvironments as $value => $label)
+                                                <option value="{{ $value }}" @selected($defaultEnvironment === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        <div class="form-text">Test i demo nie mają mocy prawnej — certyfikat musi pochodzić z wybranego środowiska.</div>
+                                    @endif
+                                    @error('environment') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label" for="ksef-subject">Identyfikacja podmiotu</label>
@@ -236,6 +260,7 @@
                                         <input type="radio" class="btn-check" name="certificate_format" id="ksef-format-p12" value="p12" x-model="format">
                                         <label class="btn btn-outline-secondary" for="ksef-format-p12">.p12 / .pfx</label>
                                     </div>
+                                    <div class="form-text">Z Aplikacji Podatnika zwykle masz osobno .crt i .key.</div>
                                 </div>
 
                                 <template x-if="format === 'pem'">
@@ -282,7 +307,13 @@
                                     <span x-show="busy" x-cloak><span class="spinner-border spinner-border-sm me-1"></span> Zapisuję i loguję…</span>
                                 </x-ui.button>
                                 @if($credential)
-                                    <span class="text-muted small">Bez nowych plików zmienisz tylko środowisko lub identyfikację — certyfikat zostaje.</span>
+                                    <span class="text-muted small">
+                                        @if($credentialBlockedOnProd)
+                                            Zapisz z środowiskiem produkcyjnym — bez nowych plików zostaje dotychczasowy certyfikat (musi być z produkcji KSeF).
+                                        @else
+                                            Bez nowych plików zmienisz tylko środowisko lub identyfikację — certyfikat zostaje.
+                                        @endif
+                                    </span>
                                 @endif
                             </div>
                         </form>
@@ -385,4 +416,30 @@
         }
         .ksef-kpi__value { font-size: 1.15rem; font-weight: 600; }
         .ksef-kpi--warn .ksef-kpi__value { color: #fbbf24; }
+        .ksef-guide {
+            padding: 0.85rem 1rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .ksef-guide__steps {
+            padding-left: 1.25rem;
+            margin: 0;
+            display: grid;
+            gap: 0.7rem;
+        }
+        .ksef-guide__steps > li {
+            padding-left: 0.25rem;
+        }
+        .ksef-guide__detail {
+            margin-top: 0.2rem;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+            line-height: 1.45;
+        }
+        .ksef-guide__detail a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+        .ksef-guide__detail a:hover { text-decoration: underline; }
     </style>

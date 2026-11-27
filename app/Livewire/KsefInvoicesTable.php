@@ -115,7 +115,7 @@ class KsefInvoicesTable extends Component
             'years' => KsefInvoice::query()->selectRaw('DISTINCT YEAR(issue_date) as y')->orderByDesc('y')->pluck('y'),
             'monthOptions' => CostEntry::monthOptions(),
             'typeOptions' => KsefInvoice::invoiceTypeLabels(),
-            'environmentOptions' => KsefCredential::environmentOptions(),
+            'environmentOptions' => KsefCredential::environmentLabels(),
             'currencies' => KsefInvoice::query()->distinct()->orderBy('currency')->pluck('currency'),
             'hasFilters' => $this->hasActiveFilters(),
         ]);

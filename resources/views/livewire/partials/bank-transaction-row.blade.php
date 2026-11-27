@@ -16,8 +16,7 @@
     $context = $transaction->concernableLabel();
     $account = $transaction->bankAccount;
     $companyLabel = $transaction->company?->name ?: null;
-    $accountLabel = $account?->shortLabel();
-    $accountLine = collect([$companyLabel, $accountLabel])->filter()->implode(' · ');
+    $accountLast4 = $account?->ibanLast4();
     $isSplit = $transaction->splits->count() >= 2;
     $splitCount = $transaction->splits->count();
     $splitSum = $isSplit ? (float) $transaction->splits->sum(fn ($s) => (float) $s->amount) : 0.0;
@@ -44,35 +43,34 @@
                     <div class="font-mono bank-bank-date__val" title="Data operacji z wyciągu">
                         {{ $transaction->value_date->format('Y-m-d') }}
                     </div>
-                    @unless($transaction->isDebit())
-                        <x-ui.badge variant="{{ $transaction->sideBadgeVariant() }}">{{ $transaction->sideLabel() }}</x-ui.badge>
-                    @endunless
                 </div>
                 <div class="bank-bank-amount">
                     <span class="font-mono fw-semibold bank-bank-amount__val {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
                         {{ $transaction->isDebit() ? '−' : '+' }}{{ number_format((float) $transaction->amount, 2, ',', ' ') }}
-                        <span class="bank-bank-amount__ccy">{{ $transaction->currency }}</span>
                     </span>
-                    @if($isSplit)
-                        <button
-                            type="button"
-                            class="bank-split-badge"
-                            @click="toggleSplit({{ $id }})"
-                            :aria-expanded="(!isSplitCollapsed({{ $id }})).toString()"
-                            title="{{ $splitCount }} podpozycje — kliknij, aby zwinąć/rozwinąć"
-                        >
-                            ÷ {{ $splitCount }}
-                            <span class="bank-split-badge__caret" x-text="isSplitCollapsed({{ $id }}) ? '▾' : '▴'" aria-hidden="true"></span>
-                        </button>
-                    @elseif($canUpdate && $transaction->isDebit())
-                        <button
-                            type="button"
-                            class="bank-split-fork"
-                            wire:click="splitTransaction({{ $id }})"
-                            title="Podziel operację"
-                            aria-label="Podziel operację"
-                        >@include('livewire.partials.bank-split-fork-icon')</button>
-                    @endif
+                    <span class="font-mono bank-bank-amount__ccy">{{ $transaction->currency }}</span>
+                    <span class="bank-bank-amount__action">
+                        @if($isSplit)
+                            <button
+                                type="button"
+                                class="bank-split-badge"
+                                @click="toggleSplit({{ $id }})"
+                                :aria-expanded="(!isSplitCollapsed({{ $id }})).toString()"
+                                title="{{ $splitCount }} podpozycje — kliknij, aby zwinąć/rozwinąć"
+                            >
+                                ÷ {{ $splitCount }}
+                                <span class="bank-split-badge__caret" x-text="isSplitCollapsed({{ $id }}) ? '▾' : '▴'" aria-hidden="true"></span>
+                            </button>
+                        @elseif($canUpdate && $transaction->isDebit())
+                            <button
+                                type="button"
+                                class="bank-split-fork"
+                                wire:click="splitTransaction({{ $id }})"
+                                title="Podziel operację"
+                                aria-label="Podziel operację"
+                            >@include('livewire.partials.bank-split-fork-icon')</button>
+                        @endif
+                    </span>
                 </div>
                 <div class="bank-bank-title">
                     <a
@@ -83,8 +81,16 @@
                     @if($subtitle)
                         <div class="bank-op-type" title="Odbiorca / nadawca">{{ $subtitle }}</div>
                     @endif
-                    @if($accountLine !== '')
-                        <div class="bank-account-line" title="{{ $account?->iban }}">{{ $accountLine }}</div>
+                    @if($companyLabel || $accountLast4)
+                        <div class="bank-account-hover" title="{{ $account?->iban }}">
+                            @if($companyLabel)
+                                <div class="bank-account-hover__company">{{ $companyLabel }}</div>
+                            @endif
+                            @if($accountLast4)
+                                <div class="bank-account-hover__label">z rachunku</div>
+                                <div class="bank-account-hover__iban font-mono">…{{ $accountLast4 }}</div>
+                            @endif
+                        </div>
                     @endif
                 </div>
             </div>

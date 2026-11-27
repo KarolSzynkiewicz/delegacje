@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\User;
@@ -41,10 +42,25 @@ MT;
 
         $upload = UploadedFile::fake()->createWithContent('wyciag.sta', self::SAMPLE);
 
+        // Nieznany IBAN → prośba o spółkę (plik w sesji).
+        $this->actingAs($admin)
+            ->post(route('bank-statements.store'), [
+                'mt940_file' => $upload,
+            ])
+            ->assertRedirect(route('bank-statements.import'))
+            ->assertSessionHas('warning')
+            ->assertSessionHas('warning', fn (string $msg) => str_contains($msg, 'Nie znaleziono rachunku'));
+
+        $this->actingAs($admin)
+            ->get(route('bank-statements.import'))
+            ->assertOk()
+            ->assertSee('PL61109010140000071219812874')
+            ->assertSee('utworzy nowy rachunek', false);
+
+        // Wybór spółki bez ponownego pliku → import + nowy rachunek.
         $this->actingAs($admin)
             ->post(route('bank-statements.store'), [
                 'company_id' => $company->id,
-                'mt940_file' => $upload,
             ])
             ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]))
             ->assertSessionHas('success');
@@ -52,6 +68,10 @@ MT;
         $tx = BankTransaction::query()->sole();
         $this->assertSame('75.25', $tx->amount);
         $this->assertSame('D', $tx->debit_credit);
+        $this->assertDatabaseHas('bank_accounts', [
+            'company_id' => $company->id,
+            'iban' => 'PL61109010140000071219812874',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('bank-transactions.index', ['company' => $company->id]))
@@ -59,10 +79,9 @@ MT;
             ->assertSee('Wyciągi bankowe')
             ->assertSee('Zaimportowano');
 
-        // Ten sam plik ponownie — feedback, bez drugiego wpisu.
+        // Ten sam plik ponownie — auto-match istniejącego rachunku, bez pytania o spółkę.
         $this->actingAs($admin)
             ->post(route('bank-statements.store'), [
-                'company_id' => $company->id,
                 'mt940_file' => UploadedFile::fake()->createWithContent('wyciag-kopia.sta', self::SAMPLE),
             ])
             ->assertRedirect(route('bank-statements.import', ['company' => $company->id]))
@@ -98,6 +117,32 @@ MT;
                 'company' => $company,
                 'tab' => 'bank',
             ]));
+    }
+
+    public function test_known_iban_imports_without_asking_for_company(): void
+    {
+        Storage::fake('local');
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Bankowa UI', 'nip' => '5265877635']);
+        BankAccount::create([
+            'company_id' => $company->id,
+            'name' => 'Santander PLN',
+            'account_identification' => 'PL61109010140000071219812874',
+            'iban' => 'PL61109010140000071219812874',
+            'bank_code' => 'santander',
+            'currency' => 'PLN',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('bank-statements.store'), [
+                'mt940_file' => UploadedFile::fake()->createWithContent('wyciag.sta', self::SAMPLE),
+            ])
+            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]))
+            ->assertSessionHas('success');
+
+        $this->assertSame(1, BankTransaction::count());
+        $this->assertSame(1, BankAccount::count());
     }
 
     public function test_admin_can_add_bank_account_from_company_page(): void

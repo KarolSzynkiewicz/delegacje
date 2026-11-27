@@ -1,3 +1,7 @@
+@php
+    $pending = $pending ?? null;
+    $needsCompany = is_array($pending) && ! empty($pending['accounts']);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <x-ui.page-header title="Import MT940">
@@ -19,57 +23,81 @@
     <div class="row g-3">
         <div class="col-lg-6">
             <x-ui.card label="Plik wyciągu" reveal>
-                <p class="small text-muted mb-3">
-                    Wgraj plik <strong>.sta / .mt940</strong> pobrany z banku.
-                    Konto (:25:) zostanie dopasowane albo utworzone automatycznie dla wybranej spółki.
-                </p>
+                @if($needsCompany)
+                    <p class="small text-muted mb-3">
+                        Plik <strong>{{ $pending['filename'] ?? 'MT940' }}</strong> został odczytany.
+                        Wybierz spółkę — system <strong>utworzy nowy rachunek</strong> na podstawie numeru z pliku (:25:).
+                    </p>
 
-                <form method="POST" action="{{ route('bank-statements.store') }}" enctype="multipart/form-data"
-                      x-data="{
-                          companyId: @js(old('company_id', $selectedCompanyId ? (string) $selectedCompanyId : '')),
-                          accountsByCompany: @js($accountsByCompany),
-                          get companyAccounts() { return this.accountsByCompany[this.companyId] || []; }
-                      }">
-                    @csrf
-
-                    <div class="mb-3">
-                        <label class="form-label" for="company_id">Spółka <span class="text-danger">*</span></label>
-                        <select name="company_id" id="company_id" class="form-select @error('company_id') is-invalid @enderror"
-                                x-model="companyId" required>
-                            <option value="">— wybierz —</option>
-                            @foreach($companies as $company)
-                                <option value="{{ $company->id }}">{{ $company->name }}@if($company->nip) · {{ $company->nip }}@endif</option>
+                    <div class="mb-3 p-3 rounded-3" style="border:1px solid var(--glass-border); background: rgba(255,255,255,0.03);">
+                        <div class="small text-muted mb-2">Rachunki w pliku</div>
+                        <ul class="list-unstyled mb-0 small">
+                            @foreach($pending['accounts'] as $row)
+                                <li class="mb-2">
+                                    <span class="font-mono">{{ $row['account_identification'] }}</span>
+                                    <span class="text-muted">· {{ $row['currency'] }} · {{ $row['transaction_count'] }} op.</span>
+                                    @if($row['matched'])
+                                        <div class="text-success" style="font-size:.72rem;">
+                                            Już w systemie: {{ $row['company_name'] }} ({{ $row['bank_label'] }})
+                                        </div>
+                                    @else
+                                        <div class="text-warning" style="font-size:.72rem;">
+                                            Brak w systemie — zostanie utworzony nowy rachunek dla wybranej spółki.
+                                        </div>
+                                    @endif
+                                </li>
                             @endforeach
-                        </select>
-                        @error('company_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </ul>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label" for="bank_account_id">Konto (opcjonalnie)</label>
-                        <select name="bank_account_id" id="bank_account_id" class="form-select @error('bank_account_id') is-invalid @enderror">
-                            <option value="">— auto z pliku MT940 —</option>
-                            <template x-for="account in companyAccounts" :key="account.id">
-                                <option :value="account.id" x-text="account.label"></option>
-                            </template>
-                        </select>
-                        <div class="form-text">Zostaw puste, jeśli chcesz utworzyć / dopasować konto po numerze z pliku.</div>
-                        @error('bank_account_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
+                    <form method="POST" action="{{ route('bank-statements.store') }}">
+                        @csrf
+                        <div class="mb-3">
+                            <label class="form-label" for="company_id">Spółka <span class="text-danger">*</span></label>
+                            <select name="company_id" id="company_id" class="form-select @error('company_id') is-invalid @enderror" required>
+                                <option value="">— wybierz spółkę —</option>
+                                @foreach($companies as $company)
+                                    <option value="{{ $company->id }}" @selected((string) old('company_id', $selectedCompanyId) === (string) $company->id)>
+                                        {{ $company->name }}@if($company->nip) · {{ $company->nip }}@endif
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('company_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
 
-                    <div class="mb-3">
-                        <label class="form-label" for="mt940_file">Plik MT940 <span class="text-danger">*</span></label>
-                        <input type="file" name="mt940_file" id="mt940_file" accept=".sta,.mt940,.txt,.swi,.940"
-                               class="form-control @error('mt940_file') is-invalid @enderror" required>
-                        @error('mt940_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <x-ui.button variant="primary" type="submit" action="save">
+                                <i class="bi bi-plus-circle me-1"></i> Utwórz rachunek i importuj
+                            </x-ui.button>
+                            <button type="submit" name="cancel_pending" value="1" class="btn btn-sm btn-outline-secondary">
+                                Anuluj
+                            </button>
+                        </div>
+                    </form>
+                @else
+                    <p class="small text-muted mb-3">
+                        Wgraj plik <strong>.sta / .mt940</strong>. System sam sprawdzi, czy numer rachunku (:25:)
+                        jest już przypisany do którejś spółki. Jeśli nie — poprosi o wybór spółki i utworzy rachunek.
+                    </p>
 
-                    <div class="d-flex gap-2">
-                        <x-ui.button variant="primary" type="submit" action="save">
-                            <i class="bi bi-upload me-1"></i> Importuj
-                        </x-ui.button>
-                        <x-ui.button variant="ghost" href="{{ route('bank-transactions.index') }}" action="cancel">Anuluj</x-ui.button>
-                    </div>
-                </form>
+                    <form method="POST" action="{{ route('bank-statements.store') }}" enctype="multipart/form-data">
+                        @csrf
+
+                        <div class="mb-3">
+                            <label class="form-label" for="mt940_file">Plik MT940 <span class="text-danger">*</span></label>
+                            <input type="file" name="mt940_file" id="mt940_file" accept=".sta,.mt940,.txt,.swi,.940"
+                                   class="form-control @error('mt940_file') is-invalid @enderror" required>
+                            @error('mt940_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <x-ui.button variant="primary" type="submit" action="save">
+                                <i class="bi bi-upload me-1"></i> Wczytaj plik
+                            </x-ui.button>
+                            <x-ui.button variant="ghost" href="{{ route('bank-transactions.index') }}" action="cancel">Anuluj</x-ui.button>
+                        </div>
+                    </form>
+                @endif
             </x-ui.card>
         </div>
 

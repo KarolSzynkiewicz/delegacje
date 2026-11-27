@@ -13,25 +13,16 @@ use InvalidArgumentException;
 
 class BankStatementImportController extends Controller
 {
+    public const PENDING_SESSION_KEY = 'mt940_pending_import';
+
     public function create(Request $request): View
     {
-        $companyId = $request->integer('company') ?: null;
-
-        $accounts = BankAccount::query()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'company_id', 'name', 'iban', 'account_identification', 'bank_code', 'currency']);
+        $pending = $request->session()->get(self::PENDING_SESSION_KEY);
 
         return view('bank-statements.import', [
             'companies' => Company::query()->orderBy('name')->get(['id', 'name', 'nip']),
-            'accountsByCompany' => $accounts
-                ->groupBy(fn (BankAccount $account) => (string) $account->company_id)
-                ->map(fn ($group) => $group->map(fn (BankAccount $account) => [
-                    'id' => $account->id,
-                    'label' => $account->filterLabel(),
-                ])->values())
-                ->all(),
-            'selectedCompanyId' => $companyId,
+            'selectedCompanyId' => $request->integer('company') ?: null,
+            'pending' => is_array($pending) ? $pending : null,
             'recentImports' => BankStatementImport::query()
                 ->with(['company:id,name', 'bankAccount:id,name,iban,account_identification'])
                 ->latest('imported_at')
@@ -42,34 +33,101 @@ class BankStatementImportController extends Controller
 
     public function store(Request $request, Mt940Importer $importer): RedirectResponse
     {
+        $pending = $request->session()->get(self::PENDING_SESSION_KEY);
+        $hasPending = is_array($pending) && filled($pending['content'] ?? null);
+
         $validated = $request->validate([
-            'company_id' => ['required', 'integer', 'exists:companies,id'],
-            'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
-            'mt940_file' => ['required', 'file', 'max:10240'],
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'mt940_file' => [$hasPending ? 'nullable' : 'required', 'file', 'max:10240'],
+            'cancel_pending' => ['nullable', 'boolean'],
         ], [], [
             'company_id' => 'spółka',
-            'bank_account_id' => 'konto',
             'mt940_file' => 'plik MT940',
         ]);
 
-        $company = Company::query()->findOrFail($validated['company_id']);
-        $account = null;
-        if (! empty($validated['bank_account_id'])) {
-            $account = BankAccount::query()
-                ->where('company_id', $company->id)
-                ->findOrFail($validated['bank_account_id']);
+        if ($request->boolean('cancel_pending')) {
+            $request->session()->forget(self::PENDING_SESSION_KEY);
+
+            return redirect()
+                ->route('bank-statements.import')
+                ->with('warning', 'Anulowano oczekujący import.');
         }
 
-        $file = $request->file('mt940_file');
-        $content = (string) file_get_contents($file->getRealPath());
+        if ($request->hasFile('mt940_file')) {
+            $file = $request->file('mt940_file');
+            $content = (string) file_get_contents($file->getRealPath());
+            $filename = $file->getClientOriginalName();
+            $request->session()->forget(self::PENDING_SESSION_KEY);
+            $hasPending = false;
+            $pending = null;
+        } else {
+            $content = (string) $pending['content'];
+            $filename = (string) ($pending['filename'] ?? 'wyciag.mt940');
+        }
+
+        try {
+            $preview = $importer->previewAccounts($content);
+        } catch (InvalidArgumentException $e) {
+            $request->session()->forget(self::PENDING_SESSION_KEY);
+
+            return back()->withInput()->withErrors(['mt940_file' => $e->getMessage()]);
+        }
+
+        $unmatched = array_values(array_filter($preview, fn (array $row) => $row['account'] === null));
+        $matched = array_values(array_filter($preview, fn (array $row) => $row['account'] !== null));
+
+        $company = null;
+        if (! empty($validated['company_id'])) {
+            $company = Company::query()->findOrFail((int) $validated['company_id']);
+        }
+
+        if ($unmatched !== [] && $company === null) {
+            $request->session()->put(self::PENDING_SESSION_KEY, [
+                'content' => $content,
+                'filename' => $filename,
+                'accounts' => array_map(static fn (array $row) => [
+                    'account_identification' => $row['account_identification'],
+                    'currency' => $row['currency'],
+                    'transaction_count' => $row['transaction_count'],
+                    'matched' => $row['account'] !== null,
+                    'company_name' => $row['account']?->company?->name,
+                    'bank_label' => $row['account']?->shortLabel(),
+                ], $preview),
+            ]);
+
+            return redirect()
+                ->route('bank-statements.import')
+                ->with('warning', 'Nie znaleziono rachunku w systemie — wybierz spółkę, a utworzymy dla niej nowy rachunek z tego pliku.');
+        }
+
+        if ($company === null && $matched !== []) {
+            $companyIds = collect($matched)
+                ->map(fn (array $row) => (int) $row['account']->company_id)
+                ->unique()
+                ->values();
+            if ($companyIds->count() === 1) {
+                $company = Company::query()->findOrFail($companyIds->first());
+            }
+        }
+
+        // Fallback: gdy wszystkie rachunki znane, importer i tak weźmie właściciela z konta.
+        if ($company === null && $unmatched === [] && $matched !== []) {
+            $company = $matched[0]['account']->company;
+        }
+
+        if ($company === null) {
+            return back()->withInput()->withErrors([
+                'company_id' => 'Wybierz spółkę, dla której utworzyć rachunek z pliku.',
+            ]);
+        }
 
         try {
             $imports = $importer->importString(
                 $content,
                 $company,
                 $request->user(),
-                $file->getClientOriginalName(),
-                $account,
+                $filename,
+                null,
             );
         } catch (InvalidArgumentException $e) {
             return back()->withInput()->withErrors(['mt940_file' => $e->getMessage()]);
@@ -79,6 +137,16 @@ class BankStatementImportController extends Controller
             return back()->withInput()->withErrors(['mt940_file' => 'Nie udało się zaimportować pliku: '.$e->getMessage()]);
         }
 
+        $request->session()->forget(self::PENDING_SESSION_KEY);
+
+        return $this->redirectAfterImport($imports, $company);
+    }
+
+    /**
+     * @param  list<BankStatementImport>  $imports
+     */
+    private function redirectAfterImport(array $imports, Company $company): RedirectResponse
+    {
         $imports = collect($imports);
         $sameFile = $imports->isNotEmpty() && $imports->every(
             fn (BankStatementImport $import) => (bool) $import->getAttribute('skipped_duplicate_file')

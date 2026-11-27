@@ -20,7 +20,7 @@ class UpdateKsefCredentialRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'environment' => ['required', 'string', Rule::in(array_keys(KsefCredential::environmentOptions()))],
+            'environment' => ['required', 'string', Rule::in(array_keys(KsefCredential::selectableEnvironmentOptions()))],
             'subject_identifier_type' => ['required', 'string', Rule::in(array_keys(KsefCredential::subjectIdentifierOptions()))],
             'certificate_format' => ['required', 'string', Rule::in(['p12', 'pem'])],
             'p12_file' => ['nullable', 'file', 'max:64'],

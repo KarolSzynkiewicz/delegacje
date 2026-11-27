@@ -367,9 +367,79 @@ class KsefIntegrationTest extends TestCase
         $this->assertSame(1, KsefCredential::count());
     }
 
+    public function test_setup_guide_is_shown_when_managing_certificate(): void
+    {
+        $company = Company::create(['name' => 'Alfa', 'nip' => self::NIP]);
+
+        $this->actingAs($this->admin())
+            ->get(route('companies.show', ['company' => $company, 'tab' => 'ksef']))
+            ->assertOk()
+            ->assertSee('Jak podłączyć KSeF — krok po kroku')
+            ->assertSee('Wnioskuj o certyfikat')
+            ->assertSee('ap-test.ksef.mf.gov.pl')
+            ->assertSee('Testowe (TE)');
+    }
+
+    public function test_production_app_rejects_non_prod_ksef_environment(): void
+    {
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Alfa', 'nip' => self::NIP]);
+        $pem = $this->makeCertificatePem(self::NIP);
+
+        $this->app['env'] = 'production';
+
+        $this->assertSame(['prod' => 'Produkcyjne'], KsefCredential::selectableEnvironmentOptions());
+        $this->assertSame('prod', KsefCredential::defaultEnvironment());
+
+        $this->actingAs($admin)
+            ->put(route('companies.ksef.update', $company), [
+                'environment' => 'test',
+                'subject_identifier_type' => 'certificateSubject',
+                'certificate_format' => 'pem',
+                'certificate_file' => UploadedFile::fake()->createWithContent('cert.crt', $pem['certificate']),
+                'private_key_file' => UploadedFile::fake()->createWithContent('cert.key', $pem['key']),
+            ])
+            ->assertSessionHasErrors('environment');
+
+        $this->assertSame(0, KsefCredential::count());
+
+        $this->actingAs($admin)
+            ->get(route('companies.show', ['company' => $company, 'tab' => 'ksef']))
+            ->assertOk()
+            ->assertSee('Tylko produkcja KSeF')
+            ->assertSee('ap.ksef.mf.gov.pl')
+            ->assertDontSee('Testowe (TE)');
+    }
+
+    public function test_production_app_blocks_sync_when_credential_is_still_on_test(): void
+    {
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Alfa', 'nip' => self::NIP]);
+        $this->credential($company);
+
+        $this->app['env'] = 'production';
+
+        $this->actingAs($admin)
+            ->post(route('companies.ksef.sync', $company), [
+                'date_from' => '2026-10-01',
+                'date_to' => '2026-10-31',
+                'date_type' => 'Issue',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'produkcyjne API KSeF'));
+
+        $this->actingAs($admin)
+            ->post(route('companies.ksef.test', $company))
+            ->assertRedirect()
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'produkcyjne API KSeF'));
+
+        $this->expectException(\App\Exceptions\KsefException::class);
+        \App\Services\Ksef\KsefClient::for('test');
+    }
+
     private function admin(): User
     {
-        $this->artisan('db:seed', ['--class' => 'UserRoleSeeder']);
+        $this->artisan('db:seed', ['--class' => 'UserRoleSeeder', '--force' => true]);
         $user = User::factory()->create();
         $user->assignRole(Role::where('name', 'administrator')->first());
 
