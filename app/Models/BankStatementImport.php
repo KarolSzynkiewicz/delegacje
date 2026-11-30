@@ -71,4 +71,27 @@ class BankStatementImport extends Model
     {
         return $this->hasMany(BankTransaction::class);
     }
+
+    /**
+     * Etykieta w selektorze mapowania: okres, spółka, rachunek, plik.
+     */
+    public function mappingLabel(): string
+    {
+        $from = $this->opening_balance_date?->format('Y-m-d');
+        $to = $this->closing_balance_date?->format('Y-m-d');
+        $span = $from && $to
+            ? $from.' – '.$to
+            : ($this->imported_at?->format('Y-m-d') ?? '');
+        $file = $this->original_filename
+            ?: ($this->statement_number ? 'Nr '.$this->statement_number : 'Wyciąg #'.$this->id);
+        $ops = $this->transaction_count ? $this->transaction_count.' op.' : null;
+
+        return collect([
+            $span,
+            $this->company?->name,
+            $this->bankAccount?->name,
+            $file,
+            $ops,
+        ])->filter(fn ($part) => $part !== null && $part !== '')->implode(' · ');
+    }
 }

@@ -107,22 +107,7 @@
     </td>
 
     <td class="cr-dim">
-        @if($bankLinks->isNotEmpty())
-            <div class="cr-links">
-                @foreach($bankLinks as $link)
-                    <a
-                        href="{{ route('bank-transactions.show', $link->bankTransaction) }}"
-                        class="cr-link"
-                        title="Wyciąg: {{ $link->bankTransaction->displayTitle() }}"
-                    >
-                        <i class="bi bi-bank"></i>
-                        <span class="cr-link__text">{{ $link->bankTransaction->displayTitle() }}</span>
-                    </a>
-                @endforeach
-            </div>
-        @else
-            <span class="text-muted small">—</span>
-        @endif
+        @include('livewire.partials.cost-entry-bank-links', ['entry' => $entry, 'bankLinks' => $bankLinks])
     </td>
 
     <td class="text-end">

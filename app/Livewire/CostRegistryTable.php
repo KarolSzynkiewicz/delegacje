@@ -3,18 +3,23 @@
 namespace App\Livewire;
 
 use App\Models\Accommodation;
+use App\Models\BankStatementImport;
+use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\CostEntry;
+use App\Models\CostLink;
 use App\Models\Employee;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
+use App\Services\CostMatchingService;
 use App\Support\CostRegistryListing;
 use App\Support\CostTaxonomy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -58,6 +63,14 @@ class CostRegistryTable extends Component
 
     #[Url(except: '')]
     public string $currencyFilter = '';
+
+    /** Wyciąg, z którego mapujemy operacje do pozycji rejestru. */
+    #[Url(as: 'statement', except: '')]
+    public string $statementFilter = '';
+
+    public ?int $bankPickerFor = null;
+
+    public string $bankPickerSearch = '';
 
     #[Url(except: '')]
     public string $attachmentFilter = '';
@@ -121,6 +134,7 @@ class CostRegistryTable extends Component
             'yearFilter',
             'monthFilter',
             'currencyFilter',
+            'statementFilter',
         ]);
         $this->companyFilter = '';
         $this->irrelevantFilter = '';
@@ -446,9 +460,102 @@ class CostRegistryTable extends Component
         return $user !== null && $user->hasPermission('cost-registry.update');
     }
 
+    /**
+     * Ten sam krąg co mapowanie na wyciągu: rejestr albo linki kosztów.
+     */
+    public function canLinkBank(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && (
+            $user->hasPermission('cost-links.update')
+            || $user->hasPermission('cost-registry.update')
+        );
+    }
+
     private function ensureCanUpdate(): void
     {
         abort_unless($this->canUpdate(), 403);
+    }
+
+    private function ensureCanLinkBank(): void
+    {
+        abort_unless($this->canLinkBank(), 403);
+    }
+
+    public function openBankPicker(int $costEntryId): void
+    {
+        $this->ensureCanLinkBank();
+        CostEntry::query()->findOrFail($costEntryId);
+        $this->bankPickerFor = $costEntryId;
+        $this->bankPickerSearch = '';
+        $this->resetErrorBag('link');
+    }
+
+    public function closeBankPicker(): void
+    {
+        $this->bankPickerFor = null;
+        $this->bankPickerSearch = '';
+        $this->resetErrorBag('link');
+    }
+
+    public function pickBankLink(int $transactionId, CostMatchingService $matching): void
+    {
+        $this->ensureCanLinkBank();
+        abort_unless($this->bankPickerFor !== null, 400);
+        abort_unless(ctype_digit($this->statementFilter), 422);
+
+        $entry = CostEntry::query()->findOrFail($this->bankPickerFor);
+        $transaction = BankTransaction::query()->findOrFail($transactionId);
+        abort_unless((int) $transaction->bank_statement_import_id === (int) $this->statementFilter, 404);
+        abort_unless($transaction->debit_credit === BankTransaction::DEBIT, 404);
+
+        $actor = auth()->user();
+        abort_unless($actor !== null, 403);
+
+        try {
+            $incomplete = CostLink::query()
+                ->where('bank_transaction_id', $transaction->id)
+                ->whereNull('bank_transaction_split_id')
+                ->where('status', '!=', CostLink::STATUS_REJECTED)
+                ->whereNull('cost_entry_id')
+                ->whereNotNull('ksef_invoice_id')
+                ->latest('id')
+                ->first();
+
+            if ($incomplete) {
+                $matching->attachMissing($incomplete, null, $entry);
+            } else {
+                $matching->link(
+                    $transaction,
+                    null,
+                    $entry,
+                    null,
+                    $actor,
+                    'manual',
+                    null,
+                    true,
+                );
+            }
+        } catch (ValidationException $e) {
+            $this->addError('link', $e->validator->errors()->first() ?: 'Nie udało się powiązać operacji.');
+
+            return;
+        }
+
+        $savedId = (int) $entry->id;
+        $this->closeBankPicker();
+        $this->dispatch('cost-registry-saved', id: $savedId, field: 'bank_link');
+    }
+
+    public function unlinkBankLink(int $linkId, CostMatchingService $matching): void
+    {
+        $this->ensureCanLinkBank();
+        $link = CostLink::query()->findOrFail($linkId);
+        abort_unless($link->cost_entry_id !== null && $link->bank_transaction_id !== null, 404);
+        $entryId = (int) $link->cost_entry_id;
+        $matching->delete($link);
+        $this->dispatch('cost-registry-saved', id: $entryId, field: 'bank_link');
     }
 
     // ── Zapytanie ────────────────────────────────────────────────────────────
@@ -558,6 +665,10 @@ class CostRegistryTable extends Component
         $years = range($maxYear, $minYear);
 
         $companies = Company::query()->orderBy('name')->get(['id', 'name']);
+        $statements = $this->statementOptions();
+        $statementLabels = $statements->mapWithKeys(fn (BankStatementImport $import) => [
+            $import->id => $import->mappingLabel(),
+        ]);
 
         return view('livewire.cost-registry-table', [
             'entries' => $entries,
@@ -565,6 +676,9 @@ class CostRegistryTable extends Component
             'years' => $years,
             'periodOptions' => self::periodOptions($years),
             'companies' => $companies,
+            'statements' => $statements,
+            'statementLabels' => $statementLabels,
+            'bankPickerOptions' => $this->bankPickerOptions(app(CostMatchingService::class)),
             'sourceTypeOptions' => CostEntry::sourceTypeOptions(),
             'categoryGroupOptions' => CostTaxonomy::groups(),
             'categoryLeafOptions' => CostTaxonomy::leafOptions(),
@@ -574,6 +688,59 @@ class CostRegistryTable extends Component
             'monthOptions' => CostEntry::monthOptions(),
             'hasFilters' => $this->hasActiveFilters(),
             'canUpdate' => $this->canUpdate(),
+            'canLink' => $this->canLinkBank(),
         ]);
+    }
+
+    /**
+     * @return Collection<int, BankStatementImport>
+     */
+    protected function statementOptions(): Collection
+    {
+        $statements = BankStatementImport::query()
+            ->with(['company:id,name', 'bankAccount:id,name'])
+            ->where('status', BankStatementImport::STATUS_IMPORTED)
+            ->orderByRaw('COALESCE(closing_balance_date, imported_at) DESC')
+            ->orderByDesc('id')
+            ->limit(120)
+            ->get();
+
+        if (ctype_digit($this->statementFilter) && ! $statements->contains('id', (int) $this->statementFilter)) {
+            $selected = BankStatementImport::query()
+                ->with(['company:id,name', 'bankAccount:id,name'])
+                ->find((int) $this->statementFilter);
+            if ($selected) {
+                $statements->prepend($selected);
+            }
+        }
+
+        return $statements;
+    }
+
+    /**
+     * @return Collection<int, array{id: int, label: string, meta: string}>
+     */
+    protected function bankPickerOptions(CostMatchingService $matching): Collection
+    {
+        if ($this->bankPickerFor === null || ! ctype_digit($this->statementFilter)) {
+            return collect();
+        }
+
+        $entry = CostEntry::query()->find($this->bankPickerFor);
+        if (! $entry) {
+            return collect();
+        }
+
+        return $matching
+            ->debitsOnStatement((int) $this->statementFilter, $entry, $this->bankPickerSearch)
+            ->map(fn (BankTransaction $tx) => [
+                'id' => $tx->id,
+                'label' => $tx->displayTitle(),
+                'meta' => collect([
+                    $tx->value_date?->format('Y-m-d'),
+                    number_format((float) $tx->amount, 2, ',', ' ').' '.$tx->currency,
+                    'wolne '.number_format($matching->remainingAmount($tx), 2, ',', ' '),
+                ])->filter()->implode(' · '),
+            ]);
     }
 }

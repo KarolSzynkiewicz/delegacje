@@ -103,6 +103,13 @@
                         <option value="{{ $cur }}">{{ $cur }}</option>
                     @endforeach
                 </select>
+
+                <select wire:model.live="statementFilter" class="form-select form-select-sm cr-filter--statement" aria-label="Wyciąg do mapowania">
+                    <option value="">Wyciąg do mapowania</option>
+                    @foreach($statements as $statement)
+                        <option value="{{ $statement->id }}">{{ $statementLabels[$statement->id] ?? $statement->mappingLabel() }}</option>
+                    @endforeach
+                </select>
             </x-data-table-filters>
         </x-slot:filters>
 
@@ -127,6 +134,9 @@
             @endif
             @if($currencyFilter !== '')
                 <x-data-table-filter-chip label="Waluta: {{ strtoupper($currencyFilter) }}" wire:click="$set('currencyFilter', '')" />
+            @endif
+            @if($statementFilter !== '')
+                <x-data-table-filter-chip label="Wyciąg: {{ \Illuminate\Support\Str::limit($statementLabels[(int) $statementFilter] ?? $statementFilter, 48) }}" wire:click="$set('statementFilter', '')" />
             @endif
         </x-slot:activeFilters>
 
@@ -169,10 +179,10 @@
         </x-slot:empty>
     </x-data-table>
 
-    @if($canUpdate && $entries->count() > 0)
+    @if(($canUpdate || $canLink) && $entries->count() > 0)
         <p class="cr-hint text-muted small mt-2 mb-0">
             <i class="bi bi-pencil-square me-1"></i>
-            Rejestr to kontekst systemowy do dopasowań. Klasyfikacja P&amp;L (istotność, FV, spółka z konta) jest na wyciągu bankowym.
+            Wybierz wyciąg i przy pozycji użyj „+ Z wyciągu”, żeby spiąć koszt z obciążeniem — tak jak „+ Koszt z rejestru” na wyciągu.
         </p>
     @endif
 
@@ -234,6 +244,22 @@
         .cr-root .dt-toolbar__fields .form-select { flex: 1 1 7.5rem; min-width: 7.5rem; max-width: none; }
         .cr-root .dt-toolbar__fields .cr-filter--search { flex: 2 1 12rem; min-width: 12rem; }
         .cr-root .dt-toolbar__fields .cr-filter--narrow { flex: 0 1 6rem; min-width: 6rem; }
+        .cr-root .dt-toolbar__fields .cr-filter--statement { flex: 1.4 1 16rem; min-width: 14rem; max-width: 28rem; }
+        .cr-bank-link { display: flex; align-items: center; gap: 0.2rem; min-width: 0; }
+        .cr-bank-link .cr-link { min-width: 0; }
+        .cr-bank-link__unlink {
+            flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted);
+            padding: 0 0.15rem; line-height: 1; font-size: 0.65rem;
+        }
+        .cr-bank-link__unlink:hover { color: #f87171; }
+        .cr-map-btn {
+            display: inline-flex; align-items: center; gap: 0.2rem;
+            border: 1px dashed rgba(148, 163, 184, 0.35);
+            background: transparent; color: var(--text-muted);
+            font-size: 0.72rem; padding: 0.2rem 0.45rem; border-radius: 6px;
+            width: fit-content;
+        }
+        .cr-map-btn:hover { color: var(--text-main); border-color: rgba(96, 165, 250, 0.55); }
 
         /* Tabela */
         .cr-table td { vertical-align: middle; }
@@ -473,4 +499,5 @@
 
     @include('livewire.partials.cost-category-picker')
     @include('livewire.partials.cost-concernable-picker')
+    @include('livewire.partials.cost-registry-bank-picker')
 </div>

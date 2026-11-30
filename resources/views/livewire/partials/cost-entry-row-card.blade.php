@@ -107,14 +107,7 @@
     <div class="dt-card__row">
         <span class="dt-card__label">Bank</span>
         <span class="dt-card__value">
-            @forelse($bankLinks as $link)
-                <a href="{{ route('bank-transactions.show', $link->bankTransaction) }}" class="cr-link d-block">
-                    <i class="bi bi-bank"></i>
-                    <span class="cr-link__text">{{ $link->bankTransaction->displayTitle() }}</span>
-                </a>
-            @empty
-                —
-            @endforelse
+            @include('livewire.partials.cost-entry-bank-links', ['entry' => $entry, 'bankLinks' => $bankLinks])
         </span>
     </div>
 

@@ -395,6 +395,67 @@ class CostMatchingService
     }
 
     /**
+     * Obciążenia jednego wyciągu pod mapowanie z rejestru kosztów.
+     * Bez frazy: najbliższe kwotą, walutą i datą do pozycji. Z frazą: szukanie w tym wyciągu.
+     *
+     * @return Collection<int, BankTransaction>
+     */
+    public function debitsOnStatement(int $importId, ?CostEntry $entry, string $term = '', int $limit = 20): Collection
+    {
+        $query = BankTransaction::query()
+            ->with(['activeCostLinks'])
+            ->where('bank_statement_import_id', $importId)
+            ->where('debit_credit', BankTransaction::DEBIT);
+
+        $term = trim($term);
+        if ($term !== '') {
+            return $query
+                ->where(function ($q) use ($term) {
+                    $q->where('information', 'like', '%'.$term.'%')
+                        ->orWhere('counterparty_name', 'like', '%'.$term.'%')
+                        ->orWhere('counterparty_iban', 'like', '%'.$term.'%')
+                        ->orWhere('customer_reference', 'like', '%'.$term.'%')
+                        ->orWhere('bank_reference', 'like', '%'.$term.'%');
+                })
+                ->orderByDesc('value_date')
+                ->limit($limit)
+                ->get();
+        }
+
+        $rows = $query->orderByDesc('value_date')->limit(200)->get();
+        if ($entry === null || $rows->isEmpty()) {
+            return $rows->take($limit)->values();
+        }
+
+        $amount = $entry->amount();
+        $currency = strtoupper((string) ($entry->currency() ?: ''));
+        $date = $entry->sourceDate();
+
+        return $rows
+            ->sortByDesc(function (BankTransaction $tx) use ($amount, $currency, $date) {
+                $score = 0;
+                if ($currency !== '' && strtoupper((string) $tx->currency) === $currency) {
+                    $score += 40;
+                }
+                if ($amount !== null && (float) $tx->amount > 0) {
+                    $delta = abs((float) $tx->amount - $amount) / max($amount, 1);
+                    $score += (int) max(0, 40 - ($delta * 80));
+                }
+                if ($date && $tx->value_date) {
+                    $days = abs((int) $tx->value_date->diffInDays($date));
+                    $score += (int) max(0, 20 - min(20, $days));
+                }
+                if ($this->remainingAmount($tx) > 0.009) {
+                    $score += 10;
+                }
+
+                return $score;
+            })
+            ->take($limit)
+            ->values();
+    }
+
+    /**
      * Snapshot postępu spinania.
      *
      * bank_with_document = KSeF link LUB plik FV na przelewie

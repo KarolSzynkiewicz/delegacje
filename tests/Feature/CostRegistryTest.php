@@ -3,8 +3,12 @@
 namespace Tests\Feature;
 
 use App\Livewire\CostRegistryTable;
+use App\Models\BankAccount;
+use App\Models\BankStatementImport;
+use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\CostEntry;
+use App\Models\CostLink;
 use App\Models\FixedCostEntry;
 use App\Models\Project;
 use App\Models\ProjectVariableCost;
@@ -50,6 +54,7 @@ class CostRegistryTest extends TestCase
             ->assertSee('Wyciągi bankowe')
             ->assertSee('Dopasowania')
             ->assertSee('+ Dodaj koszt')
+            ->assertSee('Wyciąg do mapowania')
             ->assertDontSee('Dodaj wiele')
             ->assertDontSee('+ z projektu');
     }
@@ -556,6 +561,115 @@ class CostRegistryTest extends TestCase
             'period_end' => '2026-03-31',
             'accounting_date' => '2026-03-05',
         ], $overrides));
+    }
+
+    public function test_registry_maps_a_cost_only_to_a_debit_on_the_chosen_statement(): void
+    {
+        $company = Company::create(['name' => 'Alfa', 'nip' => '5265877635']);
+        $chosen = $this->statement($company, 'wyciag-pazdziernik.sta');
+        $other = $this->statement($company, 'wyciag-listopad.sta');
+
+        $match = $this->movement($chosen, 400, 'D', '2026-10-12', 'Wypłata Anna');
+        $this->movement($chosen, 90, 'C', '2026-10-13', 'Wpływ od klienta');
+        $foreign = $this->movement($other, 400, 'D', '2026-10-12', 'Obca wypłata');
+
+        $entry = CostEntry::create([
+            'company_id' => $company->id,
+            'name' => 'Payroll Anna',
+            'amount' => 400,
+            'currency' => 'PLN',
+            'incurred_date' => '2026-10-12',
+            'period_year' => 2026,
+            'period_month' => 10,
+            'category' => 'labor.payroll',
+            'classification_manual' => true,
+            'financially_irrelevant' => false,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->assertSee('+ Z wyciągu')
+            ->call('openBankPicker', $entry->id)
+            ->assertSee('Najpierw wskaż wyciąg')
+            ->set('statementFilter', (string) $chosen->id)
+            ->assertSee('Wypłata Anna')
+            ->assertDontSee('Wpływ od klienta')
+            ->assertDontSee('Obca wypłata');
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('statementFilter', (string) $chosen->id)
+            ->call('openBankPicker', $entry->id)
+            ->call('pickBankLink', $foreign->id)
+            ->assertStatus(404);
+        $this->assertSame(0, CostLink::query()->count());
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('statementFilter', (string) $chosen->id)
+            ->call('openBankPicker', $entry->id)
+            ->set('bankPickerSearch', 'Obca')
+            ->assertDontSee('Obca wypłata')
+            ->set('bankPickerSearch', 'Anna')
+            ->call('pickBankLink', $match->id)
+            ->assertHasNoErrors()
+            ->assertSet('bankPickerFor', null)
+            ->assertSee('Wypłata Anna');
+
+        $link = CostLink::query()->sole();
+        $this->assertSame($entry->id, $link->cost_entry_id);
+        $this->assertSame($match->id, $link->bank_transaction_id);
+        $this->assertSame(CostLink::STATUS_CONFIRMED, $link->status);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->call('unlinkBankLink', $link->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, CostLink::query()->count());
+    }
+
+    private function statement(Company $company, string $filename): BankStatementImport
+    {
+        $account = BankAccount::create([
+            'company_id' => $company->id,
+            'name' => 'Rachunek '.$filename,
+            'account_identification' => 'PL'.str_pad((string) random_int(1, 999999), 26, '0', STR_PAD_LEFT),
+            'iban' => 'PL'.str_pad((string) random_int(1, 999999), 26, '0', STR_PAD_LEFT),
+            'currency' => 'PLN',
+        ]);
+
+        return BankStatementImport::create([
+            'company_id' => $company->id,
+            'bank_account_id' => $account->id,
+            'format' => 'mt940',
+            'original_filename' => $filename,
+            'content_sha256' => hash('sha256', uniqid($filename, true)),
+            'transaction_count' => 1,
+            'created_count' => 1,
+            'status' => BankStatementImport::STATUS_IMPORTED,
+            'imported_at' => now(),
+            'opening_balance_date' => '2026-10-01',
+            'closing_balance_date' => '2026-10-31',
+            'currency' => 'PLN',
+        ]);
+    }
+
+    private function movement(BankStatementImport $import, float $amount, string $side, string $date, string $name): BankTransaction
+    {
+        return BankTransaction::create([
+            'company_id' => $import->company_id,
+            'bank_account_id' => $import->bank_account_id,
+            'bank_statement_import_id' => $import->id,
+            'value_date' => $date,
+            'entry_date' => $date,
+            'debit_credit' => $side,
+            'amount' => $amount,
+            'currency' => 'PLN',
+            'counterparty_name' => $name,
+            'information' => $name,
+            'fingerprint' => hash('sha256', uniqid($name, true)),
+        ]);
     }
 
     /**
