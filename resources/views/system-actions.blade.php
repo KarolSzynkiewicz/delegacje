@@ -116,6 +116,42 @@
             </div>
         </x-ui.card>
 
+        <x-ui.card class="mb-4">
+            <form method="POST" action="{{ route('system-actions.backfill-paid-labor-costs') }}">
+                @csrf
+                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3">
+                    <div>
+                        <h5 class="mb-2">
+                            <i class="bi bi-cash-stack text-warning"></i>
+                            Backfill kosztów z wypłat i zaliczek
+                        </h5>
+                        <p class="text-muted mb-0 small">
+                            Dopisuje do rejestru kosztów brakujące pozycje z payrolli o statusie
+                            <strong>Wypłacony</strong> i z zaliczek. Payroll wchodzi, gdy jego okres
+                            nachodzi na wybrany zakres; zaliczka — gdy data wypłaty mieści się w zakresie.
+                            Niewypłacone payrollki i pozycje spoza okresu zostają. Idempotentna — można odpalać ponownie.
+                        </p>
+                    </div>
+                    <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2 flex-shrink-0">
+                        <div style="min-width: 10rem;">
+                            <x-ui.input type="date" name="date_from" label="Od" required="true" class="form-control-sm" />
+                        </div>
+                        <div style="min-width: 10rem;">
+                            <x-ui.input type="date" name="date_to" label="Do" required="true" class="form-control-sm" />
+                        </div>
+                        <x-ui.button
+                            variant="warning"
+                            type="submit"
+                            class="mb-0"
+                            onclick="return confirm('Dopisać do rejestru kosztów wypłacone payrollki i zaliczki z wybranego okresu?')"
+                        >
+                            <i class="bi bi-arrow-repeat"></i> Uzupełnij koszty
+                        </x-ui.button>
+                    </div>
+                </div>
+            </form>
+        </x-ui.card>
+
         <div class="row">
             <div class="col-lg-8">
                 <x-ui.card label="Cache i Optymalizacja">

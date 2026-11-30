@@ -95,18 +95,54 @@ class CostRegistryService
             }
 
             $query->chunkById(200, function ($rows) use (&$created, $alias) {
-                foreach ($rows as $row) {
-                    $before = CostEntry::query()
-                        ->where('source_type', $row->getMorphClass())
-                        ->where('source_id', $row->getKey())
-                        ->exists();
-
-                    if ($this->syncFor($row) && ! $before) {
-                        $created[$alias]++;
-                    }
-                }
+                $created[$alias] += $this->syncMissing($rows);
             });
         }
+
+        return $created;
+    }
+
+    /**
+     * Dopisz brakujące pozycje rejestru z wypłaconych payrolli i zaliczek
+     * z wybranego zakresu dat.
+     *
+     * Payroll wchodzi, gdy jest wypłacony i jego okres nachodzi na zakres.
+     * Zaliczka wchodzi, gdy data wypłaty mieści się w zakresie — nie ma statusu,
+     * bo sam zapis oznacza przelew.
+     *
+     * @return array{payroll: int, advance: int} liczba nowo utworzonych pozycji
+     */
+    public function backfillPaidLabor(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $fromDate = Carbon::parse($from)->toDateString();
+        $toDate = Carbon::parse($to)->toDateString();
+
+        $created = [
+            CostEntry::SOURCE_PAYROLL => 0,
+            CostEntry::SOURCE_ADVANCE => 0,
+        ];
+
+        Payroll::query()
+            ->with('employee')
+            ->where('status', PayrollStatus::PAID)
+            ->where(function ($query) use ($fromDate, $toDate) {
+                $query->whereBetween('period_start', [$fromDate, $toDate])
+                    ->orWhereBetween('period_end', [$fromDate, $toDate])
+                    ->orWhere(function ($query) use ($fromDate, $toDate) {
+                        $query->where('period_start', '<=', $fromDate)
+                            ->where('period_end', '>=', $toDate);
+                    });
+            })
+            ->chunkById(200, function ($rows) use (&$created) {
+                $created[CostEntry::SOURCE_PAYROLL] += $this->syncMissing($rows);
+            });
+
+        Advance::query()
+            ->with('employee')
+            ->whereBetween('date', [$fromDate, $toDate])
+            ->chunkById(200, function ($rows) use (&$created) {
+                $created[CostEntry::SOURCE_ADVANCE] += $this->syncMissing($rows);
+            });
 
         return $created;
     }
@@ -187,6 +223,27 @@ class CostRegistryService
         }
 
         return $this->ensureEntry($payroll);
+    }
+
+    /**
+     * @param  iterable<int, Model>  $rows
+     */
+    private function syncMissing(iterable $rows): int
+    {
+        $created = 0;
+
+        foreach ($rows as $row) {
+            $before = CostEntry::query()
+                ->where('source_type', $row->getMorphClass())
+                ->where('source_id', $row->getKey())
+                ->exists();
+
+            if ($this->syncFor($row) && ! $before) {
+                $created++;
+            }
+        }
+
+        return $created;
     }
 
     private function existing(Model $source): ?CostEntry

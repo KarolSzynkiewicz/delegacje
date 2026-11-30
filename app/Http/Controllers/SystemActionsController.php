@@ -10,9 +10,12 @@ use App\Models\Project;
 use App\Models\Vehicle;
 use App\Models\VehicleRepair;
 use App\Models\Warehouse;
+use App\Services\CostRegistryService;
 use App\Services\RoutePermissionService;
 use App\Services\WorkItemSync;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +221,39 @@ class SystemActionsController extends Controller
         } catch (\Exception $e) {
             return redirect()->route('system-actions.index')
                 ->with('error', 'Błąd backfillu typów: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * Dopisz do rejestru kosztów wypłacone payrollki i zaliczki z wybranego zakresu dat.
+     */
+    public function backfillPaidLaborCosts(Request $request, CostRegistryService $registry): RedirectResponse
+    {
+        $validated = $request->validate([
+            'date_from' => ['required', 'date'],
+            'date_to' => ['required', 'date', 'after_or_equal:date_from'],
+        ], [
+            'date_from.required' => 'Podaj początek okresu.',
+            'date_to.required' => 'Podaj koniec okresu.',
+            'date_to.after_or_equal' => 'Koniec okresu nie może być wcześniejszy niż początek.',
+        ]);
+
+        try {
+            set_time_limit(0);
+
+            $from = Carbon::parse($validated['date_from'])->startOfDay();
+            $to = Carbon::parse($validated['date_to'])->startOfDay();
+            $created = $registry->backfillPaidLabor($from, $to);
+
+            return redirect()->route('system-actions.index')
+                ->with(
+                    'success',
+                    "Backfill kosztów zakończony ({$from->toDateString()} – {$to->toDateString()}). "
+                    ."Nowe pozycje: payroll {$created['payroll']}, zaliczki {$created['advance']}."
+                );
+        } catch (\Exception $e) {
+            return redirect()->route('system-actions.index')
+                ->with('error', 'Błąd backfillu kosztów: '.$e->getMessage());
         }
     }
 
