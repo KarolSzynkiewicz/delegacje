@@ -248,8 +248,15 @@ class CostMatchingService
         $haystack = strtoupper((string) $transaction->information.' '.$transaction->counterparty_name);
         $bankCategory = $transaction->category;
 
+        $counterpartyAccount = strtoupper(preg_replace('/\s+/', '', (string) ($transaction->counterparty_iban ?: $transaction->counterparty_account)) ?? '');
+
         $query = CostEntry::query()
-            ->with('source')
+            ->with([
+                'source',
+                'concernable' => fn ($morphTo) => $morphTo->morphWith([
+                    \App\Models\Employee::class => ['bankAccounts'],
+                ]),
+            ])
             ->where(function ($q) use ($transaction) {
                 $q->where('company_id', $transaction->company_id)
                     ->orWhereNull('company_id');
@@ -279,7 +286,7 @@ class CostMatchingService
 
                 return abs($entryAmount - $amount) <= max(1, $amount * 0.05);
             })
-            ->sortByDesc(function (CostEntry $entry) use ($amount, $haystack, $bankCategory) {
+            ->sortByDesc(function (CostEntry $entry) use ($amount, $haystack, $bankCategory, $counterpartyAccount) {
                 $score = 0;
                 $entryAmount = (float) $entry->amount();
                 if (abs($entryAmount - $amount) < 0.02) {
@@ -290,6 +297,35 @@ class CostMatchingService
                 }
                 if ($bankCategory && $entry->category === $bankCategory) {
                     $score += 40;
+                }
+
+                $concernable = $entry->concernable;
+                if ($concernable instanceof \App\Models\Employee) {
+                    $fullName = strtoupper((string) $concernable->full_name);
+                    if ($fullName !== '' && str_contains($haystack, $fullName)) {
+                        $score += 45;
+                    } else {
+                        foreach (preg_split('/\s+/', $fullName) ?: [] as $part) {
+                            if (mb_strlen($part) >= 3 && str_contains($haystack, $part)) {
+                                $score += 15;
+                                break;
+                            }
+                        }
+                    }
+
+                    if ($counterpartyAccount !== '') {
+                        foreach ($concernable->bankAccounts ?? [] as $account) {
+                            $normalized = \App\Models\EmployeeBankAccount::normalizeAccountNumber((string) $account->account_number);
+                            if ($normalized !== '' && (
+                                $normalized === $counterpartyAccount
+                                || str_ends_with($counterpartyAccount, $normalized)
+                                || str_ends_with($normalized, $counterpartyAccount)
+                            )) {
+                                $score += 60;
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 return $score;

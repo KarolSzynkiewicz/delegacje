@@ -3,6 +3,8 @@
 namespace Tests\Unit;
 
 use App\Enums\ServiceActionType;
+use App\Models\Advance;
+use App\Models\Payroll;
 use App\Models\ProjectVariableCost;
 use App\Models\TransportCost;
 use App\Models\VehicleRepair;
@@ -27,6 +29,14 @@ class CostTaxonomyTest extends TestCase
         ]);
         $this->assertSame('fleet.tires', CostTaxonomy::fromSource($repair));
         $this->assertSame(['vehicle', 3], CostTaxonomy::concernableFromSource($repair));
+
+        $payroll = new Payroll(['employee_id' => 12]);
+        $this->assertSame('labor.payroll', CostTaxonomy::fromSource($payroll));
+        $this->assertSame(['employee', 12], CostTaxonomy::concernableFromSource($payroll));
+
+        $advance = new Advance(['employee_id' => 12]);
+        $this->assertSame('labor.advance', CostTaxonomy::fromSource($advance));
+        $this->assertSame(['employee', 12], CostTaxonomy::concernableFromSource($advance));
     }
 
     public function test_maps_legacy_fixed_categories(): void
@@ -40,8 +50,10 @@ class CostTaxonomyTest extends TestCase
     public function test_leaf_labels_are_grouped(): void
     {
         $this->assertStringContainsString('Transport', CostTaxonomy::label('transport.fuel'));
+        $this->assertStringContainsString('Praca', CostTaxonomy::label('labor.payroll'));
         $this->assertTrue(CostTaxonomy::isValid('project.tools'));
         $this->assertTrue(CostTaxonomy::isValid('fleet.leasing'));
+        $this->assertTrue(CostTaxonomy::isValid('labor.advance'));
         $this->assertFalse(CostTaxonomy::isValid('transport.parking'));
         $this->assertFalse(CostTaxonomy::isValid('nope'));
         $this->assertSame('transport.other', CostTaxonomy::normalizeLeaf('transport.parking'));

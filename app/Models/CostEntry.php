@@ -26,6 +26,10 @@ class CostEntry extends Model
 
     public const SOURCE_REPAIR = 'vehicle_repair';
 
+    public const SOURCE_PAYROLL = 'payroll';
+
+    public const SOURCE_ADVANCE = 'advance';
+
     protected $fillable = [
         'source_type',
         'source_id',
@@ -65,6 +69,8 @@ class CostEntry extends Model
             self::SOURCE_PROJECT => 'Projektowy',
             self::SOURCE_TRANSPORT => 'Transport',
             self::SOURCE_REPAIR => 'Serwis',
+            self::SOURCE_PAYROLL => 'Payroll',
+            self::SOURCE_ADVANCE => 'Zaliczka',
         ];
     }
 
@@ -78,6 +84,8 @@ class CostEntry extends Model
             self::SOURCE_PROJECT => ProjectVariableCost::class,
             self::SOURCE_TRANSPORT => TransportCost::class,
             self::SOURCE_REPAIR => VehicleRepair::class,
+            self::SOURCE_PAYROLL => Payroll::class,
+            self::SOURCE_ADVANCE => Advance::class,
         ];
     }
 
@@ -239,11 +247,13 @@ class CostEntry extends Model
             'fleet' => 'warning',
             'rent' => 'secondary',
             'project' => 'info',
+            'labor' => 'success',
             'overhead' => 'secondary',
             self::SOURCE_FIXED => 'secondary',
             self::SOURCE_PROJECT => 'info',
             self::SOURCE_TRANSPORT => 'accent',
             self::SOURCE_REPAIR => 'warning',
+            self::SOURCE_PAYROLL, self::SOURCE_ADVANCE => 'success',
             default => 'secondary',
         };
     }
@@ -262,7 +272,15 @@ class CostEntry extends Model
             return null;
         }
 
-        $value = $source instanceof VehicleRepair ? $source->price : ($source->amount ?? null);
+        if ($source instanceof VehicleRepair) {
+            return $source->price === null ? null : (float) $source->price;
+        }
+
+        if ($source instanceof Payroll) {
+            return $source->total_amount === null ? null : (float) $source->total_amount;
+        }
+
+        $value = $source->amount ?? null;
 
         return $value === null ? null : (float) $value;
     }
@@ -291,6 +309,8 @@ class CostEntry extends Model
             $source instanceof ProjectVariableCost => $source->incurred_date ?? $source->created_at,
             $source instanceof TransportCost => $source->cost_date,
             $source instanceof VehicleRepair => $source->end_date ?? $source->start_date,
+            $source instanceof Payroll => $source->period_end ?? $source->period_start,
+            $source instanceof Advance => $source->date,
             default => null,
         };
     }
@@ -321,6 +341,7 @@ class CostEntry extends Model
             $source instanceof ProjectVariableCost => $source->project?->name,
             $source instanceof TransportCost => TransportCost::costTypeLabels()[$source->cost_type] ?? $source->cost_type,
             $source instanceof VehicleRepair => trim(($source->vehicle?->registration_number ?? '').' · '.$source->action_type?->label(), ' ·'),
+            $source instanceof Payroll, $source instanceof Advance => $source->employee?->full_name,
             default => null,
         };
     }
@@ -336,6 +357,8 @@ class CostEntry extends Model
             self::SOURCE_PROJECT => route('project-variable-costs.show', $this->source_id),
             self::SOURCE_TRANSPORT => route('transport-costs.show', $this->source_id),
             self::SOURCE_REPAIR => route('vehicle-repairs.show', $this->source_id),
+            self::SOURCE_PAYROLL => route('payrolls.show', $this->source_id),
+            self::SOURCE_ADVANCE => route('advances.show', $this->source_id),
             default => null,
         };
     }

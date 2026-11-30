@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Enums\ServiceActionType;
+use App\Models\Advance;
 use App\Models\FixedCostEntry;
+use App\Models\Payroll;
 use App\Models\ProjectVariableCost;
 use App\Models\TransportCost;
 use App\Models\VehicleRepair;
@@ -139,6 +141,8 @@ final class CostTaxonomy
             $source instanceof ProjectVariableCost => self::fromProjectCategory($source->category),
             $source instanceof FixedCostEntry => self::fromFixedCategory($source->category),
             $source instanceof VehicleRepair => self::fromRepairAction($source->action_type),
+            $source instanceof Payroll => 'labor.payroll',
+            $source instanceof Advance => 'labor.advance',
             default => self::UNCATEGORIZED,
         };
     }
@@ -156,6 +160,9 @@ final class CostTaxonomy
                 ? ['vehicle', (int) $source->vehicle_id]
                 : [null, null],
             $source instanceof TransportCost => self::concernableFromTransport($source),
+            $source instanceof Payroll, $source instanceof Advance => $source->employee_id
+                ? ['employee', (int) $source->employee_id]
+                : [null, null],
             default => [null, null],
         };
     }

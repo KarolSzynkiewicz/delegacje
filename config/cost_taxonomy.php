@@ -15,6 +15,7 @@ return [
         'fleet' => 'Flota / serwis',
         'rent' => 'Najmy / lokale',
         'project' => 'Projekt / produkcja',
+        'labor' => 'Praca',
         'overhead' => 'Overhead firmowy',
         'other' => 'Inne',
     ],
@@ -42,6 +43,9 @@ return [
         'project.tools' => ['group' => 'project', 'label' => 'Narzędzia'],
         'project.permits' => ['group' => 'project', 'label' => 'Pozwolenia / opłaty'],
         'project.other' => ['group' => 'project', 'label' => 'Inne projektowe'],
+
+        'labor.payroll' => ['group' => 'labor', 'label' => 'Wynagrodzenie'],
+        'labor.advance' => ['group' => 'labor', 'label' => 'Zaliczka'],
 
         'overhead.accounting' => ['group' => 'overhead', 'label' => 'Księgowość / prawnicy'],
         'overhead.software' => ['group' => 'overhead', 'label' => 'Oprogramowanie / licencje'],

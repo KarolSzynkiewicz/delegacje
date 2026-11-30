@@ -8,6 +8,7 @@ use App\Livewire\Pulse\UserRouteUsage;
 use App\Livewire\Pulse\UserRouteVisits;
 use App\Models\AccommodationAssignment;
 use App\Models\Adjustment;
+use App\Models\Advance;
 use App\Models\ApprovalRequest;
 use App\Models\Attachment;
 use App\Models\Comment;
@@ -17,6 +18,7 @@ use App\Models\Employee;
 use App\Models\FixedCostEntry;
 use App\Models\LogisticsEvent;
 use App\Models\LogisticsEventParticipant;
+use App\Models\Payroll;
 use App\Models\ProcedureRun;
 use App\Models\ProcedureTemplate;
 use App\Models\ProjectAssignment;
@@ -160,6 +162,8 @@ class AppServiceProvider extends ServiceProvider
         ProjectVariableCost::observe(SyncsCostRegistry::class);
         TransportCost::observe(SyncsCostRegistry::class);
         VehicleRepair::observe(SyncsCostRegistry::class);
+        Payroll::observe(SyncsCostRegistry::class);
+        Advance::observe(SyncsCostRegistry::class);
 
         Relation::enforceMorphMap([
             'project_assignment' => \App\Models\ProjectAssignment::class,
@@ -194,6 +198,8 @@ class AppServiceProvider extends ServiceProvider
             'project_variable_cost' => \App\Models\ProjectVariableCost::class,
             'transport_cost' => \App\Models\TransportCost::class,
             'vehicle_repair' => \App\Models\VehicleRepair::class,
+            'payroll' => \App\Models\Payroll::class,
+            'advance' => \App\Models\Advance::class,
             // Future assignments (e.g., EquipmentAssignment) must be added here
         ]);
 

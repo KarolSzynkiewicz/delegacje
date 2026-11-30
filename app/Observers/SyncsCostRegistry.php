@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Każdy zapis kosztu źródłowego dopisuje brakującą pozycję rejestru kosztów,
  * a usunięcie źródła zdejmuje jego otoczkę. Rejestrowane w AppServiceProvider
- * dla FixedCostEntry, ProjectVariableCost, TransportCost i VehicleRepair.
+ * dla FixedCostEntry, ProjectVariableCost, TransportCost, VehicleRepair,
+ * Payroll (tylko status wypłacony) i Advance.
  */
 class SyncsCostRegistry
 {

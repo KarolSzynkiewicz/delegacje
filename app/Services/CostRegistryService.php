@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\PayrollStatus;
+use App\Models\Advance;
 use App\Models\CostEntry;
 use App\Models\FixedCostEntry;
+use App\Models\Payroll;
 use App\Models\ProjectVariableCost;
 use App\Models\TransportCost;
 use App\Models\VehicleRepair;
@@ -23,6 +26,8 @@ use Illuminate\Database\Eloquent\Model;
  * - Zakończona naprawa tworzy kopię w fixed_cost_entries — do rejestru wchodzi
  *   NAPRAWA, kopia fixed jest pomijana (bez dubli).
  * - Naprawa bez ceny nie jest kosztem.
+ * - Payroll wchodzi dopiero ze statusem „wypłacony”; zaliczka — od razu po zapisie
+ *   (to realny przelew do pracownika do zmapowania z wyciągiem).
  */
 class CostRegistryService
 {
@@ -40,6 +45,14 @@ class CostRegistryService
         }
 
         if ($source instanceof ProjectVariableCost || $source instanceof TransportCost) {
+            return $this->ensureEntry($source);
+        }
+
+        if ($source instanceof Payroll) {
+            return $this->syncPayroll($source);
+        }
+
+        if ($source instanceof Advance) {
             return $this->ensureEntry($source);
         }
 
@@ -73,6 +86,12 @@ class CostRegistryService
             $query = $class::query();
             if ($class === VehicleRepair::class) {
                 $query->with('vehicle');
+            }
+            if (in_array($class, [Payroll::class, Advance::class], true)) {
+                $query->with('employee');
+            }
+            if ($class === Payroll::class) {
+                $query->where('status', PayrollStatus::PAID);
             }
 
             $query->chunkById(200, function ($rows) use (&$created, $alias) {
@@ -159,6 +178,17 @@ class CostRegistryService
         return $this->ensureEntry($entry);
     }
 
+    private function syncPayroll(Payroll $payroll): ?CostEntry
+    {
+        if ($payroll->status !== PayrollStatus::PAID) {
+            $this->deleteFor($payroll);
+
+            return null;
+        }
+
+        return $this->ensureEntry($payroll);
+    }
+
     private function existing(Model $source): ?CostEntry
     {
         return CostEntry::query()
@@ -226,7 +256,15 @@ class CostRegistryService
 
     private function sourceAmount(Model $source): ?float
     {
-        $value = $source instanceof VehicleRepair ? $source->price : ($source->amount ?? null);
+        if ($source instanceof VehicleRepair) {
+            return $source->price === null ? null : (float) $source->price;
+        }
+
+        if ($source instanceof Payroll) {
+            return $source->total_amount === null ? null : (float) $source->total_amount;
+        }
+
+        $value = $source->amount ?? null;
 
         return $value === null ? null : (float) $value;
     }
@@ -246,12 +284,33 @@ class CostRegistryService
             $source instanceof TransportCost => $source->description
                 ?: (TransportCost::costTypeLabels()[$source->cost_type] ?? $source->cost_type),
             $source instanceof VehicleRepair => 'Serwis '.($source->vehicle?->registration_number ?? '#'.$source->id),
+            $source instanceof Payroll => $this->payrollName($source),
+            $source instanceof Advance => $this->advanceName($source),
             default => class_basename($source).' #'.$source->getKey(),
         };
 
         $name = trim((string) $name);
 
         return $name !== '' ? mb_substr($name, 0, 255) : class_basename($source).' #'.$source->getKey();
+    }
+
+    private function payrollName(Payroll $payroll): string
+    {
+        $payroll->loadMissing('employee');
+        $who = $payroll->employee?->full_name ?: ('Pracownik #'.$payroll->employee_id);
+        $from = $payroll->period_start?->format('Y-m-d') ?? '?';
+        $to = $payroll->period_end?->format('Y-m-d') ?? '?';
+
+        return "Payroll: {$who} ({$from} – {$to})";
+    }
+
+    private function advanceName(Advance $advance): string
+    {
+        $advance->loadMissing('employee');
+        $who = $advance->employee?->full_name ?: ('Pracownik #'.$advance->employee_id);
+        $when = $advance->date?->format('Y-m-d') ?? '?';
+
+        return "Zaliczka: {$who} ({$when})";
     }
 
     /**
@@ -264,6 +323,8 @@ class CostRegistryService
             $source instanceof ProjectVariableCost => $source->incurred_date ?? $source->created_at,
             $source instanceof TransportCost => $source->cost_date,
             $source instanceof VehicleRepair => $source->end_date ?? $source->start_date,
+            $source instanceof Payroll => $source->period_end ?? $source->period_start,
+            $source instanceof Advance => $source->date,
             default => null,
         };
 
