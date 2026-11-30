@@ -61,7 +61,7 @@
                             class="form-control form-control-sm mb-1"
                             x-model="q"
                             x-on:keydown.enter.prevent="searchServer()"
-                            placeholder="Szukaj w tym wyciągu… (Enter = w bazie)"
+                            placeholder="Szukaj w tym wyciągu: tytuł albo kwota… (Enter)"
                             aria-label="Szukaj w wyciągu"
                             autocomplete="off"
                         >

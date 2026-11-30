@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\BankTransactionsTable;
 use App\Livewire\CostRegistryTable;
 use App\Models\BankAccount;
 use App\Models\BankStatementImport;
@@ -627,6 +628,65 @@ class CostRegistryTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame(0, CostLink::query()->count());
+    }
+
+    public function test_search_finds_bank_rows_and_costs_by_amount(): void
+    {
+        $company = Company::create(['name' => 'Alfa', 'nip' => '5265877635']);
+        $import = $this->statement($company, 'wyciag.sta');
+        $this->movement($import, 1234.50, 'D', '2026-11-12', 'PlatnoscCzynsz');
+        $this->movement($import, 10, 'D', '2026-11-12', 'PlatnoscKawa');
+        $splitParent = $this->movement($import, 100, 'D', '2026-11-13', 'PlatnoscSplit');
+        $splitParent->replaceSplits([
+            ['amount' => '60.00', 'period' => '2026-11'],
+            ['amount' => '40.00', 'period' => '2026-11'],
+        ]);
+
+        CostEntry::create([
+            'company_id' => $company->id,
+            'name' => 'KosztBiuro',
+            'amount' => 1234.50,
+            'currency' => 'PLN',
+            'incurred_date' => '2026-11-12',
+            'period_year' => 2026,
+            'period_month' => 11,
+            'category' => 'overhead.other',
+            'classification_manual' => true,
+            'financially_irrelevant' => false,
+        ]);
+        CostEntry::create([
+            'company_id' => $company->id,
+            'name' => 'KosztHerbata',
+            'amount' => 10,
+            'currency' => 'PLN',
+            'incurred_date' => '2026-11-12',
+            'period_year' => 2026,
+            'period_month' => 11,
+            'category' => 'overhead.other',
+            'classification_manual' => true,
+            'financially_irrelevant' => false,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(BankTransactionsTable::class, ['period' => '2026-11'])
+            ->set('search', '1 234,50')
+            ->assertSee('PlatnoscCzynsz')
+            ->assertDontSee('PlatnoscKawa')
+            ->set('search', '60,00')
+            ->assertSee('PlatnoscSplit')
+            ->assertDontSee('PlatnoscCzynsz')
+            ->set('search', 'PlatnoscCzynsz')
+            ->assertSee('PlatnoscCzynsz')
+            ->assertDontSee('PlatnoscSplit');
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('search', '1234,50')
+            ->assertSee('KosztBiuro')
+            ->assertDontSee('KosztHerbata')
+            ->set('search', 'KosztHerbata')
+            ->assertSee('KosztHerbata')
+            ->assertDontSee('KosztBiuro');
     }
 
     private function statement(Company $company, string $filename): BankStatementImport

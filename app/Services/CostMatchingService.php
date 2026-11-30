@@ -8,6 +8,7 @@ use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\KsefInvoice;
 use App\Models\User;
+use App\Support\AmountSearch;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -416,6 +417,7 @@ class CostMatchingService
                         ->orWhere('counterparty_iban', 'like', '%'.$term.'%')
                         ->orWhere('customer_reference', 'like', '%'.$term.'%')
                         ->orWhere('bank_reference', 'like', '%'.$term.'%');
+                    AmountSearch::apply($q, 'amount', $term);
                 })
                 ->orderByDesc('value_date')
                 ->limit($limit)

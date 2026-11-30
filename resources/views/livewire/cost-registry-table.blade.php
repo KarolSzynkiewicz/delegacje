@@ -64,7 +64,7 @@
                     type="text"
                     wire:model.live.debounce.300ms="search"
                     class="form-control form-control-sm cr-filter--search"
-                    placeholder="Szukaj: nazwa, komentarz…"
+                    placeholder="Szukaj: nazwa, komentarz, kwota…"
                     autocomplete="off"
                     aria-label="Szukaj"
                 >

@@ -68,6 +68,7 @@ class CostRegistryListing
             $query->where(function (Builder $q) use ($term) {
                 $q->where('cost_entries.name', 'like', '%'.$term.'%')
                     ->orWhere('cost_entries.comment', 'like', '%'.$term.'%');
+                AmountSearch::apply($q, 'cost_entries.amount', $term);
             });
         }
 

@@ -15,6 +15,7 @@ use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
 use App\Services\CostMatchingService;
+use App\Support\AmountSearch;
 use App\Support\CostTaxonomy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
@@ -1111,10 +1112,11 @@ class BankTransactionsTable extends Component
                     ->where('company_id', $tx->company_id)
                     ->where(function (Builder $q) use ($term) {
                         $q->where('invoice_number', 'like', '%'.$term.'%')
-                            ->orWhere('seller_name', 'like', '%'.$term.'%')
-                            ->orWhere('seller_nip', 'like', '%'.$term.'%')
-                            ->orWhere('ksef_number', 'like', '%'.$term.'%');
-                    })
+                        ->orWhere('seller_name', 'like', '%'.$term.'%')
+                        ->orWhere('seller_nip', 'like', '%'.$term.'%')
+                        ->orWhere('ksef_number', 'like', '%'.$term.'%');
+                    AmountSearch::apply($q, 'gross_amount', $term);
+                })
                     ->orderByDesc('issue_date')
                     ->limit(40)
                     ->get()
@@ -1147,6 +1149,7 @@ class BankTransactionsTable extends Component
                 ->where(function (Builder $q) use ($term) {
                     $q->where('name', 'like', '%'.$term.'%')
                         ->orWhere('comment', 'like', '%'.$term.'%');
+                    AmountSearch::apply($q, 'amount', $term);
                 })
                 ->orderByDesc('id')
                 ->limit(40)
@@ -1256,6 +1259,12 @@ class BankTransactionsTable extends Component
                         ->orWhere('counterparty_iban', 'like', $term)
                         ->orWhere('customer_reference', 'like', $term)
                         ->orWhere('bank_reference', 'like', $term);
+                    AmountSearch::apply($inner, 'amount', $this->search);
+                    if (AmountSearch::matches($this->search)) {
+                        $inner->orWhereHas('splits', function (Builder $splits) {
+                            AmountSearch::whereAmount($splits, 'amount', $this->search);
+                        });
+                    }
                 });
             })
             ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))

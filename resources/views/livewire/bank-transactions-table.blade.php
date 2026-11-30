@@ -108,7 +108,7 @@
             <x-data-table-filters :count="$transactions->total()">
                 <x-data-table-search
                     wire:model.live.debounce.300ms="search"
-                    placeholder="Szukaj: tytuł, kontrahent, IBAN, referencja…"
+                    placeholder="Szukaj: tytuł, kontrahent, IBAN, kwota…"
                     wide
                 />
 
