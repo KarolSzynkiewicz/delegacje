@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\BankTransactionsTable;
+use App\Models\BankAccount;
+use App\Models\BankImportAttempt;
+use App\Models\Company;
+use App\Models\User;
+use App\Services\Bank\Mt940Importer;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class BankImportCoverageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const SAMPLE = <<<'MT'
+{4:
+:20:REF001
+:25:PL61109010140000071219812874
+:28C:1/1
+:60F:C261101PLN500,00
+:61:2611021102DR100,00NTRFABC//XYZ
+:86:Zapłata FV/1/2026
+:62F:C261102PLN400,00
+-}
+MT;
+
+    public function test_import_and_duplicate_attempt_are_logged_per_month(): void
+    {
+        Storage::fake('local');
+        $company = Company::create(['name' => 'Bankowa', 'nip' => '5265877635']);
+        $importer = app(Mt940Importer::class);
+
+        $importer->importString(self::SAMPLE, $company, null, 'wyciag.sta');
+        $imported = BankImportAttempt::query()->sole();
+        $this->assertSame(BankImportAttempt::IMPORTED, $imported->outcome);
+        $this->assertSame(2026, $imported->period_year);
+        $this->assertSame(11, $imported->period_month);
+
+        $importer->importString(self::SAMPLE, $company, null, 'wyciag-kopia.sta');
+        $this->assertSame(2, BankImportAttempt::query()->count());
+        $this->assertSame(
+            BankImportAttempt::NO_NEW,
+            BankImportAttempt::query()->latest('id')->first()->outcome
+        );
+    }
+
+    public function test_empty_month_can_be_marked_checked_and_past_gap_turns_green(): void
+    {
+        $this->artisan('db:seed', ['--class' => 'UserRoleSeeder']);
+        $admin = User::factory()->create(['name' => 'Anna Import']);
+        $admin->assignRole('administrator');
+
+        $company = Company::create(['name' => 'Cicha', 'nip' => '5265877635']);
+        $account = BankAccount::create([
+            'company_id' => $company->id,
+            'name' => 'Rachunek',
+            'account_identification' => 'PL61109010140000071219812874',
+            'iban' => 'PL61109010140000071219812874',
+            'currency' => 'PLN',
+            'is_active' => true,
+        ]);
+
+        $past = now()->subMonth()->format('Y-m');
+        $current = now()->format('Y-m');
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class, ['period' => $past])
+            ->assertSee('0/1')
+            ->assertSee('bank-coverage__summary is-gap', false)
+            ->assertSee('bank-coverage__chip is-gap', false)
+            ->call('openCoverage', $account->id)
+            ->assertSee('Nikt jeszcze nie zapisał próby')
+            ->call('recordImportCheck', $account->id, BankImportAttempt::EMPTY)
+            ->assertSee('1/1')
+            ->assertSee('bank-coverage__chip is-ok', false)
+            ->assertDontSee('bank-coverage__chip is-gap', false)
+            ->assertSee('Sprawdzone, brak operacji')
+            ->assertSee('Anna Import')
+            ->call('recordImportCheck', $account->id, BankImportAttempt::EMPTY);
+
+        $this->assertSame(2, BankImportAttempt::query()->where('bank_account_id', $account->id)->count());
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class, ['period' => $current])
+            ->assertSee('0/1')
+            ->assertSee('bank-coverage__chip is-partial', false)
+            ->assertDontSee('bank-coverage__chip is-gap', false);
+    }
+}

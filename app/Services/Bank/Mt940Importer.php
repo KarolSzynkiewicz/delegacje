@@ -3,6 +3,7 @@
 namespace App\Services\Bank;
 
 use App\Models\BankAccount;
+use App\Models\BankImportAttempt;
 use App\Models\BankStatementImport;
 use App\Models\BankTransaction;
 use App\Models\Company;
@@ -18,7 +19,10 @@ use InvalidArgumentException;
  */
 class Mt940Importer
 {
-    public function __construct(private readonly Mt940Parser $parser) {}
+    public function __construct(
+        private readonly Mt940Parser $parser,
+        private readonly BankImportAttemptLogger $attempts,
+    ) {}
 
     /**
      * Podgląd rachunków z pliku + dopasowanie do istniejących kont w systemie.
@@ -112,6 +116,7 @@ class Mt940Importer
                 if ($existing) {
                     // Flaga runtime (bez zapisu) — ten sam plik (SHA), nic nie dodano.
                     $existing->setAttribute('skipped_duplicate_file', true);
+                    $this->logNoNew($bankAccount, $existing, $importedBy, $statement);
 
                     return $existing;
                 }
@@ -143,6 +148,7 @@ class Mt940Importer
 
                 $created = 0;
                 $duplicates = 0;
+                $createdMonths = [];
                 foreach ($statement['transactions'] as $tx) {
                     try {
                         $valueDate = \Carbon\Carbon::parse($tx['value_date']);
@@ -172,6 +178,7 @@ class Mt940Importer
                             'period_month' => (int) $valueDate->format('n'),
                         ]);
                         $created++;
+                        $createdMonths[$valueDate->format('Y-n')] = [(int) $valueDate->format('Y'), (int) $valueDate->format('n')];
                     } catch (UniqueConstraintViolationException) {
                         $duplicates++;
                     }
@@ -181,6 +188,8 @@ class Mt940Importer
                     'created_count' => $created,
                     'duplicate_count' => $duplicates,
                 ])->save();
+
+                $this->logStatementMonths($bankAccount, $import, $importedBy, $statement, $createdMonths);
 
                 return $import->fresh();
             });
@@ -201,6 +210,71 @@ class Mt940Importer
             $importedBy,
             basename($absolutePath),
             $account,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $statement
+     * @param  array<string, array{0: int, 1: int}>  $createdMonths
+     */
+    private function logStatementMonths(
+        BankAccount $account,
+        BankStatementImport $import,
+        ?User $user,
+        array $statement,
+        array $createdMonths,
+    ): void {
+        $months = $createdMonths;
+        foreach ($statement['transactions'] as $tx) {
+            if (empty($tx['value_date'])) {
+                continue;
+            }
+            $date = \Carbon\Carbon::parse($tx['value_date']);
+            $key = $date->format('Y-n');
+            $months[$key] ??= [(int) $date->format('Y'), (int) $date->format('n')];
+        }
+
+        if ($months === []) {
+            $fallback = $statement['closing_balance_date'] ?? $statement['opening_balance_date'] ?? null;
+            if ($fallback) {
+                $date = \Carbon\Carbon::parse($fallback);
+                $months[$date->format('Y-n')] = [(int) $date->format('Y'), (int) $date->format('n')];
+            }
+        }
+
+        foreach ($months as $key => [$year, $month]) {
+            $this->attempts->record(
+                $account,
+                $year,
+                $month,
+                isset($createdMonths[$key]) ? BankImportAttempt::IMPORTED : BankImportAttempt::NO_NEW,
+                $user,
+                $import,
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $statement
+     */
+    private function logNoNew(BankAccount $account, BankStatementImport $existing, ?User $user, array $statement): void
+    {
+        $fallback = $statement['closing_balance_date']
+            ?? $statement['opening_balance_date']
+            ?? $existing->closing_balance_date
+            ?? $existing->imported_at;
+        if (! $fallback) {
+            return;
+        }
+
+        $date = \Carbon\Carbon::parse($fallback);
+        $this->attempts->record(
+            $account,
+            (int) $date->format('Y'),
+            (int) $date->format('n'),
+            BankImportAttempt::NO_NEW,
+            $user,
+            $existing,
         );
     }
 

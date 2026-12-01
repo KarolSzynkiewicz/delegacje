@@ -38,19 +38,83 @@
 
     @if(($accountCoverage ?? collect())->isNotEmpty())
         <div class="bank-coverage mb-3" data-cl-reveal-items>
-            <div class="bank-coverage__hint">Rachunki w miesiącu</div>
-            @foreach($accountCoverage as $row)
-                <button
-                    type="button"
-                    class="bank-coverage__chip {{ $row['imported'] ? 'is-ok' : 'is-missing' }} {{ $accountFilter === (string) $row['id'] ? 'is-active' : '' }}"
-                    wire:click="$set('accountFilter', '{{ $accountFilter === (string) $row['id'] ? '' : $row['id'] }}')"
-                    title="{{ $row['imported'] ? 'Są operacje w tym miesiącu' : 'Brak importu / operacji w tym miesiącu' }}"
-                >
-                    <span class="bank-coverage__dot"></span>
-                    <span class="bank-coverage__label">{{ $row['label'] }}</span>
-                </button>
+            <div
+                class="bank-coverage__summary is-{{ $coverageSummary['tone'] }}"
+                title="Zielony: każdy rachunek ma operacje albo zapisaną próbę. Żółty: w tym miesiącu jeszcze czegoś brakuje. Czerwony: zaległy miesiąc bez śladu importu."
+            >
+                <span class="bank-coverage__dot"></span>
+                <span class="font-mono">{{ $coverageSummary['covered'] }}/{{ $coverageSummary['total'] }}</span>
+                <span>rachunków</span>
+            </div>
+            @foreach($accountCoverage->groupBy('company_id') as $companyAccounts)
+                <span class="bank-coverage__company">{{ $companyAccounts->first()['company'] }}</span>
+                @foreach($companyAccounts as $row)
+                    <button
+                        type="button"
+                        class="bank-coverage__chip is-{{ $row['tone'] }} {{ (int) $coverageAccountId === (int) $row['id'] || $accountFilter === (string) $row['id'] ? 'is-active' : '' }}"
+                        wire:click="openCoverage({{ $row['id'] }})"
+                        title="{{ $row['company'] }} · {{ $row['label'] }}"
+                    >
+                        <span class="bank-coverage__dot"></span>
+                        <span class="bank-coverage__label">{{ $row['label'] }}</span>
+                    </button>
+                @endforeach
             @endforeach
         </div>
+        @php $openCoverage = $accountCoverage->firstWhere('id', $coverageAccountId); @endphp
+        @if($openCoverage)
+            <div class="bank-coverage__panel mb-3" wire:key="coverage-{{ $openCoverage['id'] }}">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="fw-semibold">{{ $openCoverage['company'] }}</div>
+                        <div class="small text-muted">{{ $openCoverage['label'] }} · {{ $periodLabel }}</div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" wire:click="closeCoverage" aria-label="Zamknij"></button>
+                </div>
+                <div class="small mt-2">
+                    @if($openCoverage['transactions'] > 0)
+                        Operacje w miesiącu: <span class="font-mono">{{ $openCoverage['transactions'] }}</span>
+                        @if($openCoverage['last_import_at'])
+                            · plik {{ $openCoverage['last_import_at'] }}
+                            @if($openCoverage['last_import_by'])
+                                · {{ $openCoverage['last_import_by'] }}
+                            @endif
+                            @if($openCoverage['last_import_file'])
+                                · {{ $openCoverage['last_import_file'] }}
+                            @endif
+                        @endif
+                    @else
+                        Brak operacji w tym miesiącu.
+                    @endif
+                </div>
+                <div class="bank-coverage__attempts mt-2">
+                    @forelse($openCoverage['attempts'] as $attempt)
+                        <div class="bank-coverage__attempt">
+                            <span class="font-mono">{{ $attempt['at'] }}</span>
+                            <span>{{ $attempt['label'] }}</span>
+                            @if($attempt['by'])
+                                <span class="text-muted">{{ $attempt['by'] }}</span>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="text-muted small">Nikt jeszcze nie zapisał próby dla tego rachunku.</div>
+                    @endforelse
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    @if($canRecordImport)
+                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="recordImportCheck({{ $openCoverage['id'] }}, 'empty')">
+                            Sprawdzone, brak operacji
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="recordImportCheck({{ $openCoverage['id'] }}, 'no_new')">
+                            Próba, nic nowego
+                        </button>
+                    @endif
+                    <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="filterCoverageAccount({{ $openCoverage['id'] }})">
+                        {{ $accountFilter === (string) $openCoverage['id'] ? 'Pokaż wszystkie' : 'Pokaż operacje' }}
+                    </button>
+                </div>
+            </div>
+        @endif
     @endif
 
     <div class="bank-totals mb-2" data-cl-reveal-items>
@@ -332,26 +396,40 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .bank-coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-        .bank-coverage__hint {
-            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.06em;
-            text-transform: uppercase; color: var(--text-muted); margin-right: 0.25rem;
-        }
-        .bank-coverage__chip {
+        .bank-coverage__summary, .bank-coverage__chip {
             display: inline-flex; align-items: center; gap: 0.4rem;
             padding: 0.35rem 0.65rem; border-radius: 999px;
             border: 1px solid var(--glass-border);
             background: rgba(255, 255, 255, 0.03);
             color: var(--text-main); font-size: 0.78rem;
         }
-        .bank-coverage__chip.is-ok { border-color: rgba(34, 197, 94, 0.35); }
-        .bank-coverage__chip.is-missing { border-color: rgba(245, 158, 11, 0.4); }
-        .bank-coverage__chip.is-active { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.5); }
+        .bank-coverage__company {
+            font-size: 0.66rem; font-weight: 650; letter-spacing: 0.04em;
+            text-transform: uppercase; color: var(--text-muted);
+            margin-left: 0.35rem;
+        }
+        .bank-coverage__chip.is-ok, .bank-coverage__summary.is-ok { border-color: rgba(34, 197, 94, 0.45); }
+        .bank-coverage__chip.is-partial, .bank-coverage__summary.is-partial { border-color: rgba(245, 158, 11, 0.55); }
+        .bank-coverage__chip.is-gap, .bank-coverage__summary.is-gap { border-color: rgba(248, 113, 113, 0.65); }
+        .bank-coverage__chip.is-active { background: rgba(59, 130, 246, 0.14); }
         .bank-coverage__dot {
             width: 0.45rem; height: 0.45rem; border-radius: 50%;
-            background: rgba(245, 158, 11, 0.9);
+            background: rgba(245, 158, 11, 0.95);
         }
-        .bank-coverage__chip.is-ok .bank-coverage__dot { background: rgba(34, 197, 94, 0.95); }
+        .is-ok .bank-coverage__dot { background: rgba(34, 197, 94, 0.95); }
+        .is-gap .bank-coverage__dot { background: rgba(248, 113, 113, 0.95); }
         .bank-coverage__label { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .bank-coverage__panel {
+            padding: 0.85rem 1rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 14px;
+            background: rgba(13, 18, 30, 0.72);
+        }
+        .bank-coverage__attempts { display: flex; flex-direction: column; gap: 0.25rem; }
+        .bank-coverage__attempt {
+            display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem;
+            font-size: 0.78rem;
+        }
 
         /* 4-strefowy grid — bez poziomego scrolla */
         .dt-table-card:has(.bank-ops-table) .table-responsive { overflow-x: visible; }

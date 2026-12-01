@@ -4,6 +4,8 @@ namespace App\Livewire;
 
 use App\Models\Accommodation;
 use App\Models\BankAccount;
+use App\Models\BankImportAttempt;
+use App\Models\BankStatementImport;
 use App\Models\BankTransaction;
 use App\Models\BankTransactionSplit;
 use App\Models\Company;
@@ -14,6 +16,7 @@ use App\Models\KsefInvoice;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
+use App\Services\Bank\BankImportAttemptLogger;
 use App\Services\CostMatchingService;
 use App\Support\AmountSearch;
 use App\Support\CostTaxonomy;
@@ -62,6 +65,9 @@ class BankTransactionsTable extends Component
     /** Widok miesięczny P&L: RRRR-MM (miesiąc rozliczeniowy). */
     #[Url(as: 'period', except: '')]
     public string $period = '';
+
+    /** Rachunek, którego popover pokrycia jest otwarty. */
+    public ?int $coverageAccountId = null;
 
     #[Url(except: '')]
     public string $currencyFilter = '';
@@ -876,12 +882,22 @@ class BankTransactionsTable extends Component
             'transactions' => $transactions,
             'totals' => $totals,
             'unclassifiedDebits' => $unclassifiedDebits,
-            'companies' => Company::query()->whereHas('bankTransactions')->orderBy('name')->get(['id', 'name']),
+            'companies' => Company::query()
+                ->where(function (Builder $q) {
+                    $q->whereHas('bankTransactions')->orWhereHas('bankAccounts');
+                })
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'accounts' => BankAccount::query()
                 ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
                 ->orderBy('name')
                 ->get(['id', 'name', 'iban', 'account_identification', 'bank_code', 'currency', 'company_id']),
-            'accountCoverage' => $this->accountCoverageForPeriod(),
+            'accountCoverage' => $coverage = $this->accountCoverageForPeriod(),
+            'coverageSummary' => $this->coverageSummary($coverage),
+            'canRecordImport' => $user !== null && (
+                $user->hasPermission('bank-statements.update')
+                || $user->hasPermission('bank-transactions.update')
+            ),
             'periodLabel' => $this->periodLabel(),
             'periodOptions' => $this->periodSelectOptions(),
             'isCurrentPeriod' => $this->period === now()->format('Y-m'),
@@ -901,10 +917,56 @@ class BankTransactionsTable extends Component
         ]);
     }
 
+    public function openCoverage(int $accountId): void
+    {
+        $this->coverageAccountId = $this->coverageAccountId === $accountId ? null : $accountId;
+    }
+
+    public function closeCoverage(): void
+    {
+        $this->coverageAccountId = null;
+    }
+
+    public function filterCoverageAccount(int $accountId): void
+    {
+        $this->accountFilter = $this->accountFilter === (string) $accountId ? '' : (string) $accountId;
+    }
+
     /**
-     * Aktywne rachunki vs czy mają operacje w wybranym miesiącu (value_date).
+     * Ręczne odhaczenie miesiąca: brak operacji albo próba bez nowych ruchów.
+     * Każde kliknięcie dopisuje wiersz z aktualną datą.
+     */
+    public function recordImportCheck(int $accountId, string $outcome, BankImportAttemptLogger $logger): void
+    {
+        $this->assertCanRecordImport();
+        abort_unless(in_array($outcome, [BankImportAttempt::NO_NEW, BankImportAttempt::EMPTY], true), 422);
+
+        $this->normalizePeriod();
+        [$year, $month] = array_map('intval', explode('-', $this->period));
+        $account = BankAccount::query()->findOrFail($accountId);
+        if ($this->companyFilter !== '' && (int) $account->company_id !== (int) $this->companyFilter) {
+            abort(404);
+        }
+
+        $user = auth()->user();
+        abort_unless($user !== null, 403);
+        $logger->record($account, $year, $month, $outcome, $user);
+        $this->coverageAccountId = $accountId;
+    }
+
+    private function assertCanRecordImport(): void
+    {
+        $user = auth()->user();
+        abort_unless($user !== null && (
+            $user->hasPermission('bank-statements.update')
+            || $user->hasPermission('bank-transactions.update')
+        ), 403);
+    }
+
+    /**
+     * Aktywne rachunki i czy miesiąc jest domknięty: operacje albo zapisana próba.
      *
-     * @return Collection<int, array{id: int, label: string, imported: bool}>
+     * @return Collection<int, array<string, mixed>>
      */
     private function accountCoverageForPeriod(): Collection
     {
@@ -914,11 +976,13 @@ class BankTransactionsTable extends Component
         }
 
         [$year, $month] = array_map('intval', explode('-', $this->period));
+        $start = sprintf('%04d-%02d-01', $year, $month);
+        $end = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+        $isPast = $this->period < now()->format('Y-m');
 
         $accounts = BankAccount::query()
             ->where('is_active', true)
             ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
-            ->when($this->companyFilter === '', fn (Builder $q) => $q->whereHas('company', fn (Builder $c) => $c->whereHas('bankTransactions')))
             ->with('company:id,name')
             ->orderBy('company_id')
             ->orderBy('currency')
@@ -929,27 +993,83 @@ class BankTransactionsTable extends Component
             return collect();
         }
 
-        $covered = BankTransaction::query()
-            ->whereYear('value_date', $year)
-            ->whereMonth('value_date', $month)
-            ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
-            ->whereIn('bank_account_id', $accounts->pluck('id'))
-            ->distinct()
-            ->pluck('bank_account_id')
-            ->flip();
+        $ids = $accounts->pluck('id');
 
-        return $accounts->map(function (BankAccount $account) use ($covered) {
-            $label = $account->shortLabel();
-            if ($this->companyFilter === '' && $account->company) {
-                $label = $account->company->name.' · '.$label;
-            }
+        $txCounts = BankTransaction::query()
+            ->whereBetween('value_date', [$start, $end])
+            ->whereIn('bank_account_id', $ids)
+            ->selectRaw('bank_account_id, COUNT(*) as tx_count')
+            ->groupBy('bank_account_id')
+            ->pluck('tx_count', 'bank_account_id');
+
+        $attempts = BankImportAttempt::query()
+            ->with('user:id,name')
+            ->where('period_year', $year)
+            ->where('period_month', $month)
+            ->whereIn('bank_account_id', $ids)
+            ->orderByDesc('attempted_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('bank_account_id');
+
+        $imports = BankStatementImport::query()
+            ->with('importedBy:id,name')
+            ->whereIn('bank_account_id', $ids)
+            ->whereIn('id', function ($query) use ($start, $end) {
+                $query->select('bank_statement_import_id')
+                    ->from('bank_transactions')
+                    ->whereBetween('value_date', [$start, $end]);
+            })
+            ->orderByDesc('imported_at')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('bank_account_id')
+            ->keyBy('bank_account_id');
+
+        return $accounts->map(function (BankAccount $account) use ($txCounts, $attempts, $imports, $isPast) {
+            $count = (int) ($txCounts[$account->id] ?? 0);
+            $rows = $attempts->get($account->id, collect());
+            $latest = $rows->first();
+            $import = $imports->get($account->id);
+            $covered = $count > 0 || $latest !== null;
 
             return [
                 'id' => $account->id,
-                'label' => $label,
-                'imported' => $covered->has($account->id),
+                'company_id' => $account->company_id,
+                'company' => $account->company?->name ?? 'Spółka',
+                'label' => $account->shortLabel(),
+                'tone' => $covered ? 'ok' : ($isPast ? 'gap' : 'partial'),
+                'transactions' => $count,
+                'last_import_at' => $import?->imported_at?->format('Y-m-d H:i'),
+                'last_import_by' => $import?->importedBy?->name,
+                'last_import_file' => $import?->original_filename,
+                'attempts' => $rows->take(6)->map(fn (BankImportAttempt $attempt) => [
+                    'at' => $attempt->attempted_at?->format('Y-m-d H:i') ?? '',
+                    'by' => $attempt->user?->name,
+                    'label' => $attempt->outcomeLabel(),
+                ])->all(),
             ];
         })->values();
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $coverage
+     * @return array{covered: int, total: int, tone: string}
+     */
+    private function coverageSummary(Collection $coverage): array
+    {
+        $total = $coverage->count();
+        $covered = $coverage->where('tone', 'ok')->count();
+        $tone = 'ok';
+        if ($covered < $total) {
+            $tone = $coverage->contains(fn (array $row) => $row['tone'] === 'gap') ? 'gap' : 'partial';
+        }
+
+        return [
+            'covered' => $covered,
+            'total' => $total,
+            'tone' => $tone,
+        ];
     }
 
     /**
