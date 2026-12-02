@@ -54,8 +54,8 @@ class BankImportAttempt extends Model
     {
         return match ($this->outcome) {
             self::IMPORTED => 'Zaimportowano',
-            self::NO_NEW => 'Próba, bez nowych operacji',
-            self::EMPTY => 'Sprawdzone, brak operacji',
+            self::NO_NEW => 'Import bez nowych operacji',
+            self::EMPTY => 'Nie ma operacji',
             default => $this->outcome,
         };
     }

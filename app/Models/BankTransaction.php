@@ -36,6 +36,7 @@ class BankTransaction extends Model
         'bank_reference',
         'supplementary_details',
         'information',
+        'title',
         'counterparty_name',
         'counterparty_iban',
         'counterparty_account',
@@ -563,7 +564,20 @@ class BankTransaction extends Model
         return Mt940Parser::interpretInformation($raw);
     }
 
-    public function displayInformation(): string
+    /**
+     * Tytuł wpisany ręcznie przy imporcie. Pusty oznacza „zostaw to, co dał wyciąg”.
+     */
+    public function customTitle(): ?string
+    {
+        $title = trim((string) $this->title);
+
+        return $title !== '' ? $title : null;
+    }
+
+    /**
+     * Opis odczytany z :86: / :61:, bez ręcznej poprawki.
+     */
+    public function statementInformation(): string
     {
         $parsed = $this->interpretedDetails();
         $info = trim((string) ($parsed['information'] ?: $this->information));
@@ -573,6 +587,11 @@ class BankTransaction extends Model
         }
 
         return $info !== '' ? $info : '—';
+    }
+
+    public function displayInformation(): string
+    {
+        return $this->customTitle() ?? $this->statementInformation();
     }
 
     public function displayCounterpartyName(): ?string
@@ -631,6 +650,11 @@ class BankTransaction extends Model
 
     public function displayTitle(): string
     {
+        $custom = $this->customTitle();
+        if ($custom !== null) {
+            return mb_substr($custom, 0, 80);
+        }
+
         $name = $this->displayCounterpartyName();
         if ($name !== null) {
             return mb_substr($name, 0, 80);

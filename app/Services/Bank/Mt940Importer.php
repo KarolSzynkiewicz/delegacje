@@ -61,6 +61,170 @@ class Mt940Importer
         return array_values($byId);
     }
 
+    /**
+     * Podgląd operacji z pliku: które już są na rachunku, jaki tytuł pokazać do edycji.
+     * Nic nie zapisuje.
+     *
+     * @return list<array{
+     *     fingerprint: string,
+     *     account_identification: string,
+     *     account_label: string,
+     *     company_name: ?string,
+     *     value_date: string,
+     *     debit_credit: string,
+     *     amount: string,
+     *     currency: string,
+     *     counterparty: string,
+     *     exists: bool,
+     *     title: string,
+     *     original: string,
+     *     suggested: string
+     * }>
+     */
+    public function previewLines(string $content): array
+    {
+        $statements = $this->parser->parse($content);
+        $grouped = [];
+
+        foreach ($statements as $statement) {
+            $id = BankAccount::normalizeAccountId($statement['account_identification']);
+            if ($id === '') {
+                continue;
+            }
+            foreach ($statement['transactions'] as $tx) {
+                $grouped[$id][] = $tx;
+            }
+        }
+
+        $rows = [];
+        foreach ($grouped as $id => $txs) {
+            $account = $this->findAccountByIdentification($id);
+            $existing = $account
+                ? BankTransaction::query()
+                    ->where('bank_account_id', $account->id)
+                    ->whereIn('fingerprint', array_column($txs, 'fingerprint'))
+                    ->get(['fingerprint', 'title'])
+                    ->keyBy('fingerprint')
+                : collect();
+
+            foreach ($txs as $tx) {
+                $presented = $this->presentParsedTransaction($tx);
+                $found = $existing->get($tx['fingerprint']);
+                $custom = $found ? trim((string) $found->title) : '';
+                $shown = $custom !== '' ? $custom : $presented['title'];
+
+                $rows[] = [
+                    'fingerprint' => (string) $tx['fingerprint'],
+                    'account_identification' => $id,
+                    'account_label' => $account?->shortLabel() ?? $id,
+                    'company_name' => $account?->company?->name,
+                    'value_date' => (string) $tx['value_date'],
+                    'debit_credit' => (string) $tx['debit_credit'],
+                    'amount' => (string) $tx['amount'],
+                    'currency' => (string) ($tx['currency'] ?? 'PLN'),
+                    'counterparty' => $presented['counterparty'],
+                    'exists' => $found !== null,
+                    'title' => $shown,
+                    'original' => $shown,
+                    'suggested' => $presented['title'],
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Zapisuje tytuły zmienione na podglądzie. Puste pole czyści ręczny tytuł.
+     *
+     * @param  list<array{fingerprint?: string, account_identification?: string, title?: string, original?: string}>  $rows
+     */
+    public function applyTitleEdits(array $rows): int
+    {
+        $changed = 0;
+
+        foreach ($rows as $row) {
+            $title = trim((string) ($row['title'] ?? ''));
+            $original = trim((string) ($row['original'] ?? ''));
+            if ($title === $original || blank($row['fingerprint'] ?? null) || blank($row['account_identification'] ?? null)) {
+                continue;
+            }
+
+            $account = $this->findAccountByIdentification((string) $row['account_identification']);
+            if ($account === null) {
+                continue;
+            }
+
+            $tx = BankTransaction::query()
+                ->where('bank_account_id', $account->id)
+                ->where('fingerprint', (string) $row['fingerprint'])
+                ->first();
+            if ($tx === null) {
+                continue;
+            }
+
+            $tx->title = $title !== '' ? mb_substr($title, 0, 255) : null;
+            $tx->save();
+            $changed++;
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Operacje dopisane z palca na podglądzie, podpięte pod wyciąg z tego importu.
+     *
+     * @param  list<BankStatementImport>  $imports
+     * @param  list<array{uid?: string, account_identification?: string, value_date?: string, debit_credit?: string, amount?: string, title?: string}>  $manualRows
+     */
+    public function addManualLines(array $imports, array $manualRows): int
+    {
+        $byAccount = [];
+        foreach ($imports as $import) {
+            $byAccount[(int) $import->bank_account_id] = $import;
+        }
+
+        $created = 0;
+        foreach ($manualRows as $row) {
+            $account = $this->findAccountByIdentification((string) ($row['account_identification'] ?? ''));
+            if ($account === null) {
+                throw new InvalidArgumentException('Nie ma rachunku dla dopisanej operacji.');
+            }
+
+            $import = $byAccount[(int) $account->id] ?? null;
+            if ($import === null) {
+                throw new InvalidArgumentException('Dopisana operacja nie należy do rachunku z tego pliku.');
+            }
+
+            $date = \Carbon\Carbon::parse((string) $row['value_date']);
+            $title = trim((string) ($row['title'] ?? ''));
+            $uid = (string) ($row['uid'] ?? '');
+
+            try {
+                BankTransaction::create([
+                    'company_id' => $account->company_id,
+                    'bank_account_id' => $account->id,
+                    'bank_statement_import_id' => $import->id,
+                    'value_date' => $date->toDateString(),
+                    'entry_date' => $date->toDateString(),
+                    'debit_credit' => $row['debit_credit'] === 'C' ? 'C' : 'D',
+                    'amount' => $row['amount'],
+                    'currency' => $account->currency ?: 'PLN',
+                    'information' => $title !== '' ? $title : null,
+                    'title' => $title !== '' ? mb_substr($title, 0, 255) : null,
+                    'fingerprint' => hash('sha256', 'manual|'.$account->id.'|'.$uid),
+                    'period_year' => (int) $date->format('Y'),
+                    'period_month' => (int) $date->format('n'),
+                ]);
+                $created++;
+            } catch (UniqueConstraintViolationException) {
+                // Ten sam wiersz zatwierdzony drugi raz.
+            }
+        }
+
+        return $created;
+    }
+
     public function findAccountByIdentification(string $accountIdentification): ?BankAccount
     {
         $id = BankAccount::normalizeAccountId($accountIdentification);
@@ -276,6 +440,28 @@ class Mt940Importer
             $user,
             $existing,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $tx
+     * @return array{title: string, counterparty: string}
+     */
+    private function presentParsedTransaction(array $tx): array
+    {
+        $ghost = new BankTransaction([
+            'information' => $tx['information'] ?? null,
+            'raw_86' => $tx['raw_86'] ?? null,
+            'counterparty_name' => $tx['counterparty_name'] ?? null,
+            'transaction_type' => $tx['transaction_type'] ?? null,
+            'customer_reference' => $tx['customer_reference'] ?? null,
+            'supplementary_details' => $tx['supplementary_details'] ?? null,
+        ]);
+        $info = $ghost->statementInformation();
+
+        return [
+            'title' => $info === '—' ? '' : $info,
+            'counterparty' => $ghost->displayCounterpartyName() ?? '',
+        ];
     }
 
     private function assertAccountMatchesStatement(BankAccount $account, string $fileAccountId): void

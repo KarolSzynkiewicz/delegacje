@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\BankStatementImportController;
+use App\Livewire\BankStatementImportPreview;
 use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -57,13 +63,22 @@ MT;
             ->assertSee('PL61109010140000071219812874')
             ->assertSee('utworzy nowy rachunek', false);
 
-        // Wybór spółki bez ponownego pliku → import + nowy rachunek.
-        $this->actingAs($admin)
+        // Wybór spółki bez ponownego pliku → podgląd, dopiero zatwierdzenie zapisuje.
+        $staged = $this->actingAs($admin)
             ->post(route('bank-statements.store'), [
                 'company_id' => $company->id,
             ])
-            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
+
+        $this->actingAs($admin)
+            ->get(route('bank-statements.import', ['company' => $company->id]))
+            ->assertOk()
+            ->assertSee('Czynsz biuro listopad')
+            ->assertSee('Nowa');
+
+        $this->confirmPreview($admin, $staged)
+            ->call('confirm')
+            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]));
 
         $tx = BankTransaction::query()->sole();
         $this->assertSame('75.25', $tx->amount);
@@ -76,25 +91,25 @@ MT;
         $this->actingAs($admin)
             ->get(route('bank-transactions.index', ['company' => $company->id]))
             ->assertOk()
-            ->assertSee('Wyciągi bankowe')
-            ->assertSee('Zaimportowano');
+            ->assertSee('Wyciągi bankowe');
 
-        // Ten sam plik ponownie — auto-match istniejącego rachunku, bez pytania o spółkę.
-        $this->actingAs($admin)
+        // Ten sam plik ponownie — podgląd oznacza operację jako już w systemie.
+        $again = $this->actingAs($admin)
             ->post(route('bank-statements.store'), [
                 'mt940_file' => UploadedFile::fake()->createWithContent('wyciag-kopia.sta', self::SAMPLE),
             ])
-            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]))
-            ->assertSessionHas('warning')
-            ->assertSessionHas('warning', fn (string $msg) => str_contains($msg, 'już zaimportowany')
-                && str_contains($msg, 'nic nie dodano'));
-
-        $this->assertSame(1, BankTransaction::count());
+            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
 
         $this->actingAs($admin)
             ->get(route('bank-statements.import', ['company' => $company->id]))
             ->assertOk()
-            ->assertSee('już zaimportowany', false);
+            ->assertSee('Już w systemie');
+
+        $this->confirmPreview($admin, $again)
+            ->call('confirm')
+            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
+
+        $this->assertSame(1, BankTransaction::count());
 
         $this->actingAs($admin)
             ->get(route('bank-transactions.show', $tx))
@@ -134,15 +149,65 @@ MT;
             'is_active' => true,
         ]);
 
-        $this->actingAs($admin)
+        $staged = $this->actingAs($admin)
             ->post(route('bank-statements.store'), [
                 'mt940_file' => UploadedFile::fake()->createWithContent('wyciag.sta', self::SAMPLE),
             ])
-            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
+
+        $this->actingAs($admin)
+            ->get(route('bank-statements.import', ['company' => $company->id]))
+            ->assertOk()
+            ->assertSee('Nowa')
+            ->assertSee('Czynsz biuro listopad');
+
+        $this->confirmPreview($admin, $staged)
+            ->call('confirm')
+            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]));
 
         $this->assertSame(1, BankTransaction::count());
         $this->assertSame(1, BankAccount::count());
+    }
+
+    public function test_preview_can_correct_title_and_add_a_manual_row(): void
+    {
+        Storage::fake('local');
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Bankowa UI', 'nip' => '5265877635']);
+        BankAccount::create([
+            'company_id' => $company->id,
+            'name' => 'Santander PLN',
+            'account_identification' => 'PL61109010140000071219812874',
+            'iban' => 'PL61109010140000071219812874',
+            'bank_code' => 'santander',
+            'currency' => 'PLN',
+            'is_active' => true,
+        ]);
+
+        $staged = $this->actingAs($admin)
+            ->post(route('bank-statements.store'), [
+                'mt940_file' => UploadedFile::fake()->createWithContent('wyciag.sta', self::SAMPLE),
+            ])
+            ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
+
+        $this->confirmPreview($admin, $staged)
+            ->set('rows.0.title', 'Czynsz po korekcie')
+            ->call('addManual')
+            ->set('manual.0.amount', '12,50')
+            ->set('manual.0.title', 'Dopłata z palca')
+            ->set('manual.0.value_date', '2026-11-06')
+            ->call('confirm')
+            ->assertRedirect(route('bank-transactions.index', ['company' => $company->id]));
+
+        $imported = BankTransaction::query()->where('amount', '75.25')->sole();
+        $this->assertSame('Czynsz po korekcie', $imported->title);
+        $this->assertSame('Czynsz po korekcie', $imported->displayInformation());
+        $this->assertSame('Czynsz biuro listopad', $imported->statementInformation());
+
+        $manual = BankTransaction::query()->where('amount', '12.50')->sole();
+        $this->assertSame('Dopłata z palca', $manual->title);
+        $this->assertSame('D', $manual->debit_credit);
+        $this->assertSame('2026-11-06', $manual->value_date->toDateString());
     }
 
     public function test_admin_can_add_bank_account_from_company_page(): void
@@ -187,6 +252,19 @@ MT;
                 'mt940_file' => UploadedFile::fake()->createWithContent('x.sta', self::SAMPLE),
             ])
             ->assertForbidden();
+    }
+
+    private function confirmPreview(User $admin, TestResponse $staged): Testable
+    {
+        $payload = $staged->getSession()->get(BankStatementImportController::PENDING_SESSION_KEY);
+        $this->assertIsArray($payload);
+        Cache::put(
+            BankStatementImportController::previewCacheKey($admin->id),
+            $payload,
+            now()->addHour(),
+        );
+
+        return Livewire::actingAs($admin)->test(BankStatementImportPreview::class);
     }
 
     private function admin(): User

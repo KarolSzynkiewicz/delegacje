@@ -69,6 +69,12 @@ class BankTransactionsTable extends Component
     /** Rachunek, którego popover pokrycia jest otwarty. */
     public ?int $coverageAccountId = null;
 
+    /** Lewa kolumna domknięcia miesiąca: braki albo wszystkie spółki. */
+    public string $coverageScope = 'gaps';
+
+    /** Spółka otwarta po prawej stronie listy domknięcia. */
+    public ?int $coverageCompanyId = null;
+
     #[Url(except: '')]
     public string $currencyFilter = '';
 
@@ -932,14 +938,28 @@ class BankTransactionsTable extends Component
         $this->accountFilter = $this->accountFilter === (string) $accountId ? '' : (string) $accountId;
     }
 
+    public function setCoverageScope(string $scope): void
+    {
+        if (! in_array($scope, ['gaps', 'all'], true)) {
+            return;
+        }
+
+        $this->coverageScope = $scope;
+    }
+
+    public function selectCoverageCompany(int $companyId): void
+    {
+        $this->coverageCompanyId = $companyId;
+    }
+
     /**
-     * Ręczne odhaczenie miesiąca: brak operacji albo próba bez nowych ruchów.
-     * Każde kliknięcie dopisuje wiersz z aktualną datą.
+     * Ręczne zamknięcie miesiąca, gdy na rachunku nie było czego wczytać.
+     * Brak nowych operacji zapisuje sam import pliku. Każde kliknięcie dopisuje wiersz.
      */
     public function recordImportCheck(int $accountId, string $outcome, BankImportAttemptLogger $logger): void
     {
         $this->assertCanRecordImport();
-        abort_unless(in_array($outcome, [BankImportAttempt::NO_NEW, BankImportAttempt::EMPTY], true), 422);
+        abort_unless($outcome === BankImportAttempt::EMPTY, 422);
 
         $this->normalizePeriod();
         [$year, $month] = array_map('intval', explode('-', $this->period));
@@ -952,6 +972,7 @@ class BankTransactionsTable extends Component
         abort_unless($user !== null, 403);
         $logger->record($account, $year, $month, $outcome, $user);
         $this->coverageAccountId = $accountId;
+        $this->coverageCompanyId = (int) $account->company_id;
     }
 
     private function assertCanRecordImport(): void
@@ -1038,16 +1059,18 @@ class BankTransactionsTable extends Component
                 'company_id' => $account->company_id,
                 'company' => $account->company?->name ?? 'Spółka',
                 'label' => $account->shortLabel(),
+                'bank' => $account->bankLabel() ?: ($account->name ?: 'Rachunek'),
+                'last4' => $account->ibanLast4(),
+                'currency' => $account->currency,
                 'tone' => $covered ? 'ok' : ($isPast ? 'gap' : 'partial'),
                 'transactions' => $count,
                 'last_import_at' => $import?->imported_at?->format('Y-m-d H:i'),
                 'last_import_by' => $import?->importedBy?->name,
                 'last_import_file' => $import?->original_filename,
-                'attempts' => $rows->take(6)->map(fn (BankImportAttempt $attempt) => [
-                    'at' => $attempt->attempted_at?->format('Y-m-d H:i') ?? '',
-                    'by' => $attempt->user?->name,
-                    'label' => $attempt->outcomeLabel(),
-                ])->all(),
+                'latest_outcome' => $latest?->outcome,
+                'latest_at' => $latest?->attempted_at?->format('Y-m-d H:i'),
+                'latest_by' => $latest?->user?->name,
+                'latest_label' => $latest?->outcomeLabel(),
             ];
         })->values();
     }
@@ -1375,6 +1398,7 @@ class BankTransactionsTable extends Component
                 $term = '%'.$this->search.'%';
                 $q->where(function (Builder $inner) use ($term) {
                     $inner->where('information', 'like', $term)
+                        ->orWhere('title', 'like', $term)
                         ->orWhere('counterparty_name', 'like', $term)
                         ->orWhere('counterparty_iban', 'like', $term)
                         ->orWhere('customer_reference', 'like', $term)

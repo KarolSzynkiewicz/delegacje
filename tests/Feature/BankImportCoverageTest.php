@@ -71,15 +71,17 @@ MT;
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => $past])
             ->assertSee('0/1')
-            ->assertSee('bank-coverage__summary is-gap', false)
-            ->assertSee('bank-coverage__chip is-gap', false)
-            ->call('openCoverage', $account->id)
-            ->assertSee('Nikt jeszcze nie zapisał próby')
+            ->assertSee('bank-coverage__lead is-gap', false)
+            ->assertSee('Braki')
+            ->assertSee('bank-coverage__row is-gap', false)
+            ->assertSee('Brak wyciągu')
+            ->assertDontSee('Próba, nic nowego')
             ->call('recordImportCheck', $account->id, BankImportAttempt::EMPTY)
-            ->assertSee('1/1')
-            ->assertSee('bank-coverage__chip is-ok', false)
-            ->assertDontSee('bank-coverage__chip is-gap', false)
-            ->assertSee('Sprawdzone, brak operacji')
+            ->assertSee('1 z 1')
+            ->assertSee('Wszystkie rachunki')
+            ->assertSee('bank-coverage__row is-ok', false)
+            ->assertDontSee('bank-coverage__row is-gap', false)
+            ->assertSee('Nie ma operacji')
             ->assertSee('Anna Import')
             ->call('recordImportCheck', $account->id, BankImportAttempt::EMPTY);
 
@@ -88,7 +90,7 @@ MT;
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => $current])
             ->assertSee('0/1')
-            ->assertSee('bank-coverage__chip is-partial', false)
-            ->assertDontSee('bank-coverage__chip is-gap', false);
+            ->assertSee('bank-coverage__row is-partial', false)
+            ->assertDontSee('bank-coverage__row is-gap', false);
     }
 }

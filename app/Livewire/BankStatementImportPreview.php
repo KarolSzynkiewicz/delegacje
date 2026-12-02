@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Http\Controllers\BankStatementImportController;
+use App\Models\BankStatementImport;
+use App\Models\Company;
+use App\Services\Bank\Mt940Importer;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use Livewire\Component;
+
+class BankStatementImportPreview extends Component
+{
+    public string $filename = '';
+
+    public string $companyName = '';
+
+    /** @var list<array<string, mixed>> */
+    public array $rows = [];
+
+    /** @var list<array{account_identification: string, label: string, currency: string}> */
+    public array $accounts = [];
+
+    /** @var list<array{uid: string, account_identification: string, value_date: string, debit_credit: string, amount: string, title: string}> */
+    public array $manual = [];
+
+    public ?string $formError = null;
+
+    public bool $loaded = false;
+
+    public function mount(): void
+    {
+        $this->authorizeImport();
+        $pending = $this->pending();
+        if ($pending === null || empty($pending['ready']) || ! filled($pending['content'] ?? null)) {
+            return;
+        }
+
+        $this->filename = (string) ($pending['filename'] ?? 'wyciag.mt940');
+        $this->rows = array_values($pending['rows'] ?? []);
+        $this->accounts = array_values($pending['accounts'] ?? []);
+        $this->companyName = (string) (Company::query()->whereKey($pending['company_id'] ?? 0)->value('name') ?? '');
+        $this->loaded = true;
+    }
+
+    public function addManual(): void
+    {
+        $this->authorizeImport();
+        $account = $this->accounts[0]['account_identification'] ?? ($this->rows[0]['account_identification'] ?? '');
+        if ($account === '') {
+            $this->formError = 'W pliku nie ma rachunku, do którego da się dopisać operację.';
+
+            return;
+        }
+
+        $this->formError = null;
+        $this->manual[] = [
+            'uid' => (string) Str::uuid(),
+            'account_identification' => $account,
+            'value_date' => now()->toDateString(),
+            'debit_credit' => 'D',
+            'amount' => '',
+            'title' => '',
+        ];
+    }
+
+    public function removeManual(int $index): void
+    {
+        $this->authorizeImport();
+        unset($this->manual[$index]);
+        $this->manual = array_values($this->manual);
+    }
+
+    public function cancel(): void
+    {
+        $this->authorizeImport();
+        $this->forgetPending();
+        $this->redirect(route('bank-statements.import'));
+    }
+
+    public function confirm(Mt940Importer $importer): void
+    {
+        $this->authorizeImport();
+        $this->formError = null;
+
+        $pending = $this->pending();
+        if ($pending === null || empty($pending['ready']) || ! filled($pending['content'] ?? null)) {
+            $this->formError = 'Podgląd wygasł — wgraj plik jeszcze raz.';
+
+            return;
+        }
+
+        if ($error = $this->validateEdits()) {
+            $this->formError = $error;
+
+            return;
+        }
+
+        $company = Company::query()->find($pending['company_id'] ?? 0);
+        if ($company === null) {
+            $this->formError = 'Nie znaleziono spółki dla tego importu.';
+
+            return;
+        }
+
+        try {
+            $imports = $importer->importString(
+                (string) $pending['content'],
+                $company,
+                auth()->user(),
+                (string) ($pending['filename'] ?? null),
+                null,
+            );
+            $titles = $importer->applyTitleEdits($this->rows);
+            $manual = $importer->addManualLines($imports, $this->preparedManual());
+        } catch (InvalidArgumentException $e) {
+            $this->formError = $e->getMessage();
+
+            return;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->formError = 'Nie udało się zapisać importu: '.$e->getMessage();
+
+            return;
+        }
+
+        $this->forgetPending();
+
+        [$level, $message] = $this->summary($imports, $titles, $manual);
+        try {
+            if (session()->isStarted()) {
+                session()->flash($level, $message);
+            }
+        } catch (\Throwable) {
+            // Żądanie bez sesji (test komponentu) i tak niesie przekierowanie.
+        }
+
+        $this->redirect($level === 'success'
+            ? route('bank-transactions.index', ['company' => $company->id])
+            : route('bank-statements.import', ['company' => $company->id]));
+    }
+
+    public function confirmLabel(): string
+    {
+        $new = collect($this->rows)->where('exists', false)->count() + count($this->manual);
+        if ($new === 0) {
+            return 'Zatwierdź podgląd';
+        }
+
+        return 'Importuj '.$new.' '.($new === 1 ? 'nową' : 'nowych');
+    }
+
+    public function render()
+    {
+        return view('livewire.bank-statement-import-preview', [
+            'newCount' => collect($this->rows)->where('exists', false)->count(),
+            'existingCount' => collect($this->rows)->where('exists', true)->count(),
+            'severalAccounts' => collect($this->rows)->pluck('account_identification')->unique()->count() > 1
+                || count($this->accounts) > 1,
+            'confirmLabel' => $this->confirmLabel(),
+        ]);
+    }
+
+    private function authorizeImport(): void
+    {
+        $user = auth()->user();
+        abort_unless($user !== null && $user->hasPermission('bank-statements.update'), 403);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function pending(): ?array
+    {
+        try {
+            $pending = session(BankStatementImportController::PENDING_SESSION_KEY);
+        } catch (\Throwable) {
+            $pending = null;
+        }
+
+        if (is_array($pending) && ! empty($pending['ready']) && filled($pending['content'] ?? null)) {
+            return $pending;
+        }
+
+        $userId = auth()->id();
+        if (! $userId) {
+            return null;
+        }
+
+        $cached = Cache::get(BankStatementImportController::previewCacheKey((int) $userId));
+
+        return is_array($cached) && ! empty($cached['ready']) ? $cached : null;
+    }
+
+    private function forgetPending(): void
+    {
+        try {
+            session()->forget(BankStatementImportController::PENDING_SESSION_KEY);
+        } catch (\Throwable) {
+            // Testy Livewire wołają komponent bez middleware sesji.
+        }
+
+        $userId = auth()->id();
+        if ($userId) {
+            Cache::forget(BankStatementImportController::previewCacheKey((int) $userId));
+        }
+    }
+
+    private function validateEdits(): ?string
+    {
+        foreach ($this->rows as $row) {
+            if (mb_strlen(trim((string) ($row['title'] ?? ''))) > 255) {
+                return 'Tytuł może mieć najwyżej 255 znaków.';
+            }
+        }
+
+        $allowed = collect($this->accounts)->pluck('account_identification')
+            ->merge(collect($this->rows)->pluck('account_identification'))
+            ->filter()
+            ->all();
+
+        foreach ($this->manual as $index => $row) {
+            if (! in_array($row['account_identification'] ?? '', $allowed, true)) {
+                return 'Dopisana operacja wskazuje rachunek spoza pliku.';
+            }
+            if (! in_array($row['debit_credit'] ?? '', ['D', 'C'], true)) {
+                return 'Wybierz obciążenie albo uznanie.';
+            }
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($row['value_date'] ?? ''))) {
+                return 'Podaj datę dopisanej operacji.';
+            }
+            if ($this->normalizeAmount((string) ($row['amount'] ?? '')) === null) {
+                return 'Podaj kwotę dopisanej operacji (wiersz '.($index + 1).').';
+            }
+            if (mb_strlen(trim((string) ($row['title'] ?? ''))) > 255) {
+                return 'Tytuł może mieć najwyżej 255 znaków.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function preparedManual(): array
+    {
+        return array_map(function (array $row) {
+            $row['amount'] = $this->normalizeAmount((string) $row['amount']);
+
+            return $row;
+        }, $this->manual);
+    }
+
+    private function normalizeAmount(string $raw): ?string
+    {
+        $raw = str_replace([' ', "\u{00A0}"], '', trim($raw));
+        $raw = str_replace(',', '.', $raw);
+        if (! preg_match('/^\d{1,13}(?:\.\d{1,2})?$/', $raw)) {
+            return null;
+        }
+        if (! str_contains($raw, '.')) {
+            return $raw.'.00';
+        }
+        $decimals = strlen(substr(strrchr($raw, '.'), 1));
+
+        return $decimals === 1 ? $raw.'0' : $raw;
+    }
+
+    /**
+     * @param  list<BankStatementImport>  $imports
+     * @return array{0: string, 1: string}
+     */
+    private function summary(array $imports, int $titles, int $manual): array
+    {
+        $imports = collect($imports);
+        $sameFile = $imports->isNotEmpty() && $imports->every(
+            fn (BankStatementImport $import) => (bool) $import->getAttribute('skipped_duplicate_file')
+        );
+        $created = $sameFile
+            ? 0
+            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->created_count ?? 0));
+        $duplicates = $sameFile
+            ? 0
+            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->duplicate_count ?? 0));
+
+        if ($created === 0 && $manual === 0 && $titles === 0) {
+            if ($sameFile) {
+                $when = $imports
+                    ->map(fn (BankStatementImport $import) => $import->imported_at?->format('Y-m-d H:i'))
+                    ->filter()
+                    ->unique()
+                    ->values();
+                $whenLabel = $when->count() === 1
+                    ? $when->first()
+                    : ($when->isNotEmpty() ? $when->implode(', ') : null);
+
+                return ['warning', 'Ten plik był już zaimportowany'.($whenLabel ? " ({$whenLabel})" : '').' — nic nie dodano.'];
+            }
+
+            if ($duplicates > 0) {
+                return ['warning', "Żadnych nowych operacji — wszystkie {$duplicates} "
+                    .($duplicates === 1 ? 'pozycja była' : 'pozycji było')
+                    .' już w systemie.'];
+            }
+
+            return ['warning', 'Nic nie dodano.'];
+        }
+
+        $parts = [];
+        if ($created > 0) {
+            $parts[] = "nowych {$created}";
+        }
+        if ($manual > 0) {
+            $parts[] = "dopisanych ręcznie {$manual}";
+        }
+        if ($titles > 0) {
+            $parts[] = "poprawionych tytułów {$titles}";
+        }
+        if ($duplicates > 0) {
+            $parts[] = "już było {$duplicates}";
+        }
+
+        return ['success', 'Zaimportowano: '.implode(', ', $parts).'.'];
+    }
+}

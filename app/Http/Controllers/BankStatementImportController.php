@@ -15,6 +15,11 @@ class BankStatementImportController extends Controller
 {
     public const PENDING_SESSION_KEY = 'mt940_pending_import';
 
+    public static function previewCacheKey(int $userId): string
+    {
+        return 'mt940-preview:'.$userId;
+    }
+
     public function create(Request $request): View
     {
         $pending = $request->session()->get(self::PENDING_SESSION_KEY);
@@ -23,6 +28,7 @@ class BankStatementImportController extends Controller
             'companies' => Company::query()->orderBy('name')->get(['id', 'name', 'nip']),
             'selectedCompanyId' => $request->integer('company') ?: null,
             'pending' => is_array($pending) ? $pending : null,
+            'previewReady' => is_array($pending) && ! empty($pending['ready']) && filled($pending['content'] ?? null),
             'recentImports' => BankStatementImport::query()
                 ->with(['company:id,name', 'bankAccount:id,name,iban,account_identification'])
                 ->latest('imported_at')
@@ -121,83 +127,40 @@ class BankStatementImportController extends Controller
             ]);
         }
 
-        try {
-            $imports = $importer->importString(
-                $content,
-                $company,
-                $request->user(),
-                $filename,
-                null,
-            );
-        } catch (InvalidArgumentException $e) {
-            return back()->withInput()->withErrors(['mt940_file' => $e->getMessage()]);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return back()->withInput()->withErrors(['mt940_file' => 'Nie udało się zaimportować pliku: '.$e->getMessage()]);
-        }
-
-        $request->session()->forget(self::PENDING_SESSION_KEY);
-
-        return $this->redirectAfterImport($imports, $company);
+        return $this->stagePreview($request, $importer, $content, $filename, $company);
     }
 
-    /**
-     * @param  list<BankStatementImport>  $imports
-     */
-    private function redirectAfterImport(array $imports, Company $company): RedirectResponse
-    {
-        $imports = collect($imports);
-        $sameFile = $imports->isNotEmpty() && $imports->every(
-            fn (BankStatementImport $import) => (bool) $import->getAttribute('skipped_duplicate_file')
-        );
+    private function stagePreview(
+        Request $request,
+        Mt940Importer $importer,
+        string $content,
+        string $filename,
+        Company $company,
+    ): RedirectResponse {
+        try {
+            $rows = $importer->previewLines($content);
+            $accounts = array_map(static function (array $row) {
+                return [
+                    'account_identification' => $row['account_identification'],
+                    'label' => $row['account']?->shortLabel() ?? $row['account_identification'],
+                    'currency' => $row['currency'],
+                ];
+            }, $importer->previewAccounts($content));
+        } catch (InvalidArgumentException $e) {
+            $request->session()->forget(self::PENDING_SESSION_KEY);
 
-        if ($sameFile) {
-            $txCount = (int) $imports->sum('transaction_count');
-            $when = $imports
-                ->map(fn (BankStatementImport $import) => $import->imported_at?->format('Y-m-d H:i'))
-                ->filter()
-                ->unique()
-                ->values();
-            $whenLabel = $when->count() === 1
-                ? $when->first()
-                : ($when->isNotEmpty() ? $when->implode(', ') : null);
-
-            $message = $txCount > 0
-                ? "Ten plik był już zaimportowany".($whenLabel ? " ({$whenLabel})" : '')
-                    .". {$txCount} ".($txCount === 1 ? 'operacja jest' : 'operacji jest')
-                    .' już w systemie — nic nie dodano.'
-                : 'Ten plik był już zaimportowany — nic nie dodano.';
-
-            return redirect()
-                ->route('bank-statements.import', ['company' => $company->id])
-                ->with('warning', $message);
+            return back()->withInput()->withErrors(['mt940_file' => $e->getMessage()]);
         }
 
-        $created = (int) $imports->sum(
-            fn (BankStatementImport $import) => (int) ($import->created_count ?? 0)
-        );
-        $duplicates = (int) $imports->sum(
-            fn (BankStatementImport $import) => (int) ($import->duplicate_count ?? 0)
-        );
-        $txCount = (int) $imports->sum('transaction_count');
+        $request->session()->put(self::PENDING_SESSION_KEY, [
+            'content' => $content,
+            'filename' => $filename,
+            'company_id' => $company->id,
+            'ready' => true,
+            'rows' => $rows,
+            'accounts' => $accounts,
+        ]);
 
-        if ($created === 0 && $duplicates > 0) {
-            $message = "Żadnych nowych operacji — wszystkie {$duplicates} "
-                .($duplicates === 1 ? 'pozycja była' : 'pozycji było')
-                .' już w systemie (ten sam fingerprint).';
-
-            return redirect()
-                ->route('bank-statements.import', ['company' => $company->id])
-                ->with('warning', $message);
-        }
-
-        $message = "Zaimportowano {$txCount} operacji (nowych {$created}"
-            .($duplicates > 0 ? ", duplikatów {$duplicates}" : '')
-            .').';
-
-        return redirect()
-            ->route('bank-transactions.index', ['company' => $company->id])
-            ->with('success', $message);
+        return redirect()->route('bank-statements.import', ['company' => $company->id]);
     }
 }

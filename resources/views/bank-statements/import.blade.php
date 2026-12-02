@@ -1,6 +1,7 @@
 @php
     $pending = $pending ?? null;
-    $needsCompany = is_array($pending) && ! empty($pending['accounts']);
+    $previewReady = $previewReady ?? false;
+    $needsCompany = ! $previewReady && is_array($pending) && ! empty($pending['accounts']);
 @endphp
 <x-app-layout>
     <x-slot name="header">
@@ -21,6 +22,12 @@
     @endif
 
     <div class="row g-3">
+        @if($previewReady)
+            <div class="col-12">
+                <livewire:bank-statement-import-preview />
+            </div>
+        @endif
+        @unless($previewReady)
         <div class="col-lg-6">
             <x-ui.card label="Plik wyciągu" reveal>
                 @if($needsCompany)
@@ -100,8 +107,9 @@
                 @endif
             </x-ui.card>
         </div>
+        @endunless
 
-        <div class="col-lg-6">
+        <div class="{{ $previewReady ? 'col-12' : 'col-lg-6' }}">
             <x-ui.card label="Ostatnie importy" reveal>
                 @if($recentImports->isEmpty())
                     <x-ui.empty-state icon="clock-history" message="Brak importów — wgraj pierwszy plik MT940." />

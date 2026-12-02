@@ -63,8 +63,13 @@
                 </div>
 
                 <div class="bank-title-block">
+                    @if(filled($transaction->title) && trim((string) $transaction->title) !== $transaction->statementInformation())
+                        <div class="bank-field-label">Tytuł</div>
+                        <div class="bank-title-block__value mb-2">{{ $transaction->title }}</div>
+                    @endif
                     <div class="bank-field-label">Opis z wyciągu</div>
-                    @if($sparse)
+                    @php $title = $transaction->statementInformation(); @endphp
+                    @if($sparse && ! filled($transaction->title))
                         <div class="bank-sparse">
                             <div class="bank-sparse__title">{{ $transaction->displayTypeLabel() }}</div>
                             <p class="bank-sparse__hint mb-0">
