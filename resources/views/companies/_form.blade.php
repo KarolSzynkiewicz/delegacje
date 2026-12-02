@@ -43,9 +43,19 @@
 </div>
 
 <div class="row mb-3">
-    <div class="col-md-6 mb-3 mb-md-0">
+    <div class="col-md-4 mb-3 mb-md-0">
         <x-ui.input type="date" name="founded_at" label="Data założenia" value="{{ old('founded_at', $company?->founded_at?->format('Y-m-d') ?? '') }}" />
     </div>
+    <div class="col-md-4 mb-3 mb-md-0">
+        <x-ui.input type="date" name="active_from" label="Aktywna od" value="{{ old('active_from', $company?->active_from?->format('Y-m-d') ?? $company?->founded_at?->format('Y-m-d') ?? now()->toDateString()) }}" />
+    </div>
+    <div class="col-md-4">
+        <x-ui.input type="date" name="active_until" label="Aktywna do" value="{{ old('active_until', $company?->active_until?->format('Y-m-d') ?? '') }}" />
+        <div class="form-text">Puste pole oznacza, że spółka jest nadal aktywna.</div>
+    </div>
+</div>
+
+<div class="row mb-3">
     <div class="col-md-6">
         <x-ui.input type="text" name="president_name" label="Prezes" value="{{ old('president_name', $company?->president_name ?? '') }}" />
     </div>

@@ -888,18 +888,14 @@ class BankTransactionsTable extends Component
             'transactions' => $transactions,
             'totals' => $totals,
             'unclassifiedDebits' => $unclassifiedDebits,
-            'companies' => Company::query()
-                ->where(function (Builder $q) {
-                    $q->whereHas('bankTransactions')->orWhereHas('bankAccounts');
-                })
-                ->orderBy('name')
-                ->get(['id', 'name']),
+            'companies' => $this->companiesForFilters(),
             'accounts' => BankAccount::query()
                 ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
                 ->orderBy('name')
                 ->get(['id', 'name', 'iban', 'account_identification', 'bank_code', 'currency', 'company_id']),
             'accountCoverage' => $coverage = $this->accountCoverageForPeriod(),
-            'coverageSummary' => $this->coverageSummary($coverage),
+            'coverageCompanies' => $activeCompanies = $this->companiesActiveInPeriod(),
+            'coverageSummary' => $this->coverageSummary($coverage, $activeCompanies),
             'canRecordImport' => $user !== null && (
                 $user->hasPermission('bank-statements.update')
                 || $user->hasPermission('bank-transactions.update')
@@ -982,6 +978,47 @@ class BankTransactionsTable extends Component
             $user->hasPermission('bank-statements.update')
             || $user->hasPermission('bank-transactions.update')
         ), 403);
+    }
+
+    /**
+     * Spółki aktywne w oglądanym miesiącu (active_from–active_until).
+     */
+    private function companiesActiveInPeriod(): \Illuminate\Support\Collection
+    {
+        $this->normalizePeriod();
+        if ($this->period === '') {
+            return collect();
+        }
+
+        [$year, $month] = array_map('intval', explode('-', $this->period));
+        $start = sprintf('%04d-%02d-01', $year, $month);
+        $end = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+
+        return Company::query()
+            ->activeDuring($start, $end)
+            ->when($this->companyFilter !== '', fn (Builder $q) => $q->whereKey((int) $this->companyFilter))
+            ->orderBy('name')
+            ->get(['id', 'name', 'active_from', 'active_until']);
+    }
+
+    /**
+     * Filtr spółki: aktywne w miesiącu oraz te, które mają już historię operacji.
+     */
+    private function companiesForFilters(): \Illuminate\Support\Collection
+    {
+        $this->normalizePeriod();
+        [$year, $month] = array_map('intval', explode('-', $this->period !== '' ? $this->period : now()->format('Y-m')));
+        $start = sprintf('%04d-%02d-01', $year, $month);
+        $end = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+
+        return Company::query()
+            ->where(function (Builder $q) use ($start, $end) {
+                $q->where(function (Builder $inner) use ($start, $end) {
+                    $inner->activeDuring($start, $end);
+                })->orWhereHas('bankTransactions');
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     /**
@@ -1077,15 +1114,21 @@ class BankTransactionsTable extends Component
 
     /**
      * @param  Collection<int, array<string, mixed>>  $coverage
+     * @param  Collection<int, Company>  $companies
      * @return array{covered: int, total: int, tone: string}
      */
-    private function coverageSummary(Collection $coverage): array
+    private function coverageSummary(Collection $coverage, Collection $companies): array
     {
         $total = $coverage->count();
         $covered = $coverage->where('tone', 'ok')->count();
+        $withAccounts = $coverage->pluck('company_id')->unique();
+        $bareCompanies = $companies->whereNotIn('id', $withAccounts);
+        $isPast = $this->period < now()->format('Y-m');
         $tone = 'ok';
-        if ($covered < $total) {
-            $tone = $coverage->contains(fn (array $row) => $row['tone'] === 'gap') ? 'gap' : 'partial';
+        if ($covered < $total || $bareCompanies->isNotEmpty()) {
+            $tone = ($coverage->contains(fn (array $row) => $row['tone'] === 'gap') || ($isPast && $bareCompanies->isNotEmpty()))
+                ? 'gap'
+                : 'partial';
         }
 
         return [

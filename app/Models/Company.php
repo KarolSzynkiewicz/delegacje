@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\HasComments;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,6 +25,8 @@ class Company extends Model
         'postal_code',
         'country',
         'founded_at',
+        'active_from',
+        'active_until',
         'president_name',
         'email',
         'phone',
@@ -31,8 +35,43 @@ class Company extends Model
 
     protected $casts = [
         'founded_at' => 'date',
+        'active_from' => 'date',
+        'active_until' => 'date',
         'country' => \App\Enums\EuropeanCountry::class,
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Company $company) {
+            if ($company->active_from === null) {
+                $company->active_from = $company->founded_at ?? now()->toDateString();
+            }
+        });
+    }
+
+    /**
+     * Spółka jest w obiegu między active_from a active_until (puste do = nadal).
+     */
+    public function scopeActiveDuring(Builder $query, string $start, string $end): Builder
+    {
+        return $query
+            ->where(function (Builder $q) use ($end) {
+                $q->whereNull('active_from')->orWhereDate('active_from', '<=', $end);
+            })
+            ->where(function (Builder $q) use ($start) {
+                $q->whereNull('active_until')->orWhereDate('active_until', '>=', $start);
+            });
+    }
+
+    public function isActiveOn(CarbonInterface|string $date): bool
+    {
+        $day = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+        if ($this->active_from && $this->active_from->toDateString() > $day) {
+            return false;
+        }
+
+        return $this->active_until === null || $this->active_until->toDateString() >= $day;
+    }
 
     public function assignments(): HasMany
     {

@@ -36,21 +36,33 @@
         @endif
     </div>
 
-    @if(($accountCoverage ?? collect())->isNotEmpty())
+    @if(($coverageCompanies ?? collect())->isNotEmpty())
         @php
-            $coverageCards = $accountCoverage->groupBy('company_id')->map(function ($accounts) {
+            $coverageIsPast = $period < now()->format('Y-m');
+            $accountsByCompany = ($accountCoverage ?? collect())->groupBy('company_id');
+            $coverageCards = $coverageCompanies->map(function ($company) use ($accountsByCompany, $coverageIsPast) {
+                $accounts = $accountsByCompany->get($company->id, collect())->values();
                 $missing = $accounts->where('tone', '!=', 'ok')->count();
+                $noAccounts = $accounts->isEmpty();
+                if ($noAccounts) {
+                    $tone = $coverageIsPast ? 'gap' : 'partial';
+                } elseif ($accounts->contains(fn (array $row) => $row['tone'] === 'gap')) {
+                    $tone = 'gap';
+                } elseif ($missing > 0) {
+                    $tone = 'partial';
+                } else {
+                    $tone = 'ok';
+                }
 
                 return [
-                    'id' => (int) $accounts->first()['company_id'],
-                    'name' => $accounts->first()['company'],
-                    'missing' => $missing,
+                    'id' => (int) $company->id,
+                    'name' => $company->name,
+                    'missing' => $noAccounts ? 1 : $missing,
                     'total' => $accounts->count(),
-                    'covered' => $accounts->count() - $missing,
-                    'tone' => $accounts->contains(fn (array $row) => $row['tone'] === 'gap')
-                        ? 'gap'
-                        : ($missing > 0 ? 'partial' : 'ok'),
-                    'accounts' => $accounts->values(),
+                    'covered' => $accounts->where('tone', 'ok')->count(),
+                    'no_accounts' => $noAccounts,
+                    'tone' => $tone,
+                    'accounts' => $accounts,
                 ];
             })->values();
             $coverageScopeName = $coverageScope === 'all' ? 'all' : 'gaps';
@@ -69,7 +81,7 @@
                     : $coverageSelected['accounts'];
             }
             $coverageCompaniesDone = $coverageCards->where('missing', 0)->count();
-            $coverageMissing = $coverageSummary['total'] - $coverageSummary['covered'];
+            $coverageMissing = (int) $coverageCards->sum('missing');
             $coverageProgress = $coverageSelected && $coverageSelected['total'] > 0
                 ? (int) round($coverageSelected['covered'] / $coverageSelected['total'] * 100)
                 : 0;
@@ -114,7 +126,9 @@
                             wire:click="selectCoverageCompany({{ $card['id'] }})"
                         >
                             <span>{{ $card['name'] }}</span>
-                            @if($card['missing'] > 0)
+                            @if($card['no_accounts'])
+                                <span class="bank-coverage__badge">brak rachunku</span>
+                            @elseif($card['missing'] > 0)
                                 <span class="bank-coverage__badge">{{ $card['missing'] }} {{ $brakWord($card['missing']) }}</span>
                             @else
                                 <span class="bank-coverage__badge is-ok">domknięta</span>
@@ -132,14 +146,27 @@
                                 <div class="bank-coverage__meter">
                                     <span style="width: {{ $coverageProgress }}%"></span>
                                 </div>
-                                <span class="font-mono">{{ $coverageSelected['covered'] }} z {{ $coverageSelected['total'] }} rachunków</span>
+                                <span class="font-mono">
+                                    @if($coverageSelected['no_accounts'])
+                                        Brak rachunku
+                                    @else
+                                        {{ $coverageSelected['covered'] }} z {{ $coverageSelected['total'] }} rachunków
+                                    @endif
+                                </span>
                             </div>
                             @if($coverageSelected['missing'] > 0)
                                 <a class="btn btn-sm btn-primary" href="{{ route('bank-statements.import', ['company' => $coverageSelected['id']]) }}">
-                                    Importuj wszystkie braki ({{ $coverageSelected['missing'] }})
+                                    @if($coverageSelected['no_accounts'])
+                                        Importuj wyciąg
+                                    @else
+                                        Importuj wszystkie braki ({{ $coverageSelected['missing'] }})
+                                    @endif
                                 </a>
                             @endif
                         </div>
+                        @if($coverageSelected['no_accounts'])
+                            <p class="bank-coverage__hint mb-0">Brak aktywnego rachunku. Wgraj wyciąg, a rachunek powstanie z numeru w pliku.</p>
+                        @else
                         <div class="bank-coverage__cols">
                             <span>Rachunek</span>
                             <span>Status</span>
@@ -196,6 +223,7 @@
                                 </div>
                             </div>
                         @endforeach
+                        @endif
                     @endif
                 </div>
             </div>

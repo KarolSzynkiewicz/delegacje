@@ -30,6 +30,8 @@ class UpdateCompanyRequest extends FormRequest
                 Rule::in(array_column(\App\Enums\EuropeanCountry::cases(), 'value')),
             ],
             'founded_at' => ['nullable', 'date'],
+            'active_from' => ['nullable', 'date'],
+            'active_until' => ['nullable', 'date', 'after_or_equal:active_from'],
             'president_name' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -46,6 +48,21 @@ class UpdateCompanyRequest extends FormRequest
             'nip.unique' => 'Spółka z tym NIP-em już istnieje.',
             'regon.regex' => 'REGON musi składać się z 9 lub 14 cyfr.',
             'email.email' => 'Podaj poprawny adres e-mail.',
+            'active_until.after_or_equal' => 'Data końca aktywności nie może być wcześniejsza niż początek.',
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('active_from')) {
+            return;
+        }
+
+        $company = $this->route('company');
+        $this->merge([
+            'active_from' => $company?->founded_at?->toDateString()
+                ?? $company?->created_at?->toDateString()
+                ?? now()->toDateString(),
+        ]);
     }
 }

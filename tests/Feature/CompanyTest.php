@@ -49,6 +49,8 @@ class CompanyTest extends TestCase
             'name' => 'Test Sp. z o.o.',
             'nip' => '1234567890',
             'president_name' => 'Jan Kowalski',
+            'active_from' => '2020-01-15',
+            'active_until' => null,
         ]);
     }
 

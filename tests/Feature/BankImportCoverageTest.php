@@ -55,7 +55,11 @@ MT;
         $admin = User::factory()->create(['name' => 'Anna Import']);
         $admin->assignRole('administrator');
 
-        $company = Company::create(['name' => 'Cicha', 'nip' => '5265877635']);
+        $company = Company::create([
+            'name' => 'Cicha',
+            'nip' => '5265877635',
+            'active_from' => now()->subYear()->toDateString(),
+        ]);
         $account = BankAccount::create([
             'company_id' => $company->id,
             'name' => 'Rachunek',

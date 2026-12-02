@@ -91,15 +91,26 @@
                 </div>
 
                 <div class="row mb-3">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="company-fact__label">KRS</div>
                         <div class="font-mono">{{ $company->krs ?? '—' }}</div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="company-fact__label">Data założenia</div>
                         <div>{{ $company->founded_at ? $company->founded_at->format('d.m.Y') : '—' }}</div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <div class="company-fact__label">Aktywna</div>
+                        <div>
+                            {{ $company->active_from?->format('d.m.Y') ?? '—' }}
+                            @if($company->active_until)
+                                – {{ $company->active_until->format('d.m.Y') }}
+                            @else
+                                · nadal
+                            @endif
+                        </div>
+                    </div>
+                    <div class="col-md-3">
                         <div class="company-fact__label">Prezes</div>
                         <div>{{ $company->president_name ?? '—' }}</div>
                     </div>
