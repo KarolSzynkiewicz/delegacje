@@ -117,7 +117,9 @@ class BankTransactionClassificationTest extends TestCase
             ->assertSet('concernablePickerFor', null)
             ->call('toggleIrrelevant', $tx->id)
             ->set("rows.{$tx->id}.notes", 'Tankowanie floty — uzasadnienie')
-            ->set("rows.{$tx->id}.period", '2026-10');
+            ->set("rows.{$tx->id}.period", '2026-10')
+            ->set("rows.{$tx->id}.title", 'Paliwo na budowę')
+            ->set("rows.{$tx->id}.title", 'Paliwo ORLE');
 
         $tx->refresh();
         $this->assertSame('transport.fuel', $tx->category);
@@ -126,6 +128,17 @@ class BankTransactionClassificationTest extends TestCase
         $this->assertSame('Tankowanie floty — uzasadnienie', $tx->notes);
         $this->assertSame(2026, $tx->period_year);
         $this->assertSame(10, $tx->period_month);
+        $this->assertNull($tx->title);
+        $this->assertSame('Paliwo ORLE', $tx->information);
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class)
+            ->set('period', '2026-11')
+            ->set("rows.{$tx->id}.title", 'Paliwo na budowę');
+
+        $tx->refresh();
+        $this->assertSame('Paliwo na budowę', $tx->title);
+        $this->assertSame('Paliwo ORLE', $tx->information);
     }
 
     public function test_bank_transactions_index_is_full_width(): void

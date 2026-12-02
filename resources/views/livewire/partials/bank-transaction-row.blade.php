@@ -73,11 +73,29 @@
                     </span>
                 </div>
                 <div class="bank-bank-title">
-                    <a
-                        href="{{ route('bank-transactions.show', $transaction) }}"
-                        class="bank-row-link bank-op-title fw-medium"
-                        title="{{ $primaryFull }}"
-                    >{{ $primary }}</a>
+                    @if($canUpdate)
+                        @php $statementInfo = $transaction->statementInformation(); @endphp
+                        <input
+                            type="text"
+                            class="form-control form-control-sm cr-inline bank-title-input @error("rows.$id.title") is-invalid @enderror"
+                            wire:model.blur="rows.{{ $id }}.title"
+                            value="{{ $rows[$id]['title'] ?? ($transaction->customTitle() ?? ($statementInfo !== '—' ? $statementInfo : '')) }}"
+                            maxlength="255"
+                            aria-label="Tytuł operacji"
+                            placeholder="Tytuł z wyciągu"
+                        >
+                        @error("rows.$id.title")<span class="cr-inline-error">{{ $message }}</span>@enderror
+                        @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
+                            <div class="bank-op-type" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
+                        @endif
+                        <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link">Szczegóły</a>
+                    @else
+                        <a
+                            href="{{ route('bank-transactions.show', $transaction) }}"
+                            class="bank-row-link bank-op-title fw-medium"
+                            title="{{ $primaryFull }}"
+                        >{{ $primary }}</a>
+                    @endif
                     @if($subtitle)
                         <div class="bank-op-type" title="Odbiorca / nadawca">{{ $subtitle }}</div>
                     @endif

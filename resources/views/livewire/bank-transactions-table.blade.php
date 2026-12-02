@@ -1007,6 +1007,7 @@
         }
         .bank-bank-title { position: relative; min-width: 0; }
         .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
+        .bank-title-input { width: 100%; font-size: 0.84rem; font-weight: 550; }
         .bank-op-type { margin-top: 0.08rem; font-size: 0.68rem; line-height: 1.2; }
         .bank-account-hover {
             position: absolute;

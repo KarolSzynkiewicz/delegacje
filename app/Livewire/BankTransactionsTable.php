@@ -123,7 +123,7 @@ class BankTransactionsTable extends Component
     /**
      * Inline fields for the current page (notes, period).
      *
-     * @var array<int, array{notes: string, period: string}>
+     * @var array<int, array{notes: string, period: string, title: string}>
      */
     public array $rows = [];
 
@@ -148,13 +148,31 @@ class BankTransactionsTable extends Component
         $this->assertCanUpdate();
 
         [$id, $field] = array_pad(explode('.', $key, 2), 2, null);
-        if (! ctype_digit((string) $id) || ! in_array($field, ['notes', 'period'], true)) {
+        if (! ctype_digit((string) $id) || ! in_array($field, ['notes', 'period', 'title'], true)) {
             return;
         }
 
         $value = is_string($value) ? trim($value) : $value;
         $attribute = "rows.{$id}.{$field}";
         $this->resetErrorBag($attribute);
+
+        if ($field === 'title') {
+            $this->validateOnly($attribute, [
+                $attribute => ['nullable', 'string', 'max:255'],
+            ], [], [
+                $attribute => 'tytuł',
+            ]);
+
+            $tx = BankTransaction::query()->findOrFail((int) $id);
+            $statement = $tx->statementInformation();
+            $text = is_string($value) ? trim($value) : '';
+            $tx->update([
+                'title' => ($text === '' || $text === $statement) ? null : mb_substr($text, 0, 255),
+            ]);
+            $this->dispatch('bank-tx-saved', id: (int) $id, field: 'title');
+
+            return;
+        }
 
         if ($field === 'notes') {
             $this->validateOnly($attribute, [
@@ -858,7 +876,11 @@ class BankTransactionsTable extends Component
             $pageSplitRows = [];
             foreach ($transactions as $tx) {
                 $existing = $this->rows[$tx->id] ?? null;
+                $statement = $tx->statementInformation();
                 $pageRows[$tx->id] = [
+                    'title' => is_array($existing) && array_key_exists('title', $existing)
+                        ? (string) $existing['title']
+                        : (string) ($tx->customTitle() ?? ($statement !== '—' ? $statement : '')),
                     'notes' => is_array($existing) && array_key_exists('notes', $existing)
                         ? (string) $existing['notes']
                         : (string) ($tx->notes ?? ''),

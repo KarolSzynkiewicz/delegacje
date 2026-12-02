@@ -22,11 +22,27 @@
 >
     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
         <div class="min-w-0">
-            <a
-                href="{{ route('bank-transactions.show', $transaction) }}"
-                class="bank-row-link bank-op-title fw-semibold"
-                title="{{ $primaryFull }}"
-            >{{ $primary }}</a>
+            @if($canUpdate)
+                @php $statementInfo = $transaction->statementInformation(); @endphp
+                <input
+                    type="text"
+                    class="form-control form-control-sm cr-inline bank-title-input @error("rows.$id.title") is-invalid @enderror"
+                    wire:model.blur="rows.{{ $id }}.title"
+                    value="{{ $rows[$id]['title'] ?? ($transaction->customTitle() ?? ($statementInfo !== '—' ? $statementInfo : '')) }}"
+                    maxlength="255"
+                    aria-label="Tytuł operacji"
+                    placeholder="Tytuł z wyciągu"
+                >
+                @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
+                    <div class="bank-op-type mt-1" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
+                @endif
+            @else
+                <a
+                    href="{{ route('bank-transactions.show', $transaction) }}"
+                    class="bank-row-link bank-op-title fw-semibold"
+                    title="{{ $primaryFull }}"
+                >{{ $primary }}</a>
+            @endif
             @if($subtitle)
                 <div class="bank-op-type mt-1" title="Odbiorca / nadawca">{{ $subtitle }}</div>
             @endif
