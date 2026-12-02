@@ -23,11 +23,14 @@ class BankStatementImportController extends Controller
     public function create(Request $request): View
     {
         $pending = $request->session()->get(self::PENDING_SESSION_KEY);
+        $pending = is_array($pending) ? $pending : null;
+        $intendedId = $request->integer('account') ?: (int) ($pending['intended_account_id'] ?? 0);
 
         return view('bank-statements.import', [
             'companies' => Company::query()->orderBy('name')->get(['id', 'name', 'nip']),
             'selectedCompanyId' => $request->integer('company') ?: null,
-            'pending' => is_array($pending) ? $pending : null,
+            'intendedAccount' => $intendedId > 0 ? BankAccount::query()->find($intendedId) : null,
+            'pending' => $pending,
             'previewReady' => is_array($pending) && ! empty($pending['ready']) && filled($pending['content'] ?? null),
             'recentImports' => BankStatementImport::query()
                 ->with(['company:id,name', 'bankAccount:id,name,iban,account_identification'])
@@ -44,6 +47,7 @@ class BankStatementImportController extends Controller
 
         $validated = $request->validate([
             'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'intended_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
             'mt940_file' => [$hasPending ? 'nullable' : 'required', 'file', 'max:10240'],
             'cancel_pending' => ['nullable', 'boolean'],
         ], [], [
@@ -81,6 +85,8 @@ class BankStatementImportController extends Controller
 
         $unmatched = array_values(array_filter($preview, fn (array $row) => $row['account'] === null));
         $matched = array_values(array_filter($preview, fn (array $row) => $row['account'] !== null));
+        $intended = $this->intendedAccount($request, is_array($pending) ? $pending : null);
+        $accountNotice = $this->accountNotice($intended, $preview);
 
         $company = null;
         if (! empty($validated['company_id'])) {
@@ -91,6 +97,8 @@ class BankStatementImportController extends Controller
             $request->session()->put(self::PENDING_SESSION_KEY, [
                 'content' => $content,
                 'filename' => $filename,
+                'intended_account_id' => $intended?->id,
+                'account_notice' => $accountNotice,
                 'accounts' => array_map(static fn (array $row) => [
                     'account_identification' => $row['account_identification'],
                     'currency' => $row['currency'],
@@ -127,7 +135,45 @@ class BankStatementImportController extends Controller
             ]);
         }
 
-        return $this->stagePreview($request, $importer, $content, $filename, $company);
+        return $this->stagePreview($request, $importer, $content, $filename, $company, $intended, $accountNotice);
+    }
+
+    private function intendedAccount(Request $request, ?array $pending): ?BankAccount
+    {
+        $id = $request->integer('intended_account_id') ?: (int) ($pending['intended_account_id'] ?? 0);
+
+        return $id > 0 ? BankAccount::query()->find($id) : null;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $preview
+     */
+    private function accountNotice(?BankAccount $intended, array $preview): ?string
+    {
+        if ($intended === null || $preview === []) {
+            return null;
+        }
+
+        $known = array_values(array_filter([
+            BankAccount::normalizeAccountId((string) $intended->account_identification),
+            $intended->iban ? BankAccount::normalizeAccountId((string) $intended->iban) : null,
+        ]));
+        $fileIds = [];
+        $labels = [];
+        foreach ($preview as $row) {
+            $id = BankAccount::normalizeAccountId((string) $row['account_identification']);
+            $fileIds[] = $id;
+            $labels[] = $row['account']?->shortLabel() ?? $id;
+        }
+
+        if (array_intersect($known, $fileIds) !== []) {
+            return null;
+        }
+
+        $clicked = $intended->shortLabel();
+        $where = implode(', ', array_unique($labels));
+
+        return "Kliknąłeś import przy {$clicked}, ale ten plik jest z {$where}. Operacje nie zamkną rachunku, przy którym kliknąłeś — trafią na numer z pliku.";
     }
 
     private function stagePreview(
@@ -136,6 +182,8 @@ class BankStatementImportController extends Controller
         string $content,
         string $filename,
         Company $company,
+        ?BankAccount $intended = null,
+        ?string $accountNotice = null,
     ): RedirectResponse {
         try {
             $rows = $importer->previewLines($content);
@@ -156,6 +204,8 @@ class BankStatementImportController extends Controller
             'content' => $content,
             'filename' => $filename,
             'company_id' => $company->id,
+            'intended_account_id' => $intended?->id,
+            'account_notice' => $accountNotice,
             'ready' => true,
             'rows' => $rows,
             'accounts' => $accounts,

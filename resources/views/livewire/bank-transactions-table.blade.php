@@ -7,6 +7,7 @@
         toggleSplit(id) { this.collapsedSplits[id] = !this.collapsedSplits[id] },
         isSplitCollapsed(id) { return !!this.collapsedSplits[id] },
     }"
+    x-on:coverage-account-filtered.window="$nextTick(() => document.getElementById('bank-ops')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))"
     x-on:bank-tx-saved.window="
         savedId = $event.detail.id;
         clearTimeout(savedTimer);
@@ -26,14 +27,14 @@
             <span class="bank-month-nav__hint">Operacje z miesiąca</span>
             <span class="bank-month-nav__value">{{ $periodLabel }}</span>
         </div>
-        <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" title="Następny miesiąc" aria-label="Następny miesiąc">
-            <i class="bi bi-chevron-right"></i>
-        </button>
         @if(! $isCurrentPeriod)
-            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" wire:click="goToCurrentMonth">
+            <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="goToCurrentMonth">
                 Bieżący
             </button>
         @endif
+        <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" title="Następny miesiąc" aria-label="Następny miesiąc">
+            <i class="bi bi-chevron-right"></i>
+        </button>
     </div>
 
     @if(($coverageCompanies ?? collect())->isNotEmpty())
@@ -101,6 +102,18 @@
 
                 return ($mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14)) ? 'braki' : 'braków';
             };
+            $coveragePct = $coverageSummary['total'] > 0
+                ? (int) round($coverageSummary['covered'] / $coverageSummary['total'] * 100)
+                : ($coverageMissing === 0 ? 100 : 0);
+            $leftWord = $brakWord($coverageMissing);
+            $leftVerb = ($coverageMissing === 1 || $leftWord === 'braków') ? 'zostało' : 'zostały';
+            if ($coverageMissing === 0) {
+                $impekLine = 'Wszystkie rachunki za '.$periodLabel.' są już w systemie.';
+            } elseif ($coverageSummary['tone'] === 'gap') {
+                $impekLine = 'Za '.$periodLabel.' '.$leftVerb.' jeszcze '.$coverageMissing.' '.$leftWord.'. Kliknij, pokażę które.';
+            } else {
+                $impekLine = $periodLabel.' jeszcze trwa — do domknięcia '.$leftVerb.' '.$coverageMissing.' '.$leftWord.'.';
+            }
         @endphp
         <section class="bank-coverage mb-3 is-{{ $coverageSummary['tone'] }} {{ $coverageOpen ? 'is-open' : '' }}" data-cl-reveal-items>
             <button
@@ -108,23 +121,79 @@
                 class="bank-coverage__intro"
                 wire:click="toggleCoverage"
                 aria-expanded="{{ $coverageOpen ? 'true' : 'false' }}"
+                x-data="{
+                    booting: !window.__impekBankBooted,
+                    line: @js('Impek: '.$impekLine),
+                    typed: '',
+                    timer: null,
+                    tick() {
+                        clearTimeout(this.timer);
+                        const full = this.line;
+                        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                        const finished = window.__impekBankLine === full && (window.__impekBankTyped || 0) >= full.length;
+                        if (reduce || finished) {
+                            this.booting = false;
+                            this.typed = full;
+                            window.__impekBankBooted = true;
+                            window.__impekBankLine = full;
+                            window.__impekBankTyped = full.length;
+                            return;
+                        }
+                        if (window.__impekBankLine !== full) window.__impekBankTyped = 0;
+                        window.__impekBankLine = full;
+                        window.__impekBankBooted = true;
+                        this.booting = false;
+                        const run = (window.__impekBankRun = (window.__impekBankRun || 0) + 1);
+                        const step = () => {
+                            if (window.__impekBankRun !== run) return;
+                            const i = (window.__impekBankTyped || 0) + 1;
+                            window.__impekBankTyped = i;
+                            this.typed = full.slice(0, i);
+                            if (i >= full.length) return;
+                            const ch = full.charAt(i - 1);
+                            const delay = ch === ' ' ? 16 : ('.,—'.includes(ch) ? 160 : 34);
+                            this.timer = setTimeout(step, delay);
+                        };
+                        this.typed = full.slice(0, window.__impekBankTyped || 0);
+                        step();
+                    },
+                }"
+                x-init="booting ? setTimeout(() => tick(), 1400) : tick()"
             >
+                <span class="bank-coverage__impek" title="Impek">
+                    <x-ask-chrono-bot
+                        variant="orb"
+                        :size="52"
+                        x-bind:class="booting ? 'ac-bot--thinking' : ''"
+                    />
+                </span>
                 <span class="bank-coverage__intro-copy">
                     <span class="bank-coverage__title">Import wyciągów <span class="font-mono">{{ $period }}</span></span>
                     <span class="bank-coverage__lead is-{{ $coverageSummary['tone'] }}">
-                        @if($coverageMissing === 0)
-                            Wszystkie rachunki za {{ $periodLabel }} są w systemie.
-                        @else
-                            Każdy rachunek musi mieć za miesiąc zaimportowany wyciąg albo oznaczenie „brak operacji”.
-                            Razem: <span class="font-mono">{{ $coverageSummary['covered'] }}/{{ $coverageSummary['total'] }}</span> rachunków,
-                            <span class="font-mono">{{ $coverageCompaniesDone }}/{{ $coverageCards->count() }}</span> spółek kompletnych.
-                        @endif
+                        <span class="visually-hidden">Impek: {{ $impekLine }}</span>
+                        <span aria-hidden="true" x-text="booting ? @js('Impek liczy wyciągi za '.$periodLabel.'…') : typed"></span><span class="bank-coverage__caret" aria-hidden="true" x-show="!booting && typed.length < line.length" x-cloak></span>
+                    </span>
+                    <span
+                        class="bank-coverage__load"
+                        :class="booting ? 'is-booting' : 'is-settled'"
+                        style="--coverage-pct: {{ $coveragePct }}%"
+                        role="progressbar"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="{{ $coveragePct }}"
+                        aria-label="Postęp domknięcia miesiąca"
+                    >
+                        <span></span>
+                        <em class="font-mono">{{ $coverageSummary['covered'] }}/{{ $coverageSummary['total'] }}</em>
                     </span>
                 </span>
-                <span class="bank-coverage__chevron {{ $coverageOpen ? 'is-open' : '' }}" aria-hidden="true"></span>
+                <span class="bank-coverage__details">
+                    {{ $coverageOpen ? 'Zwiń' : 'Zobacz szczegóły' }}
+                    <span class="bank-coverage__chevron {{ $coverageOpen ? 'is-open' : '' }}" aria-hidden="true"></span>
+                </span>
             </button>
-            @if($coverageOpen)
-            <div class="bank-coverage__board">
+            <div class="bank-coverage__board" @unless($coverageOpen) inert @endunless>
+                <div class="bank-coverage__board-clip">
                 <aside class="bank-coverage__side">
                     <div class="bank-coverage__side-label">Spółki</div>
                     <div class="bank-coverage__scope">
@@ -144,10 +213,8 @@
                             <span>{{ $card['name'] }}</span>
                             @if($card['no_accounts'])
                                 <span class="bank-coverage__badge">brak rachunku</span>
-                            @elseif($card['missing'] > 0)
-                                <span class="bank-coverage__badge">{{ $card['missing'] }} {{ $brakWord($card['missing']) }}</span>
                             @else
-                                <span class="bank-coverage__badge is-ok">domknięta</span>
+                                <span class="bank-coverage__badge {{ $card['missing'] === 0 ? 'is-ok' : '' }}" title="{{ $card['covered'] }} z {{ $card['total'] }} rachunków domknięte">{{ $card['covered'] }}/{{ $card['total'] }}</span>
                             @endif
                         </button>
                     @empty
@@ -177,72 +244,97 @@
                                     @endif
                                 </span>
                             </div>
-                            @if($coverageSelected['missing'] > 0)
-                                <a class="btn btn-sm btn-primary" href="{{ route('bank-statements.import', ['company' => $coverageSelected['id']]) }}">
-                                    @if($coverageSelected['no_accounts'])
-                                        Importuj wyciąg
-                                    @else
-                                        Importuj wszystkie braki ({{ $coverageSelected['missing'] }})
-                                    @endif
-                                </a>
-                            @endif
                         </div>
                         @if($coverageSelected['no_accounts'])
-                            <p class="bank-coverage__hint mb-0">Brak aktywnego rachunku. Wgraj wyciąg, a rachunek powstanie z numeru w pliku.</p>
+                            <p class="bank-coverage__hint mb-0">Brak aktywnego rachunku. <a href="{{ route('bank-statements.import', ['company' => $coverageSelected['id']]) }}">Wgraj wyciąg</a>, a rachunek powstanie z numeru w pliku.</p>
                         @else
                         <div class="bank-coverage__cols">
                             <span>Rachunek</span>
-                            <span>Status</span>
-                            <span>Ostatnia akcja</span>
-                            <span></span>
+                            <span>Status i ostatnia akcja</span>
+                            <span>Akcje</span>
                         </div>
                         @foreach($coverageRowsPage as $row)
                             @php
                                 $txCount = (int) $row['transactions'];
                                 $openAccount = $row['tone'] !== 'ok';
+                                $opsMod10 = $txCount % 10;
+                                $opsMod100 = $txCount % 100;
+                                $opsWord = $txCount === 1
+                                    ? 'operacja'
+                                    : (($opsMod10 >= 2 && $opsMod10 <= 4 && ($opsMod100 < 12 || $opsMod100 > 14)) ? 'operacje' : 'operacji');
+                                $confirmedEmpty = $txCount === 0 && $row['latest_outcome'] === \App\Models\BankImportAttempt::EMPTY;
+                                $rawWhen = $txCount > 0 ? ($row['last_import_at'] ?: $row['latest_at']) : $row['latest_at'];
+                                $whenLabel = $rawWhen ? \Carbon\Carbon::parse($rawWhen)->format('d.m, H:i') : null;
+                                $who = $txCount > 0 ? ($row['last_import_by'] ?: $row['latest_by']) : $row['latest_by'];
+                                $filtered = $accountFilter === (string) $row['id'];
                             @endphp
-                            <div class="bank-coverage__row is-{{ $row['tone'] }}" wire:key="coverage-row-{{ $row['id'] }}">
-                                <button
-                                    type="button"
-                                    class="bank-coverage__account {{ $accountFilter === (string) $row['id'] ? 'is-filtered' : '' }}"
-                                    wire:click="filterCoverageAccount({{ $row['id'] }})"
-                                    title="Pokaż operacje tego rachunku"
-                                >
+                            <div class="bank-coverage__row is-{{ $row['tone'] }} {{ $filtered ? 'is-filtered' : '' }}" wire:key="coverage-row-{{ $row['id'] }}">
+                                <div class="bank-coverage__account">
                                     <span class="bank-coverage__label">{{ $row['bank'] }}</span>
                                     <span class="bank-coverage__meta font-mono">
-                                        @if($row['last4'])…{{ $row['last4'] }}@endif
-                                        @if($row['currency']) · {{ $row['currency'] }}@endif
+                                        @if($row['currency']){{ $row['currency'] }} / @endif{{ $row['iban'] }}
                                     </span>
-                                </button>
-                                <div class="bank-coverage__status">
-                                    @if($txCount > 0)
-                                        W systemie · {{ $txCount }}
-                                    @elseif($row['latest_label'])
-                                        {{ $row['latest_label'] }}
-                                    @else
-                                        <span class="is-missing">Brak wyciągu</span>
-                                    @endif
                                 </div>
-                                <div class="bank-coverage__when font-mono">
-                                    @if($txCount > 0 && $row['last_import_at'])
-                                        {{ $row['last_import_at'] }}@if($row['last_import_by']) · {{ $row['last_import_by'] }}@endif
-                                    @elseif($row['latest_at'])
-                                        {{ $row['latest_at'] }}@if($row['latest_by']) · {{ $row['latest_by'] }}@endif
-                                    @else
-                                        <span class="text-muted">—</span>
-                                    @endif
+                                <div class="bank-coverage__state">
+                                    <div class="bank-coverage__state-line">
+                                        <span class="bank-coverage__dot"></span>
+                                        @if($txCount > 0)
+                                            <span class="bank-coverage__state-title">Zaimportowano</span>
+                                            <span class="bank-coverage__count is-ok">{{ $txCount }} {{ $opsWord }}</span>
+                                        @elseif($confirmedEmpty)
+                                            <span class="bank-coverage__state-title">Pusty wyciąg</span>
+                                            <span class="bank-coverage__count">0 operacji</span>
+                                        @else
+                                            <span class="bank-coverage__state-title is-missing">Brak wyciągu</span>
+                                        @endif
+                                    </div>
+                                    <div class="bank-coverage__state-sub">
+                                        @if($txCount > 0 && ($who || $whenLabel))
+                                            <i class="bi bi-person"></i>
+                                            Zaimportował@if($who) {{ $who }}@endif@if($whenLabel) · {{ $whenLabel }}@endif
+                                        @elseif($confirmedEmpty && ($who || $whenLabel))
+                                            <i class="bi bi-check2-circle"></i>
+                                            Potwierdził@if($who) {{ $who }}@endif@if($whenLabel) · {{ $whenLabel }}@endif
+                                        @else
+                                            <i class="bi bi-file-earmark"></i>
+                                            Nie zaimportowano jeszcze żadnego pliku
+                                        @endif
+                                    </div>
                                 </div>
                                 <div class="bank-coverage__actions">
+                                    <button
+                                        type="button"
+                                        class="bank-coverage__icon {{ $filtered ? 'is-on' : '' }}"
+                                        wire:click="filterCoverageAccount({{ $row['id'] }})"
+                                        title="{{ $filtered ? 'Zdejmij filtr rachunku' : 'Pokaż operacje tego rachunku' }}"
+                                        aria-label="Pokaż operacje tego rachunku"
+                                    >
+                                        <i class="bi bi-list-ul"></i>
+                                    </button>
                                     @if($openAccount && $canRecordImport && $txCount === 0)
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="recordImportCheck({{ $row['id'] }}, 'empty')">
-                                            Brak operacji
+                                        <button
+                                            type="button"
+                                            class="bank-coverage__icon"
+                                            wire:click="recordImportCheck({{ $row['id'] }}, 'empty')"
+                                            wire:loading.class="is-busy"
+                                            wire:loading.attr="disabled"
+                                            wire:target="recordImportCheck"
+                                            title="Potwierdź brak operacji"
+                                            aria-label="Potwierdź brak operacji"
+                                        >
+                                            <i class="bi bi-file-earmark-x"></i>
                                         </button>
                                     @endif
-                                    @if($openAccount)
-                                        <a class="btn btn-sm btn-primary" href="{{ route('bank-statements.import', ['company' => $row['company_id']]) }}">
-                                            Importuj
-                                        </a>
-                                    @endif
+                                    <a
+                                        class="bank-coverage__icon"
+                                        href="{{ route('bank-statements.import', ['company' => $row['company_id'], 'account' => $row['id']]) }}"
+                                        x-data
+                                        x-on:click="$el.classList.add('is-busy')"
+                                        title="Importuj"
+                                        aria-label="Importuj"
+                                    >
+                                        <i class="bi bi-upload"></i>
+                                    </a>
                                 </div>
                             </div>
                         @endforeach
@@ -256,8 +348,8 @@
                         @endif
                     @endif
                 </div>
+                </div>
             </div>
-            @endif
         </section>
     @endif
 
@@ -311,6 +403,7 @@
         </button>
     </div>
 
+    <div id="bank-ops">
     <x-data-table :paginator="$transactions" :has-filters="$hasFilters" class="cr-table bank-ops-table">
         <x-slot:filters>
             <x-data-table-filters :count="$transactions->total()">
@@ -383,7 +476,14 @@
                 <x-data-table-filter-chip label="Spółka: {{ $companyLabels[(int) $companyFilter] ?? $companyFilter }}" wire:click="$set('companyFilter', '')" />
             @endif
             @if($accountFilter !== '')
-                <x-data-table-filter-chip label="Konto: {{ $accountLabels[(int) $accountFilter] ?? $accountFilter }}" wire:click="$set('accountFilter', '')" />
+                <span
+                    class="bank-account-chip"
+                    x-data="{ on: false }"
+                    x-on:coverage-account-filtered.window="on = true; setTimeout(() => on = false, 1600)"
+                    :class="on && 'is-flash'"
+                >
+                    <x-data-table-filter-chip label="Konto: {{ $accountLabels[(int) $accountFilter] ?? $accountFilter }}" wire:click="$set('accountFilter', '')" />
+                </span>
             @endif
             @if($sideFilter !== '')
                 <x-data-table-filter-chip label="{{ $sideFilter === 'D' ? 'Obciążenie' : 'Uznanie' }}" wire:click="$set('sideFilter', '')" />
@@ -469,14 +569,15 @@
             />
         </x-slot:empty>
     </x-data-table>
+    </div>
 
     <style>
         .bank-month-nav {
-            display: inline-flex; align-items: center; gap: 0.55rem;
-            padding: 0.45rem 0.65rem;
+            display: flex; align-items: center; gap: 0.55rem; width: 100%;
+            padding: 0.55rem 0.75rem;
             border: 1px solid var(--glass-border);
-            border-radius: 14px;
-            background: rgba(255, 255, 255, 0.03);
+            border-radius: 16px;
+            background: rgba(13, 18, 30, 0.45);
         }
         .bank-month-nav__btn {
             width: 2rem; height: 2rem; border-radius: 10px;
@@ -486,7 +587,7 @@
             display: inline-flex; align-items: center; justify-content: center;
         }
         .bank-month-nav__btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(59, 130, 246, 0.12); }
-        .bank-month-nav__label { display: flex; flex-direction: column; min-width: 9.5rem; padding: 0 0.25rem; }
+        .bank-month-nav__label { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; padding: 0 0.25rem; text-align: center; }
         .bank-month-nav__hint {
             font-size: 0.62rem; font-weight: 650; letter-spacing: 0.06em;
             text-transform: uppercase; color: var(--text-muted); line-height: 1.2;
@@ -551,8 +652,45 @@
         .bank-coverage.is-open .bank-coverage__intro {
             border-radius: 16px 16px 0 0; border-bottom-color: transparent;
         }
-        .bank-coverage.is-open .bank-coverage__board { border-radius: 0 0 16px 16px; }
-        .bank-coverage__intro-copy { min-width: 0; }
+        .bank-coverage.is-open .bank-coverage__board-clip { border-radius: 0 0 16px 16px; }
+        .bank-coverage__intro-copy { min-width: 0; flex: 1; }
+        .bank-coverage__impek { flex: none; display: flex; }
+        .bank-coverage__load {
+            display: flex; align-items: center; gap: 0.55rem;
+            margin-top: 0.4rem; max-width: 16rem;
+        }
+        .bank-coverage__load > span {
+            position: relative; flex: 1; height: 4px; border-radius: 999px;
+            background: rgba(255,255,255,0.08); overflow: hidden;
+        }
+        .bank-coverage__load > span::after {
+            content: ""; position: absolute; inset: 0 auto 0 0; width: var(--coverage-pct);
+            border-radius: inherit;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+        }
+        .bank-coverage__load.is-booting > span::after {
+            width: 38%;
+            animation: bank-coverage-scan 0.9s ease-in-out infinite;
+        }
+        .bank-coverage__load em { font-style: normal; font-size: 0.68rem; color: var(--text-muted); }
+        @keyframes bank-coverage-scan {
+            0% { transform: translateX(-140%); }
+            100% { transform: translateX(280%); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .bank-coverage__load.is-booting > span::after { animation: none; width: var(--coverage-pct); }
+        }
+        .bank-coverage__details {
+            flex: none; display: inline-flex; align-items: center; gap: 0.4rem;
+            border: 1px solid rgba(59, 130, 246, 0.5); border-radius: 999px;
+            padding: 0.32rem 0.7rem; font-size: 0.72rem; font-weight: 650;
+            color: var(--text-main); background: rgba(59, 130, 246, 0.14);
+        }
+        .bank-coverage__intro:hover .bank-coverage__details {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-color: transparent; color: #fff;
+        }
+        .bank-coverage__intro:hover .bank-coverage__chevron { border-color: #fff; }
         .bank-coverage__chevron {
             flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem;
             border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted);
@@ -562,13 +700,34 @@
         .bank-coverage__title { margin: 0; font-size: 1.05rem; font-weight: 650; display: block; }
         .bank-coverage__title span { color: var(--text-muted); font-weight: 500; margin-left: 0.35rem; }
         .bank-coverage__lead { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 62rem; display: block; }
+        .bank-coverage__caret {
+            display: inline-block; width: 1px; height: 0.9em; margin-left: 1px;
+            background: currentColor; vertical-align: text-bottom;
+            animation: bank-coverage-caret 0.85s steps(1) infinite;
+        }
+        @keyframes bank-coverage-caret { 50% { opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) {
+            .bank-coverage__caret { animation: none; }
+        }
         .bank-coverage__board {
             display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.45s cubic-bezier(.2, .8, .2, 1);
+        }
+        .bank-coverage.is-open .bank-coverage__board { grid-template-rows: 1fr; }
+        .bank-coverage__board-clip {
+            overflow: hidden; min-height: 0;
+            display: grid;
             grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
-            border: 1px solid var(--glass-border);
-            border-radius: 16px;
-            overflow: hidden;
+            border: 1px solid transparent;
+            border-top: 0;
+            border-radius: 0 0 16px 16px;
             background: rgba(13, 18, 30, 0.45);
+        }
+        .bank-coverage.is-open .bank-coverage__board-clip { border-color: var(--glass-border); }
+        @keyframes bank-coverage-row {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: none; }
         }
         .bank-coverage__side {
             display: flex; flex-direction: column; gap: 0.25rem;
@@ -612,25 +771,71 @@
         .bank-coverage__meter > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(135deg, var(--primary), var(--accent)); }
         .bank-coverage__cols, .bank-coverage__row {
             display: grid;
-            grid-template-columns: minmax(8rem, 1.3fr) minmax(7rem, 1fr) minmax(8rem, 1.1fr) auto;
+            grid-template-columns: minmax(11rem, 1.15fr) minmax(14rem, 1.8fr) auto;
             gap: 0.5rem 0.8rem; align-items: center;
         }
         .bank-coverage__cols {
             padding: 0 0.2rem 0.35rem; font-size: 0.66rem; letter-spacing: 0.04em;
             text-transform: uppercase; color: var(--text-muted);
         }
-        .bank-coverage__row { padding: 0.55rem 0.2rem; border-top: 1px solid var(--glass-border); }
+        .bank-coverage__row {
+            padding: 0.55rem 0.2rem; border-top: 1px solid var(--glass-border);
+        }
+        .bank-coverage.is-open .bank-coverage__row { animation: bank-coverage-row 0.35s ease both; }
         .bank-coverage__account {
             display: flex; flex-direction: column; align-items: flex-start; min-width: 0;
             border: 0; background: transparent; color: inherit; text-align: left; padding: 0;
         }
         .bank-coverage__label { font-size: 0.86rem; font-weight: 600; }
-        .bank-coverage__meta { font-size: 0.7rem; color: var(--text-muted); }
+        .bank-coverage__meta { font-size: 0.68rem; color: var(--text-muted); word-break: break-all; }
         .bank-coverage__account.is-filtered .bank-coverage__label { text-decoration: underline; }
-        .bank-coverage__status, .bank-coverage__when { font-size: 0.78rem; }
-        .bank-coverage__status .is-missing { color: #fca5a5; font-weight: 650; }
-        .bank-coverage__row.is-partial .bank-coverage__status .is-missing { color: #fcd34d; }
-        .bank-coverage__actions { display: flex; justify-content: flex-end; gap: 0.35rem; }
+        .bank-coverage__row.is-filtered { background: rgba(59, 130, 246, 0.08); }
+        .bank-coverage__state { min-width: 0; }
+        .bank-coverage__state-line { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+        .bank-coverage__dot {
+            flex: none; width: 0.45rem; height: 0.45rem; border-radius: 999px;
+            background: #f87171;
+        }
+        .bank-coverage__row.is-ok .bank-coverage__dot { background: #4ade80; }
+        .bank-coverage__row.is-ok:has(.bank-coverage__count:not(.is-ok)) .bank-coverage__dot { background: #94a3b8; }
+        .bank-coverage__row.is-partial .bank-coverage__dot { background: #fcd34d; }
+        .bank-coverage__row.is-partial .bank-coverage__state-title.is-missing { color: #fcd34d; }
+        .bank-coverage__state-title { font-size: 0.84rem; font-weight: 650; }
+        .bank-coverage__state-title.is-missing { color: #fca5a5; }
+        .bank-coverage__count {
+            font-size: 0.68rem; font-weight: 650; border-radius: 999px;
+            padding: 0.05rem 0.4rem; background: rgba(148, 163, 184, 0.16); color: #cbd5e1;
+        }
+        .bank-coverage__count.is-ok { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+        .bank-coverage__state-sub {
+            margin-top: 0.15rem; font-size: 0.72rem; color: var(--text-muted);
+            display: flex; align-items: center; gap: 0.3rem;
+        }
+        .bank-coverage__actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.35rem; }
+        .bank-coverage__icon {
+            width: 2rem; height: 2rem; border-radius: 10px;
+            border: 1px solid var(--glass-border); background: rgba(255,255,255,0.03);
+            color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center;
+            text-decoration: none; padding: 0;
+        }
+        .bank-coverage__icon:hover { color: var(--text-main); border-color: rgba(96, 165, 250, 0.55); }
+        .bank-coverage__icon.is-on { color: #93c5fd; border-color: rgba(96, 165, 250, 0.7); background: rgba(59, 130, 246, 0.16); }
+        .bank-coverage__icon.is-busy, .bank-coverage__icon:disabled {
+            color: var(--text-main); border-color: rgba(96, 165, 250, 0.55);
+            animation: bank-coverage-act 0.7s ease;
+        }
+        .bank-account-chip { display: inline-flex; border-radius: 999px; }
+        .bank-account-chip.is-flash { animation: bank-account-flash 1.6s ease; }
+        @keyframes bank-account-flash {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0); }
+            30% { box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.45); }
+        }
+        @keyframes bank-coverage-act {
+            from { transform: scale(0.96); background: rgba(59, 130, 246, 0.16); }
+            to { transform: none; background: transparent; }
+        }
+        .bank-coverage__hint a { color: var(--text-main); text-underline-offset: 0.15em; }
+        .bank-coverage__hint a:hover { color: var(--primary); }
         .bank-coverage__hint { font-size: 0.78rem; color: var(--text-muted); margin: 0.4rem 0; }
         .bank-coverage__pager {
             display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
@@ -642,8 +847,12 @@
         }
         .bank-coverage__pager button:disabled { opacity: 0.35; }
         .bank-coverage__pager span { font-size: 0.68rem; color: var(--text-muted); }
+        @media (prefers-reduced-motion: reduce) {
+            .bank-coverage__board { transition: none; }
+            .bank-coverage__row, .bank-coverage__icon.is-busy, .bank-account-chip.is-flash { animation: none; }
+        }
         @media (max-width: 860px) {
-            .bank-coverage__board { grid-template-columns: 1fr; }
+            .bank-coverage__board-clip { grid-template-columns: 1fr; }
             .bank-coverage__side { border-right: 0; border-bottom: 1px solid var(--glass-border); }
             .bank-coverage__cols { display: none; }
             .bank-coverage__row { grid-template-columns: 1fr; }

@@ -20,6 +20,9 @@
     @if (session('warning'))
         <x-ui.alert variant="warning" dismissible class="mb-3">{{ session('warning') }}</x-ui.alert>
     @endif
+    @if(! empty($pending['account_notice']))
+        <x-ui.alert variant="warning" class="mb-3">{{ $pending['account_notice'] }}</x-ui.alert>
+    @endif
 
     <div class="row g-3">
         @if($previewReady)
@@ -59,6 +62,9 @@
 
                     <form method="POST" action="{{ route('bank-statements.store') }}">
                         @csrf
+                        @if(! empty($pending['intended_account_id']))
+                            <input type="hidden" name="intended_account_id" value="{{ $pending['intended_account_id'] }}">
+                        @endif
                         <div class="mb-3">
                             <label class="form-label" for="company_id">Spółka <span class="text-danger">*</span></label>
                             <select name="company_id" id="company_id" class="form-select @error('company_id') is-invalid @enderror" required>
@@ -86,9 +92,15 @@
                         Wgraj plik <strong>.sta / .mt940</strong>. System sam sprawdzi, czy numer rachunku (:25:)
                         jest już przypisany do którejś spółki. Jeśli nie — poprosi o wybór spółki i utworzy rachunek.
                     </p>
+                    @if($intendedAccount)
+                        <p class="small mb-3">Import z listy przy rachunku <strong>{{ $intendedAccount->shortLabel() }}</strong>. Zapis i tak pójdzie na numer z pliku.</p>
+                    @endif
 
                     <form method="POST" action="{{ route('bank-statements.store') }}" enctype="multipart/form-data">
                         @csrf
+                        @if($intendedAccount)
+                            <input type="hidden" name="intended_account_id" value="{{ $intendedAccount->id }}">
+                        @endif
 
                         <div class="mb-3">
                             <label class="form-label" for="mt940_file">Plik MT940 <span class="text-danger">*</span></label>

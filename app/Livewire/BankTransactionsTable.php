@@ -943,7 +943,11 @@ class BankTransactionsTable extends Component
 
     public function filterCoverageAccount(int $accountId): void
     {
-        $this->accountFilter = $this->accountFilter === (string) $accountId ? '' : (string) $accountId;
+        $next = $this->accountFilter === (string) $accountId ? '' : (string) $accountId;
+        $this->accountFilter = $next;
+        if ($next !== '') {
+            $this->dispatch('coverage-account-filtered');
+        }
     }
 
     public function toggleCoverage(): void
@@ -1128,6 +1132,7 @@ class BankTransactionsTable extends Component
                 'label' => $account->shortLabel(),
                 'bank' => $account->bankLabel() ?: ($account->name ?: 'Rachunek'),
                 'last4' => $account->ibanLast4(),
+                'iban' => $account->iban ?: $account->account_identification,
                 'currency' => $account->currency,
                 'tone' => $covered ? 'ok' : ($isPast ? 'gap' : 'partial'),
                 'transactions' => $count,

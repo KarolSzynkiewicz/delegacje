@@ -75,9 +75,11 @@ MT;
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => $past])
             ->assertSee('0/1')
+            ->assertSee('Impek')
+            ->assertSee('Zobacz szczegóły')
             ->assertSee('bank-coverage__lead is-gap', false)
             ->assertSee('aria-expanded="false"', false)
-            ->assertDontSee('setCoverageScope', false)
+            ->assertSee('inert', false)
             ->call('toggleCoverage')
             ->assertSee('aria-expanded="true"', false)
             ->assertSee('Braki')
@@ -89,16 +91,23 @@ MT;
             ->assertSee('Wszystkie rachunki')
             ->assertSee('bank-coverage__row is-ok', false)
             ->assertDontSee('bank-coverage__row is-gap', false)
-            ->assertSee('Nie ma operacji')
+            ->assertSee('Pusty wyciąg')
+            ->assertSee('Potwierdził')
             ->assertSee('Anna Import')
             ->call('recordImportCheck', $account->id, BankImportAttempt::EMPTY);
 
         $this->assertSame(2, BankImportAttempt::query()->where('bank_account_id', $account->id)->count());
 
+        $this->actingAs($admin)
+            ->get(route('bank-transactions.index'))
+            ->assertOk()
+            ->assertDontSee('Import MT940')
+            ->assertSee('Zobacz szczegóły');
+
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => $current])
             ->assertSee('0/1')
-            ->assertDontSee('setCoverageScope', false)
+            ->assertSee('inert', false)
             ->call('toggleCoverage')
             ->assertSee('bank-coverage__row is-partial', false)
             ->assertDontSee('bank-coverage__row is-gap', false);
@@ -137,7 +146,7 @@ MT;
 
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class)
-            ->assertDontSee('setCoverageScope', false)
+            ->assertSee('inert', false)
             ->call('toggleCoverage')
             ->assertSee('selectCoverageCompany('.$ids['Alfa'].')', false)
             ->assertSee('selectCoverageCompany('.$ids['Beta'].')', false)
