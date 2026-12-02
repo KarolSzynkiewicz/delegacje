@@ -82,6 +82,13 @@
             }
             $coverageCompaniesDone = $coverageCards->where('missing', 0)->count();
             $coverageMissing = (int) $coverageCards->sum('missing');
+            $coveragePerPage = 4;
+            $coverageCompanyPages = max(1, (int) ceil($coverageVisible->count() / $coveragePerPage));
+            $coverageCompanyPageSafe = min(max(1, (int) $coverageCompanyPage), $coverageCompanyPages);
+            $coverageVisiblePage = $coverageVisible->forPage($coverageCompanyPageSafe, $coveragePerPage)->values();
+            $coverageAccountPages = max(1, (int) ceil($coverageRows->count() / $coveragePerPage));
+            $coverageAccountPageSafe = min(max(1, (int) $coverageAccountPage), $coverageAccountPages);
+            $coverageRowsPage = $coverageRows->forPage($coverageAccountPageSafe, $coveragePerPage)->values();
             $coverageProgress = $coverageSelected && $coverageSelected['total'] > 0
                 ? (int) round($coverageSelected['covered'] / $coverageSelected['total'] * 100)
                 : 0;
@@ -95,19 +102,28 @@
                 return ($mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14)) ? 'braki' : 'braków';
             };
         @endphp
-        <section class="bank-coverage mb-3 is-{{ $coverageSummary['tone'] }}" data-cl-reveal-items>
-            <div class="bank-coverage__intro">
-                <h2 class="bank-coverage__title">Import wyciągów <span class="font-mono">{{ $period }}</span></h2>
-                <p class="bank-coverage__lead is-{{ $coverageSummary['tone'] }}">
-                    @if($coverageMissing === 0)
-                        Wszystkie rachunki za {{ $periodLabel }} są w systemie.
-                    @else
-                        Każdy rachunek musi mieć za miesiąc zaimportowany wyciąg albo oznaczenie „brak operacji”.
-                        Razem: <span class="font-mono">{{ $coverageSummary['covered'] }}/{{ $coverageSummary['total'] }}</span> rachunków,
-                        <span class="font-mono">{{ $coverageCompaniesDone }}/{{ $coverageCards->count() }}</span> spółek kompletnych.
-                    @endif
-                </p>
-            </div>
+        <section class="bank-coverage mb-3 is-{{ $coverageSummary['tone'] }} {{ $coverageOpen ? 'is-open' : '' }}" data-cl-reveal-items>
+            <button
+                type="button"
+                class="bank-coverage__intro"
+                wire:click="toggleCoverage"
+                aria-expanded="{{ $coverageOpen ? 'true' : 'false' }}"
+            >
+                <span class="bank-coverage__intro-copy">
+                    <span class="bank-coverage__title">Import wyciągów <span class="font-mono">{{ $period }}</span></span>
+                    <span class="bank-coverage__lead is-{{ $coverageSummary['tone'] }}">
+                        @if($coverageMissing === 0)
+                            Wszystkie rachunki za {{ $periodLabel }} są w systemie.
+                        @else
+                            Każdy rachunek musi mieć za miesiąc zaimportowany wyciąg albo oznaczenie „brak operacji”.
+                            Razem: <span class="font-mono">{{ $coverageSummary['covered'] }}/{{ $coverageSummary['total'] }}</span> rachunków,
+                            <span class="font-mono">{{ $coverageCompaniesDone }}/{{ $coverageCards->count() }}</span> spółek kompletnych.
+                        @endif
+                    </span>
+                </span>
+                <span class="bank-coverage__chevron {{ $coverageOpen ? 'is-open' : '' }}" aria-hidden="true"></span>
+            </button>
+            @if($coverageOpen)
             <div class="bank-coverage__board">
                 <aside class="bank-coverage__side">
                     <div class="bank-coverage__side-label">Spółki</div>
@@ -119,7 +135,7 @@
                             Wszystkie <span class="font-mono">({{ $coverageCards->count() }})</span>
                         </button>
                     </div>
-                    @forelse($coverageVisible as $card)
+                    @forelse($coverageVisiblePage as $card)
                         <button
                             type="button"
                             class="bank-coverage__company is-{{ $card['tone'] }} {{ $card['id'] === $coverageSelectedId ? 'is-active' : '' }}"
@@ -137,6 +153,13 @@
                     @empty
                         <p class="bank-coverage__hint">Wszystkie spółki domknięte.</p>
                     @endforelse
+                    @if($coverageCompanyPages > 1)
+                        <div class="bank-coverage__pager">
+                            <button type="button" wire:click="setCoverageCompanyPage({{ $coverageCompanyPageSafe - 1 }})" @disabled($coverageCompanyPageSafe <= 1) aria-label="Poprzednie spółki">‹</button>
+                            <span class="font-mono">{{ ($coverageCompanyPageSafe - 1) * $coveragePerPage + 1 }}–{{ min($coverageCompanyPageSafe * $coveragePerPage, $coverageVisible->count()) }} z {{ $coverageVisible->count() }}</span>
+                            <button type="button" wire:click="setCoverageCompanyPage({{ $coverageCompanyPageSafe + 1 }})" @disabled($coverageCompanyPageSafe >= $coverageCompanyPages) aria-label="Następne spółki">›</button>
+                        </div>
+                    @endif
                 </aside>
                 <div class="bank-coverage__main">
                     @if($coverageSelected)
@@ -173,7 +196,7 @@
                             <span>Ostatnia akcja</span>
                             <span></span>
                         </div>
-                        @foreach($coverageRows as $row)
+                        @foreach($coverageRowsPage as $row)
                             @php
                                 $txCount = (int) $row['transactions'];
                                 $openAccount = $row['tone'] !== 'ok';
@@ -223,10 +246,18 @@
                                 </div>
                             </div>
                         @endforeach
+                        @if($coverageAccountPages > 1)
+                            <div class="bank-coverage__pager">
+                                <button type="button" wire:click="setCoverageAccountPage({{ $coverageAccountPageSafe - 1 }})" @disabled($coverageAccountPageSafe <= 1) aria-label="Poprzednie rachunki">‹</button>
+                                <span class="font-mono">{{ ($coverageAccountPageSafe - 1) * $coveragePerPage + 1 }}–{{ min($coverageAccountPageSafe * $coveragePerPage, $coverageRows->count()) }} z {{ $coverageRows->count() }}</span>
+                                <button type="button" wire:click="setCoverageAccountPage({{ $coverageAccountPageSafe + 1 }})" @disabled($coverageAccountPageSafe >= $coverageAccountPages) aria-label="Następne rachunki">›</button>
+                            </div>
+                        @endif
                         @endif
                     @endif
                 </div>
             </div>
+            @endif
         </section>
     @endif
 
@@ -509,9 +540,28 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .bank-coverage { display: flex; flex-direction: column; gap: 0.75rem; }
-        .bank-coverage__title { margin: 0; font-size: 1.05rem; font-weight: 650; }
+        .bank-coverage__intro {
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            width: 100%; text-align: left; color: inherit; cursor: pointer;
+            border: 1px solid var(--glass-border); border-radius: 16px;
+            background: rgba(13, 18, 30, 0.45); padding: 0.75rem 1rem;
+        }
+        .bank-coverage__intro:hover { border-color: rgba(59, 130, 246, 0.45); }
+        .bank-coverage.is-open { gap: 0; }
+        .bank-coverage.is-open .bank-coverage__intro {
+            border-radius: 16px 16px 0 0; border-bottom-color: transparent;
+        }
+        .bank-coverage.is-open .bank-coverage__board { border-radius: 0 0 16px 16px; }
+        .bank-coverage__intro-copy { min-width: 0; }
+        .bank-coverage__chevron {
+            flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem;
+            border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted);
+            transform: rotate(-45deg);
+        }
+        .bank-coverage__chevron.is-open { transform: rotate(45deg); }
+        .bank-coverage__title { margin: 0; font-size: 1.05rem; font-weight: 650; display: block; }
         .bank-coverage__title span { color: var(--text-muted); font-weight: 500; margin-left: 0.35rem; }
-        .bank-coverage__lead { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 62rem; }
+        .bank-coverage__lead { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 62rem; display: block; }
         .bank-coverage__board {
             display: grid;
             grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
@@ -582,6 +632,16 @@
         .bank-coverage__row.is-partial .bank-coverage__status .is-missing { color: #fcd34d; }
         .bank-coverage__actions { display: flex; justify-content: flex-end; gap: 0.35rem; }
         .bank-coverage__hint { font-size: 0.78rem; color: var(--text-muted); margin: 0.4rem 0; }
+        .bank-coverage__pager {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+            margin-top: auto; padding-top: 0.45rem;
+        }
+        .bank-coverage__pager button {
+            border: 1px solid var(--glass-border); background: transparent; color: var(--text-muted);
+            border-radius: 999px; width: 1.6rem; height: 1.6rem; padding: 0; line-height: 1;
+        }
+        .bank-coverage__pager button:disabled { opacity: 0.35; }
+        .bank-coverage__pager span { font-size: 0.68rem; color: var(--text-muted); }
         @media (max-width: 860px) {
             .bank-coverage__board { grid-template-columns: 1fr; }
             .bank-coverage__side { border-right: 0; border-bottom: 1px solid var(--glass-border); }

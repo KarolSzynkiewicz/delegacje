@@ -76,6 +76,10 @@ MT;
             ->test(BankTransactionsTable::class, ['period' => $past])
             ->assertSee('0/1')
             ->assertSee('bank-coverage__lead is-gap', false)
+            ->assertSee('aria-expanded="false"', false)
+            ->assertDontSee('setCoverageScope', false)
+            ->call('toggleCoverage')
+            ->assertSee('aria-expanded="true"', false)
             ->assertSee('Braki')
             ->assertSee('bank-coverage__row is-gap', false)
             ->assertSee('Brak wyciągu')
@@ -94,7 +98,64 @@ MT;
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => $current])
             ->assertSee('0/1')
+            ->assertDontSee('setCoverageScope', false)
+            ->call('toggleCoverage')
             ->assertSee('bank-coverage__row is-partial', false)
             ->assertDontSee('bank-coverage__row is-gap', false);
+    }
+
+    public function test_coverage_lists_page_companies_and_accounts_by_four(): void
+    {
+        $this->artisan('db:seed', ['--class' => 'UserRoleSeeder']);
+        $admin = User::factory()->create();
+        $admin->assignRole('administrator');
+
+        $names = ['Alfa', 'Beta', 'Gamma', 'Delta', 'Epsilon'];
+        $alfa = null;
+        $ids = [];
+        foreach ($names as $index => $name) {
+            $company = Company::create([
+                'name' => $name,
+                'nip' => '526587763'.$index,
+                'active_from' => now()->subYear()->toDateString(),
+            ]);
+            $ids[$name] = $company->id;
+            $alfa ??= $company;
+            $accounts = $name === 'Alfa' ? 5 : 1;
+            for ($n = 1; $n <= $accounts; $n++) {
+                $iban = sprintf('PL61109010140000071219812%03d', $index * 10 + $n);
+                BankAccount::create([
+                    'company_id' => $company->id,
+                    'name' => $name === 'Alfa' ? 'Rachunek '.$n : 'Rachunek',
+                    'account_identification' => $iban,
+                    'iban' => $iban,
+                    'currency' => 'PLN',
+                    'is_active' => true,
+                ]);
+            }
+        }
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class)
+            ->assertDontSee('setCoverageScope', false)
+            ->call('toggleCoverage')
+            ->assertSee('selectCoverageCompany('.$ids['Alfa'].')', false)
+            ->assertSee('selectCoverageCompany('.$ids['Beta'].')', false)
+            ->assertSee('selectCoverageCompany('.$ids['Delta'].')', false)
+            ->assertSee('selectCoverageCompany('.$ids['Epsilon'].')', false)
+            ->assertDontSee('selectCoverageCompany('.$ids['Gamma'].')', false)
+            ->assertSee('1–4 z 5')
+            ->assertSee('bank-coverage__label">Rachunek 1', false)
+            ->assertSee('bank-coverage__label">Rachunek 4', false)
+            ->assertDontSee('bank-coverage__label">Rachunek 5', false)
+            ->call('setCoverageCompanyPage', 2)
+            ->assertSee('selectCoverageCompany('.$ids['Gamma'].')', false)
+            ->assertDontSee('selectCoverageCompany('.$ids['Beta'].')', false)
+            ->call('setCoverageCompanyPage', 1)
+            ->call('selectCoverageCompany', $alfa->id)
+            ->call('setCoverageAccountPage', 2)
+            ->assertSee('bank-coverage__label">Rachunek 5', false)
+            ->assertSee('5–5 z 5')
+            ->assertDontSee('bank-coverage__label">Rachunek 1', false);
     }
 }

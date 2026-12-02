@@ -72,8 +72,16 @@ class BankTransactionsTable extends Component
     /** Lewa kolumna domknięcia miesiąca: braki albo wszystkie spółki. */
     public string $coverageScope = 'gaps';
 
+    /** Lista spółek i rachunków jest zwinięta, dopóki nie klikniesz nagłówka. */
+    public bool $coverageOpen = false;
+
     /** Spółka otwarta po prawej stronie listy domknięcia. */
     public ?int $coverageCompanyId = null;
+
+    /** Strona listy spółek i rachunków w domknięciu miesiąca (po 4). */
+    public int $coverageCompanyPage = 1;
+
+    public int $coverageAccountPage = 1;
 
     #[Url(except: '')]
     public string $currencyFilter = '';
@@ -269,6 +277,10 @@ class BankTransactionsTable extends Component
     {
         if (str_ends_with($property, 'Filter') || $property === 'search' || $property === 'period') {
             $this->resetPage();
+        }
+        if ($property === 'period' || $property === 'companyFilter') {
+            $this->coverageCompanyPage = 1;
+            $this->coverageAccountPage = 1;
         }
     }
 
@@ -934,6 +946,11 @@ class BankTransactionsTable extends Component
         $this->accountFilter = $this->accountFilter === (string) $accountId ? '' : (string) $accountId;
     }
 
+    public function toggleCoverage(): void
+    {
+        $this->coverageOpen = ! $this->coverageOpen;
+    }
+
     public function setCoverageScope(string $scope): void
     {
         if (! in_array($scope, ['gaps', 'all'], true)) {
@@ -941,11 +958,24 @@ class BankTransactionsTable extends Component
         }
 
         $this->coverageScope = $scope;
+        $this->coverageCompanyPage = 1;
+        $this->coverageAccountPage = 1;
     }
 
     public function selectCoverageCompany(int $companyId): void
     {
         $this->coverageCompanyId = $companyId;
+        $this->coverageAccountPage = 1;
+    }
+
+    public function setCoverageCompanyPage(int $page): void
+    {
+        $this->coverageCompanyPage = max(1, $page);
+    }
+
+    public function setCoverageAccountPage(int $page): void
+    {
+        $this->coverageAccountPage = max(1, $page);
     }
 
     /**
