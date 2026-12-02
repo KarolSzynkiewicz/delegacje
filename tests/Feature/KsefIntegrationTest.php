@@ -374,8 +374,9 @@ class KsefIntegrationTest extends TestCase
         $this->actingAs($this->admin())
             ->get(route('companies.show', ['company' => $company, 'tab' => 'ksef']))
             ->assertOk()
-            ->assertSee('Jak podłączyć KSeF — krok po kroku')
+            ->assertSee('Podłącz KSeF')
             ->assertSee('Wnioskuj o certyfikat')
+            ->assertDontSee('Pobierz faktury kosztowe')
             ->assertSee('ap-test.ksef.mf.gov.pl')
             ->assertSee('Testowe (TE)');
     }
