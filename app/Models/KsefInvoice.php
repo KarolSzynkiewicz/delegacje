@@ -198,7 +198,7 @@ class KsefInvoice extends Model
         return match ($this->xml_status) {
             self::XML_FETCHED => 'Pobrany',
             self::XML_FAILED => 'Błąd',
-            default => 'W kolejce',
+            default => 'Niepobrany',
         };
     }
 

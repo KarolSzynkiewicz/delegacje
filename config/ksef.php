@@ -44,7 +44,7 @@ return [
 
     /*
     | GET /invoices/ksef/{numer}: limit produkcyjny 64 żądania na godzinę na parę
-    | kontekst (NIP) + adres IP. Harmonogram dociąga XML porcjami, żeby się w nim zmieścić.
+    | kontekst (NIP) + adres IP. Plik schodzi tylko na żądanie, dla jednej faktury.
     */
     'xml_fetch_per_run' => (int) env('KSEF_XML_FETCH_PER_RUN', 10),
     'xml_fetch_max_attempts' => 5,

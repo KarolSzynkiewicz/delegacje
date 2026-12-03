@@ -8,8 +8,8 @@ use App\Services\Ksef\KsefInvoiceXmlFetcher;
 use Illuminate\Console\Command;
 
 /**
- * Dociąga z KSeF oryginalne XML faktur, które mają już metadane.
- * Uruchamiane z harmonogramu porcjami, żeby zmieścić się w limicie godzinowym.
+ * Ręczne dobranie XML dla faktur, które mają już metadane.
+ * Nie wchodzi do harmonogramu — z interfejsu plik schodzi pojedynczo, na żądanie.
  */
 class KsefFetchXmlCommand extends Command
 {

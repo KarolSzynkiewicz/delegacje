@@ -144,7 +144,7 @@
                                 <span class="ksef-kpi__label">Faktur w systemie</span>
                                 <span class="ksef-kpi__value font-mono">{{ (int) $invoiceStats->total }}</span>
                             </div>
-                            <div class="ksef-kpi" title="Oryginalne XML dociągają się w tle, w limicie KSeF (ok. 60 na godzinę)">
+                            <div class="ksef-kpi" title="Plik XML schodzi tylko na żądanie, z karty konkretnej faktury">
                                 <span class="ksef-kpi__label">XML w kolejce</span>
                                 <span class="ksef-kpi__value font-mono">{{ (int) $invoiceStats->xml_pending }}</span>
                             </div>

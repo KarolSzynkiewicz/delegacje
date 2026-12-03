@@ -6,6 +6,8 @@ use App\Enums\ClientType;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\KsefCredential;
+use App\Livewire\KsefInvoicesTable;
+use App\Models\CostEntry;
 use App\Models\KsefInvoice;
 use App\Models\KsefSyncRun;
 use App\Models\User;
@@ -17,6 +19,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Concerns\MakesKsefCertificates;
@@ -313,7 +316,7 @@ class KsefIntegrationTest extends TestCase
         $this->assertSame(0, KsefCredential::count());
     }
 
-    public function test_sync_endpoint_downloads_period_and_first_xml_batch(): void
+    public function test_sync_saves_basics_and_xml_is_fetched_only_for_one_invoice(): void
     {
         $company = Company::create(['name' => 'Alfa', 'nip' => self::NIP]);
         $this->credential($company);
@@ -334,15 +337,87 @@ class KsefIntegrationTest extends TestCase
             ->assertSessionHas('success', fn (string $message) => str_contains($message, 'nowych 1'));
 
         $invoice = KsefInvoice::sole();
+        $this->assertSame(KsefInvoice::XML_PENDING, $invoice->xml_status);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/invoices/ksef/'));
+
+        $admin = $this->admin();
+        $this->actingAs($admin)
+            ->get(route('ksef-invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('Pobierz plik z KSeF')
+            ->assertSee('Warsztat A Sp. z o.o.');
+
+        $this->actingAs($admin)
+            ->post(route('ksef-invoices.fetch-xml', $invoice))
+            ->assertRedirect(route('ksef-invoices.show', $invoice))
+            ->assertSessionHas('success');
+
+        $invoice->refresh();
         $this->assertSame(KsefInvoice::XML_FETCHED, $invoice->xml_status);
 
-        $this->actingAs($this->admin())
+        $this->actingAs($admin)
             ->get(route('companies.show', ['company' => $company, 'tab' => 'ksef']))
             ->assertOk()
             ->assertSee('Historia pobrań');
-        $this->actingAs($this->admin())->get(route('ksef-invoices.index'))->assertOk()->assertSee('FV/A/2026');
-        $this->actingAs($this->admin())->get(route('ksef-invoices.show', $invoice))->assertOk()->assertSee('Warsztat A Sp. z o.o.');
-        $this->actingAs($this->admin())->get(route('ksef-invoices.xml', $invoice))->assertOk()->assertSee('<Faktura>A</Faktura>', false);
+        $this->actingAs($admin)->get(route('ksef-invoices.index', ['period' => '2026-10']))->assertOk()->assertSee('FV/A/2026');
+        $this->actingAs($admin)->get(route('ksef-invoices.xml', $invoice))->assertOk()->assertSee('<Faktura>A</Faktura>', false);
+    }
+
+    public function test_invoice_index_shows_import_state_for_active_companies_without_calling_ksef(): void
+    {
+        Http::fake();
+
+        $closed = Company::create(['name' => 'Cicha KSeF', 'nip' => '1111111111', 'active_until' => now()->subDay()->toDateString()]);
+        $this->credential($closed);
+
+        $offline = Company::create(['name' => 'Alfa Bez', 'nip' => '2222222222']);
+        $waiting = Company::create(['name' => 'Alfa Czeka', 'nip' => '3333333333']);
+        $this->credential($waiting);
+        $done = Company::create(['name' => 'Alfa Ma', 'nip' => '4444444444']);
+        $this->credential($done);
+        $this->storedInvoice($done, 'M', base64_encode(hash('sha256', 'meta', true)), now()->toDateString());
+        $admin = $this->admin();
+        $admin->update(['name' => 'user1']);
+        KsefSyncRun::create([
+            'company_id' => $done->id,
+            'environment' => 'test',
+            'subject_role' => KsefInvoice::ROLE_BUYER,
+            'date_type' => KsefSyncRun::DATE_ISSUE,
+            'date_from' => now()->startOfMonth()->toDateString(),
+            'date_to' => now()->endOfMonth()->toDateString(),
+            'status' => KsefSyncRun::STATUS_SUCCESS,
+            'found_count' => 1,
+            'created_count' => 1,
+            'triggered_by' => $admin->id,
+            'finished_at' => now(),
+        ]);
+        $month = CostEntry::monthOptions()[(int) now()->format('n')].' '.now()->year;
+        $fetchedOn = now()->locale('pl')->translatedFormat('j F');
+
+        $this->actingAs($admin)
+            ->get(route('ksef-invoices.index'))
+            ->assertOk()
+            ->assertSee('Faktury z miesiąca')
+            ->assertSee($month)
+            ->assertSee('Impek: Za '.$month.': 1 bez połączenia, 1 do importu, 1 zaimportowana.')
+            ->assertSee('Nie ok')
+            ->assertSee('Importuj')
+            ->assertSee('Zaimportowano')
+            ->assertSee($fetchedOn)
+            ->assertSee('pobrano')
+            ->assertSee('fakturę')
+            ->assertSee('importował user1')
+            ->assertSee('Pobierz faktury spółki Alfa Czeka')
+            ->assertSee('bi-download', false)
+            ->assertSee('Połącz spółkę Alfa Bez z KSeF')
+            ->assertDontSee('Połącz spółkę Alfa Czeka z KSeF')
+            ->assertSee('Alfa Bez')
+            ->assertSee('Alfa Czeka')
+            ->assertSee('Alfa Ma')
+            ->assertDontSee('Cicha KSeF')
+            ->assertSee('bez logowania do KSeF');
+
+        Http::assertNothingSent();
     }
 
     public function test_viewer_sees_invoices_but_cannot_manage_certificate_or_sync(): void
@@ -355,13 +430,17 @@ class KsefIntegrationTest extends TestCase
         $viewer = User::factory()->create();
         $viewer->assignRole($role);
 
-        $this->actingAs($viewer)->get(route('ksef-invoices.index'))->assertOk();
+        $this->actingAs($viewer)->get(route('ksef-invoices.index'))->assertOk()->assertDontSee('Pobierz faktury');
         $this->actingAs($viewer)->get(route('companies.ksef.show', $company))
             ->assertOk()
             ->assertDontSee('Zapisz i sprawdź połączenie')
             ->assertDontSee('Pobierz z KSeF');
 
+        $invoice = $this->storedInvoice($company, 'V', base64_encode(hash('sha256', 'podglad', true)));
+
         $this->actingAs($viewer)->post(route('companies.ksef.sync', $company), ['date_from' => '2026-10-01', 'date_to' => '2026-10-31', 'date_type' => 'Issue'])->assertForbidden();
+        $this->actingAs($viewer)->post(route('ksef-invoices.fetch-xml', $invoice))->assertForbidden();
+        $this->actingAs($viewer)->get(route('ksef-invoices.show', $invoice))->assertOk()->assertDontSee('Pobierz plik z KSeF');
         $this->actingAs($viewer)->post(route('companies.ksef.test', $company))->assertForbidden();
         $this->actingAs($viewer)->delete(route('companies.ksef.destroy', $company))->assertForbidden();
         $this->assertSame(1, KsefCredential::count());
@@ -531,9 +610,49 @@ class KsefIntegrationTest extends TestCase
         ];
     }
 
-    private function storedInvoice(Company $company, string $suffix, string $hash): KsefInvoice
+    public function test_download_button_pulls_only_the_month_on_screen(): void
     {
-        return KsefInvoice::create(KsefInvoice::attributesFromMetadata($this->metadata($suffix, hash: $hash)) + [
+        $company = Company::create(['name' => 'Alfa Miesiac', 'nip' => self::NIP]);
+        $this->credential($company);
+        $month = now()->subMonth()->startOfMonth();
+        $metadata = $this->metadata('M', $month->toDateString(), base64_encode(hash('sha256', 'meta', true)));
+
+        Http::fake([
+            self::API.'/invoices/query/metadata*' => Http::response([
+                'hasMore' => false,
+                'isTruncated' => false,
+                'invoices' => [$metadata],
+            ]),
+        ]);
+
+        Livewire::actingAs($this->admin())
+            ->test(KsefInvoicesTable::class)
+            ->set('period', $month->format('Y-m'))
+            ->call('downloadInvoices', $company->id)
+            ->assertSet('importMessageTone', 'success')
+            ->assertSet('importResult.found', 1)
+            ->assertSet('importResult.created', 1)
+            ->assertSee('powodzeniem')
+            ->assertSee('Pobrano')
+            ->assertSee('fakturę')
+            ->assertSee('nową')
+            ->assertDontSee('znaleziono ,');
+
+        Http::assertSent(function (Request $request) use ($month) {
+            if (! str_contains($request->url(), '/invoices/query/metadata')) {
+                return false;
+            }
+
+            $range = $request->data()['dateRange'] ?? [];
+
+            return str_contains((string) ($range['from'] ?? ''), $month->format('Y-m-d'))
+                && str_contains((string) ($range['to'] ?? ''), $month->copy()->endOfMonth()->format('Y-m-d'));
+        });
+    }
+
+    private function storedInvoice(Company $company, string $suffix, string $hash, string $issueDate = '2026-10-05'): KsefInvoice
+    {
+        return KsefInvoice::create(KsefInvoice::attributesFromMetadata($this->metadata($suffix, $issueDate, $hash)) + [
             'company_id' => $company->id,
             'environment' => 'test',
             'subject_role' => KsefInvoice::ROLE_BUYER,

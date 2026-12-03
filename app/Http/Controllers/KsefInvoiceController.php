@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\KsefException;
 use App\Models\KsefInvoice;
+use App\Services\Ksef\KsefFaDocument;
+use App\Services\Ksef\KsefInvoiceXmlFetcher;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
 
@@ -32,8 +36,24 @@ class KsefInvoiceController extends Controller
         return view('ksef-invoices.show', [
             'invoice' => $ksefInvoice,
             'correctedInvoice' => $correctedInvoice,
+            'document' => KsefFaDocument::fromXml($ksefInvoice->xml?->content),
             'xmlPreview' => $ksefInvoice->xml ? $this->prettyXml($ksefInvoice->xml->content) : null,
         ]);
+    }
+
+    public function fetchXml(KsefInvoice $ksefInvoice, KsefInvoiceXmlFetcher $fetcher): RedirectResponse
+    {
+        try {
+            $fetcher->fetchInvoice($ksefInvoice);
+        } catch (KsefException $e) {
+            return redirect()
+                ->route('ksef-invoices.show', $ksefInvoice)
+                ->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('ksef-invoices.show', $ksefInvoice)
+            ->with('success', 'Pobrano plik tej faktury z KSeF.');
     }
 
     public function xml(KsefInvoice $ksefInvoice): Response

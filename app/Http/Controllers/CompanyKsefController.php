@@ -11,7 +11,6 @@ use App\Services\AuditLogger;
 use App\Services\Ksef\KsefAuthenticator;
 use App\Services\Ksef\KsefCertificate;
 use App\Services\Ksef\KsefInvoiceSyncService;
-use App\Services\Ksef\KsefInvoiceXmlFetcher;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,7 +113,6 @@ class CompanyKsefController extends Controller
         Request $request,
         Company $company,
         KsefInvoiceSyncService $sync,
-        KsefInvoiceXmlFetcher $fetcher,
     ): RedirectResponse {
         $data = $request->validate([
             'date_from' => ['required', 'date'],
@@ -150,11 +148,6 @@ class CompanyKsefController extends Controller
 
         $summary = "Pobrano okres {$run->date_from->format('d.m.Y')}–{$run->date_to->format('d.m.Y')}: "
             ."znaleziono {$run->found_count}, nowych {$run->created_count}, już w systemie {$run->existing_count}.";
-
-        if ($run->created_count > 0) {
-            $xml = $fetcher->fetchPending($credential->fresh());
-            $summary .= " Pliki XML: pobrano {$xml['fetched']} od razu, reszta dociągnie się w tle.";
-        }
 
         return $this->configRedirect($company)->with('success', $summary);
     }

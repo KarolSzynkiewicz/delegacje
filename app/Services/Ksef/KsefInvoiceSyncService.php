@@ -15,8 +15,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
  * Pobranie metadanych faktur spółki z KSeF za wskazany okres.
  *
  * Metadane mają wszystko, czego potrzeba do dopasowań (kontrahent, kwoty, waluta,
- * typ, daty), więc fakturę zapisujemy od razu, a XML dociąga osobno
- * {@see KsefInvoiceXmlFetcher} — pojedyncze pobranie XML ma niski limit godzinowy.
+ * typ, daty), więc fakturę zapisujemy od razu. Oryginalny XML schodzi później,
+ * tylko gdy ktoś poprosi o plik konkretnej faktury.
  *
  * Duble: unikalny klucz spółka + środowisko + rola + numer KSeF. Istniejących
  * faktur nie nadpisujemy — ponowne pobranie okresu tylko uzupełnia braki.
@@ -59,6 +59,9 @@ class KsefInvoiceSyncService
             'date_from' => $from->toDateString(),
             'date_to' => $to->toDateString(),
             'status' => KsefSyncRun::STATUS_RUNNING,
+            'found_count' => 0,
+            'created_count' => 0,
+            'existing_count' => 0,
             'triggered_by' => $triggeredBy?->id,
             'started_at' => now(),
         ]);

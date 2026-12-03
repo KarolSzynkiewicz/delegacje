@@ -537,6 +537,10 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
         Route::get('ksef-invoices/{ksefInvoice}/xml', [\App\Http\Controllers\KsefInvoiceController::class, 'xml'])
             ->name('ksef-invoices.xml')
             ->defaults('resource', 'ksef-invoices');
+        Route::post('ksef-invoices/{ksefInvoice}/fetch-xml', [\App\Http\Controllers\KsefInvoiceController::class, 'fetchXml'])
+            ->name('ksef-invoices.fetch-xml')
+            ->defaults('permission_type', 'action')
+            ->defaults('resource', 'ksef-invoices');
 
         // Wyciągi bankowe MT940: podgląd = bank-transactions.view, import = bank-statements.update
         Route::get('bank-transactions', [\App\Http\Controllers\BankTransactionController::class, 'index'])
