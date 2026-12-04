@@ -49,7 +49,7 @@ class BankTransactionClassificationTest extends TestCase
         $this->assertSame($project->id, (int) $tx->concernable_id);
     }
 
-    public function test_linking_cost_entry_does_not_copy_category_onto_bank(): void
+    public function test_confirmed_cost_entry_link_fills_empty_category_on_bank(): void
     {
         $admin = $this->admin();
         $company = Company::create(['name' => 'Absorb Co', 'nip' => '5265877635']);
@@ -71,8 +71,18 @@ class BankTransactionClassificationTest extends TestCase
         app(CostMatchingService::class)->link($tx, null, $entry, 80, $admin, confirm: true);
 
         $tx->refresh();
-        $this->assertNull($tx->category);
+        $this->assertSame('fleet.repair', $tx->category);
         $this->assertSame(1, CostLink::query()->where('bank_transaction_id', $tx->id)->count());
+
+        $other = Company::create(['name' => 'Manual Co', 'nip' => '7010007000']);
+        $manual = $this->debit($other, 80, '2026-11-12', 'Serwis ręczny');
+        $manual->update(['category' => 'transport.fuel', 'classification_manual' => true]);
+        $otherEntry = $entry->replicate()->fill(['company_id' => $other->id]);
+        $otherEntry->save();
+        $proposed = app(CostMatchingService::class)->link($manual, null, $otherEntry, 80, $admin);
+        $this->assertNull(CostLink::find($proposed->id)->confirmed_at);
+        app(CostMatchingService::class)->confirm($proposed, $admin);
+        $this->assertSame('transport.fuel', $manual->fresh()->category);
     }
 
     public function test_show_page_includes_classification_card(): void

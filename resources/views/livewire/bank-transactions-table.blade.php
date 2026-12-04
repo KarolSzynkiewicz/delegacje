@@ -882,7 +882,7 @@
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 0.75fr);
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(11.5rem, 1fr);
             align-items: stretch;
         }
         .bank-ops-table > thead > tr.bank-ops-head > th,
@@ -925,7 +925,11 @@
         }
         .bank-ops-table > tbody > tr.bank-ops-row:not(.bank-ops-row--parent):not(.bank-ops-row--child):not(.bank-ops-row--split-foot) .bank-zone__body {
             min-height: 64px;
-            max-height: 80px;
+        }
+        .bank-zone--sys .bank-zone__body {
+            align-items: flex-start;
+            padding-top: 0.45rem;
+            padding-bottom: 0.45rem;
         }
         .bank-zone--bank { border-left-color: rgba(148, 163, 184, 0.55); }
         .bank-zone--bank .bank-zone__fade {
@@ -1088,7 +1092,7 @@
         .bank-cat-chip {
             display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.02rem;
             width: auto; max-width: 100%; text-align: left;
-            padding: 0.18rem 0.5rem; border-radius: 999px;
+            padding: 0.28rem 0.55rem; border-radius: 10px;
             border: 1px solid rgba(245, 158, 11, 0.35);
             background: rgba(245, 158, 11, 0.1);
             color: var(--text-main); font-size: 0.74rem; font-weight: 600;
@@ -1096,8 +1100,8 @@
         }
         .bank-cat-chip--empty {
             border-style: dashed; border-color: rgba(96, 165, 250, 0.45);
-            background: transparent; color: #93c5fd; border-radius: 10px;
-            flex-direction: row; padding: 0.2rem 0.5rem;
+            background: transparent; color: #93c5fd;
+            flex-direction: row; padding: 0.28rem 0.55rem;
         }
         .bank-cat-chip--readonly { cursor: default; }
         .bank-cat-chip__group { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fbbf24; }
@@ -1158,21 +1162,25 @@
         .bank-docs { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
         .bank-docs__item { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
         .bank-docs__unlink, .bank-ctx-card__unlink {
+            flex: 0 0 auto;
             border: 0; background: transparent; color: var(--text-muted);
-            padding: 0.1rem 0.25rem; line-height: 1; border-radius: 4px;
+            padding: 0.1rem 0.25rem; line-height: 1; border-radius: 6px;
         }
         .bank-docs__unlink:hover, .bank-ctx-card__unlink:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
         .bank-docs__add, .bank-ctx__add {
             display: inline-flex; align-items: center; gap: 0.2rem;
             border: 1px dashed rgba(148, 163, 184, 0.35);
             background: transparent; color: var(--text-muted);
-            font-size: 0.72rem; padding: 0.2rem 0.45rem; border-radius: 6px;
+            font-size: 0.72rem; padding: 0.25rem 0.5rem; border-radius: 10px;
             width: fit-content;
         }
         .bank-docs__add:hover, .bank-ctx__add:hover {
             color: var(--text-main); border-color: rgba(96, 165, 250, 0.55);
         }
-        .bank-ctx-card__row { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
+        .bank-ctx-card__row {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+            min-width: 0;
+        }
         .bank-docs__link, .bank-docs__add,
         .cr-invoice__link, .cr-invoice__add {
             display: inline-flex; align-items: center; gap: 0.3rem;
@@ -1197,20 +1205,24 @@
         }
         .cr-inline:disabled { opacity: 0.7; }
 
-        .bank-ctx { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+        .bank-ctx { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; width: 100%; }
         .bank-ctx-card {
-            padding: 0.3rem 0.45rem;
-            border-radius: 8px;
+            padding: 0.35rem 0.55rem;
+            border-radius: 10px;
             border: 1px solid rgba(45, 212, 191, 0.28);
             background: rgba(45, 212, 191, 0.08);
             min-width: 0;
+            width: 100%;
         }
         .bank-ctx-card__tag {
-            font-size: 0.58rem; font-weight: 700; letter-spacing: 0.08em;
-            text-transform: uppercase; color: #5eead4; margin-bottom: 0.15rem;
+            min-width: 0; flex: 1 1 auto;
+            font-size: 0.58rem; font-weight: 700; letter-spacing: 0.06em;
+            text-transform: uppercase; color: #5eead4;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .bank-ctx-card__title {
-            display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-main);
+            display: block; margin-top: 0.12rem;
+            font-size: 0.8rem; font-weight: 600; color: var(--text-main);
             text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         a.bank-ctx-card__title:hover { color: #99f6e4; }

@@ -9,6 +9,7 @@ use App\Models\CostLink;
 use App\Models\KsefInvoice;
 use App\Models\User;
 use App\Support\AmountSearch;
+use App\Support\CostTaxonomy;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +17,8 @@ use Illuminate\Validation\ValidationException;
  * Ręczne i półautomatyczne powiązania bank ↔ KSeF ↔ rejestr kosztów.
  *
  * Hub = operacja bankowa. Klasyfikacja P&L (kategoria / istotność) siedzi na banku.
- * Link do rejestru to kontekst systemowy — nie kopiuje kategorii na przelew.
+ * Zatwierdzony link do rejestru uzupełnia puste pola klasyfikacji z kosztu
+ * (CostInheritanceRules); ręczna klasyfikacja na banku wygrywa.
  */
 class CostMatchingService
 {
@@ -130,6 +132,8 @@ class CostMatchingService
             'confirmed_at' => $confirm ? now() : null,
         ]);
 
+        $this->inheritClassification($link);
+
         return $link;
     }
 
@@ -140,6 +144,8 @@ class CostMatchingService
             'confirmed_by' => $actor->id,
             'confirmed_at' => now(),
         ])->save();
+
+        $this->inheritClassification($link);
 
         return $link;
     }
@@ -287,52 +293,126 @@ class CostMatchingService
 
                 return abs($entryAmount - $amount) <= max(1, $amount * 0.05);
             })
-            ->sortByDesc(function (CostEntry $entry) use ($amount, $haystack, $bankCategory, $counterpartyAccount) {
-                $score = 0;
-                $entryAmount = (float) $entry->amount();
-                if (abs($entryAmount - $amount) < 0.02) {
-                    $score += 50;
-                }
-                if ($entry->name && str_contains($haystack, strtoupper($entry->name))) {
-                    $score += 30;
-                }
-                if ($bankCategory && $entry->category === $bankCategory) {
-                    $score += 40;
-                }
-
-                $concernable = $entry->concernable;
-                if ($concernable instanceof \App\Models\Employee) {
-                    $fullName = strtoupper((string) $concernable->full_name);
-                    if ($fullName !== '' && str_contains($haystack, $fullName)) {
-                        $score += 45;
-                    } else {
-                        foreach (preg_split('/\s+/', $fullName) ?: [] as $part) {
-                            if (mb_strlen($part) >= 3 && str_contains($haystack, $part)) {
-                                $score += 15;
-                                break;
-                            }
-                        }
-                    }
-
-                    if ($counterpartyAccount !== '') {
-                        foreach ($concernable->bankAccounts ?? [] as $account) {
-                            $normalized = \App\Models\EmployeeBankAccount::normalizeAccountNumber((string) $account->account_number);
-                            if ($normalized !== '' && (
-                                $normalized === $counterpartyAccount
-                                || str_ends_with($counterpartyAccount, $normalized)
-                                || str_ends_with($normalized, $counterpartyAccount)
-                            )) {
-                                $score += 60;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                return $score;
-            })
+            ->sortByDesc(fn (CostEntry $entry) => $this->scoreCostMatch($transaction, $entry)['score'])
             ->take($limit)
             ->values();
+    }
+
+    /**
+     * Punkty i powody dopasowania operacji do kosztu (te same sygnały co sortowanie propozycji).
+     *
+     * @return array{score: int, confidence: int, reasons: list<array{key: string, label: string}>}
+     */
+    public function scoreCostMatch(BankTransaction $transaction, CostEntry $entry): array
+    {
+        $amount = (float) $transaction->amount;
+        $haystack = mb_strtoupper((string) $transaction->information.' '.$transaction->title.' '.$transaction->counterparty_name);
+        $counterpartyAccount = strtoupper(preg_replace('/\s+/', '', (string) ($transaction->counterparty_iban ?: $transaction->counterparty_account)) ?? '');
+        $score = 0;
+        $reasons = [];
+
+        $entryAmount = (float) $entry->amount();
+        if (abs($entryAmount - $amount) < 0.02) {
+            $score += 50;
+            $reasons[] = ['key' => 'amount', 'label' => 'Kwota co do grosza'];
+        } elseif ($amount > 0) {
+            $reasons[] = ['key' => 'amount-near', 'label' => 'Kwota w granicy '.max(1, (int) ceil(abs($entryAmount - $amount) * 100 / $amount)).'%'];
+        }
+        $counterparty = mb_strtoupper(trim((string) $transaction->counterparty_name));
+        if ($entry->name && str_contains($haystack, mb_strtoupper($entry->name))) {
+            $score += 30;
+            $reasons[] = ['key' => 'name', 'label' => 'Nazwa kosztu w opisie przelewu'];
+        } elseif ($entry->name && mb_strlen($counterparty) >= 4 && str_contains(mb_strtoupper($entry->name), $counterparty)) {
+            $score += 30;
+            $reasons[] = ['key' => 'name', 'label' => 'Kontrahent w nazwie kosztu'];
+        }
+        if ($transaction->category && $entry->category === $transaction->category) {
+            $score += 40;
+            $reasons[] = ['key' => 'category', 'label' => 'Ta sama kategoria'];
+        }
+
+        $concernable = $entry->concernable;
+        if ($concernable instanceof \App\Models\Employee) {
+            $fullName = mb_strtoupper((string) $concernable->full_name);
+            if ($fullName !== '' && str_contains($haystack, $fullName)) {
+                $score += 45;
+                $reasons[] = ['key' => 'person', 'label' => 'Imię i nazwisko w przelewie'];
+            } else {
+                foreach (preg_split('/\s+/', $fullName) ?: [] as $part) {
+                    if (mb_strlen($part) >= 3 && str_contains($haystack, $part)) {
+                        $score += 15;
+                        $reasons[] = ['key' => 'person', 'label' => 'Nazwisko w przelewie'];
+                        break;
+                    }
+                }
+            }
+
+            if ($counterpartyAccount !== '') {
+                foreach ($concernable->bankAccounts ?? [] as $account) {
+                    $normalized = \App\Models\EmployeeBankAccount::normalizeAccountNumber((string) $account->account_number);
+                    if ($normalized !== '' && (
+                        $normalized === $counterpartyAccount
+                        || str_ends_with($counterpartyAccount, $normalized)
+                        || str_ends_with($normalized, $counterpartyAccount)
+                    )) {
+                        $score += 60;
+                        $reasons[] = ['key' => 'iban', 'label' => 'Rachunek pracownika z kartoteki'];
+                        break;
+                    }
+                }
+            }
+        }
+
+        $date = $entry->sourceDate();
+        if ($date && $transaction->value_date && abs($date->diffInDays($transaction->value_date, false)) <= 5) {
+            $score += 10;
+            $reasons[] = ['key' => 'date', 'label' => 'Data w ciągu 5 dni'];
+        }
+
+        return [
+            'score' => $score,
+            'confidence' => (int) min(99, 30 + round($score * 0.7)),
+            'reasons' => $reasons,
+        ];
+    }
+
+    /**
+     * Zatwierdzony koszt systemowy przekazuje operacji (albo podpozycji) kategorię i „dotyczy”.
+     * Pola uzupełnione ręcznie zostają.
+     */
+    public function inheritClassification(CostLink $link): void
+    {
+        if ($link->status !== CostLink::STATUS_CONFIRMED || ! $link->cost_entry_id) {
+            return;
+        }
+
+        $entry = $link->costEntry;
+        if (! $entry) {
+            return;
+        }
+
+        if ($link->bank_transaction_split_id) {
+            $split = $link->bankTransactionSplit;
+            if (! $split) {
+                return;
+            }
+            $updates = [];
+            $leaf = CostTaxonomy::normalizeLeaf($entry->category);
+            if (! $split->category && $leaf) {
+                $updates['category'] = $leaf;
+            }
+            if (! $split->concernable_type && $entry->concernable_type && $entry->concernable_id) {
+                $updates['concernable_type'] = $entry->concernable_type;
+                $updates['concernable_id'] = $entry->concernable_id;
+            }
+            if ($updates !== []) {
+                $split->forceFill($updates)->save();
+            }
+
+            return;
+        }
+
+        $link->bankTransaction?->absorbClassificationFrom($entry);
     }
 
     /**

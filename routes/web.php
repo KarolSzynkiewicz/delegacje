@@ -542,6 +542,13 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->defaults('permission_type', 'action')
             ->defaults('resource', 'ksef-invoices');
 
+        Route::get('dashboard2', fn () => view('finance-dashboard.index'))
+            ->name('finance-dashboard.index')
+            ->defaults('resource', 'bank-transactions');
+        Route::get('dashboard2/dopasowania', fn () => view('finance-dashboard.matching'))
+            ->name('finance-dashboard.matching')
+            ->defaults('resource', 'cost-links');
+
         // Wyciągi bankowe MT940: podgląd = bank-transactions.view, import = bank-statements.update
         Route::get('bank-transactions', [\App\Http\Controllers\BankTransactionController::class, 'index'])
             ->name('bank-transactions.index')

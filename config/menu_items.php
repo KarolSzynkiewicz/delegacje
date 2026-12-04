@@ -168,6 +168,18 @@ return [
         'label' => 'Koszty',
     ],
 
+    'finance_dashboard' => [
+        'route' => 'finance-dashboard.index',
+        'icon' => 'bi bi-speedometer2',
+        'label' => 'Domknięcie miesiąca',
+    ],
+
+    'cost_match_studio' => [
+        'route' => 'finance-dashboard.matching',
+        'icon' => 'bi bi-stars',
+        'label' => 'Studio dopasowań',
+    ],
+
     'ksef_invoices' => [
         'route' => 'ksef-invoices.index',
         'icon' => 'bi bi-file-earmark-text',
