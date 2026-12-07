@@ -30,7 +30,9 @@
                 <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Spółka</x-livewire.sortable-header>
                 <x-livewire.sortable-header field="nip" :sortField="$sortField" :sortDirection="$sortDirection">NIP</x-livewire.sortable-header>
                 <th class="text-start d-none d-md-table-cell">Miasto</th>
-                <x-livewire.sortable-header field="founded_at" :sortField="$sortField" :sortDirection="$sortDirection" class="d-none d-lg-table-cell">Założona</x-livewire.sortable-header>
+                <x-livewire.sortable-header field="active_from" :sortField="$sortField" :sortDirection="$sortDirection">Aktywność</x-livewire.sortable-header>
+                <th class="text-start">KSeF</th>
+                <th class="text-end">Rachunki</th>
                 <th class="text-end">Akcje</th>
             </tr>
         </x-slot:head>

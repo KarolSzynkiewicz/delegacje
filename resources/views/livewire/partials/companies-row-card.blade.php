@@ -9,6 +9,26 @@
     if ($initials === '') {
         $initials = mb_strtoupper(mb_substr((string) $company->name, 0, 2));
     }
+
+    $isActive = $company->isActiveOn(now());
+    $activityHint = collect([
+        $company->active_from?->format('d.m.Y'),
+        $company->active_until?->format('d.m.Y') ?? 'nadal',
+    ])->filter()->implode(' – ');
+
+    $credential = $company->ksefCredential;
+    if (! $company->requiresKsef()) {
+        $ksefLabel = 'Poza KSeF';
+        $ksefVariant = 'secondary';
+    } elseif ($credential === null) {
+        $ksefLabel = 'Brak';
+        $ksefVariant = 'warning';
+    } else {
+        $ksefLabel = $credential->statusLabel();
+        $ksefVariant = $credential->statusBadgeVariant();
+    }
+
+    $accounts = (int) ($company->bank_accounts_count ?? 0);
 @endphp
 
 <x-ui.card class="dt-card" wire:key="company-card-{{ $company->id }}">
@@ -22,6 +42,9 @@
                 <div class="small text-muted text-truncate">{{ $company->city }}</div>
             @endif
         </div>
+        <x-ui.badge :variant="$isActive ? 'success' : 'secondary'">
+            {{ $isActive ? 'Aktywna' : 'Nieaktywna' }}
+        </x-ui.badge>
     </div>
 
     <div class="dt-card__row">
@@ -29,17 +52,24 @@
         <span class="dt-card__value font-mono">{{ $company->nip ?: '—' }}</span>
     </div>
 
-    @if($company->president_name)
-        <div class="dt-card__row">
-            <span class="dt-card__label">Prezes</span>
-            <span class="dt-card__value">{{ $company->president_name }}</span>
-        </div>
-    @endif
+    <div class="dt-card__row">
+        <span class="dt-card__label">KSeF</span>
+        <span class="dt-card__value">
+            <x-ui.badge :variant="$ksefVariant">{{ $ksefLabel }}</x-ui.badge>
+        </span>
+    </div>
 
     <div class="dt-card__row">
-        <span class="dt-card__label">Założona</span>
-        <span class="dt-card__value font-mono">{{ $company->founded_at?->format('d.m.Y') ?? '—' }}</span>
+        <span class="dt-card__label">Rachunki</span>
+        <span class="dt-card__value font-mono">{{ $accounts }}</span>
     </div>
+
+    @if($activityHint !== '')
+        <div class="dt-card__row">
+            <span class="dt-card__label">Okres</span>
+            <span class="dt-card__value font-mono">{{ $activityHint }}</span>
+        </div>
+    @endif
 
     <div class="dt-card__actions">
         <x-ui.button variant="ghost" href="{{ route('companies.edit', $company) }}" class="btn-sm">

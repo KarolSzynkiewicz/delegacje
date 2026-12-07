@@ -12,7 +12,9 @@ class CompaniesTable extends Component
     use WithPagination;
 
     public $search = '';
+
     public $sortField = 'name';
+
     public $sortDirection = 'asc';
 
     protected $queryString = [
@@ -52,7 +54,16 @@ class CompaniesTable extends Component
 
     public function render()
     {
-        $query = Company::query();
+        $allowedSort = ['name', 'nip', 'founded_at', 'active_from'];
+        if (! in_array($this->sortField, $allowedSort, true)) {
+            $this->sortField = 'name';
+        }
+
+        $query = Company::query()
+            ->with(['ksefCredential:id,company_id,status'])
+            ->withCount([
+                'bankAccounts as bank_accounts_count' => fn (Builder $q) => $q->where('is_active', true),
+            ]);
 
         if (! empty($this->search)) {
             $searchTerm = trim($this->search);
