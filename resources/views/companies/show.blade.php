@@ -117,6 +117,19 @@
                 </div>
 
                 <div class="row mb-3">
+                    <div class="col-md-3">
+                        <div class="company-fact__label">KSeF</div>
+                        <div>
+                            @if($company->requiresKsef())
+                                <x-ui.badge variant="info">Wymagany</x-ui.badge>
+                            @else
+                                <x-ui.badge variant="secondary">Poza KSeF</x-ui.badge>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mb-3">
                     <div class="col-md-8">
                         <div class="company-fact__label">Adres</div>
                         <div>

@@ -2,12 +2,11 @@
 
 namespace App\Services\Finance;
 
-use App\Models\BankAccount;
-use App\Models\BankImportAttempt;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\KsefInvoice;
 use App\Models\KsefSyncRun;
+use App\Services\Bank\BankStatementMonthCoverage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -18,6 +17,10 @@ use Illuminate\Support\Collection;
  */
 class MonthCloseReport
 {
+    public function __construct(
+        private readonly BankStatementMonthCoverage $statementCoverage,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -31,11 +34,11 @@ class MonthCloseReport
         $companies = Company::query()
             ->activeDuring($from, $to)
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'requires_ksef', 'country']);
         $companyIds = $companies->pluck('id');
 
-        $statements = $this->statementStates($companyIds, $year, $month, $from, $to);
-        $ksef = $this->ksefStates($companyIds, $year, $month, $from, $to);
+        $statements = $this->statementCoverage->companyStates($companies, $year, $month);
+        $ksef = $this->ksefStates($companies, $year, $month, $from, $to);
 
         $total = $this->countByCompany($this->costOperations($from, $to));
         $withDocument = $this->countByCompany($this->costOperations($from, $to)->where(function (Builder $q) {
@@ -65,9 +68,10 @@ class MonthCloseReport
         $companyCount = $companies->count();
         $operations = (int) $total->sum();
 
+        $ksefRequired = $ksef->where('state', '!=', 'skip');
         $metrics = [
             'statements' => $this->metric($statements->where('state', 'ok')->count(), $companyCount),
-            'ksef' => $this->metric($ksef->where('state', 'ok')->count(), $companyCount),
+            'ksef' => $this->metric($ksefRequired->where('state', 'ok')->count(), $ksefRequired->count()),
             'documents' => $this->metric((int) $withDocument->sum(), $operations),
             'categories' => $this->metric((int) $withCategory->sum(), $operations),
             'system' => $this->metric((int) $withSystemCost->sum(), $operations),
@@ -143,67 +147,20 @@ class MonthCloseReport
     }
 
     /**
-     * Spółka ma wyciąg, gdy każdy jej aktywny rachunek ma operacje w miesiącu
-     * albo zapisaną próbę importu za ten miesiąc.
-     *
-     * @param  Collection<int, int>  $companyIds
-     * @return Collection<int, array{state: string, covered: int, accounts: int}>
-     */
-    private function statementStates(Collection $companyIds, int $year, int $month, string $from, string $to): Collection
-    {
-        $accounts = $companyIds->isEmpty()
-            ? collect()
-            : BankAccount::query()
-                ->where('is_active', true)
-                ->whereIn('company_id', $companyIds)
-                ->get(['id', 'company_id']);
-        $accountIds = $accounts->pluck('id');
-
-        $withOperations = $accountIds->isEmpty()
-            ? collect()
-            : BankTransaction::query()
-                ->whereBetween('value_date', [$from, $to])
-                ->whereIn('bank_account_id', $accountIds)
-                ->distinct()
-                ->pluck('bank_account_id');
-        $withAttempt = $accountIds->isEmpty()
-            ? collect()
-            : BankImportAttempt::query()
-                ->where('period_year', $year)
-                ->where('period_month', $month)
-                ->whereIn('bank_account_id', $accountIds)
-                ->distinct()
-                ->pluck('bank_account_id');
-        $covered = $withOperations->merge($withAttempt)->unique()->flip();
-        $byCompany = $accounts->groupBy('company_id');
-
-        return $companyIds->mapWithKeys(function (int $id) use ($byCompany, $covered) {
-            $rows = $byCompany->get($id, collect());
-            $done = $rows->filter(fn (BankAccount $a) => $covered->has($a->id))->count();
-            $state = match (true) {
-                $rows->isEmpty() => 'none',
-                $done === $rows->count() => 'ok',
-                $done > 0 => 'partial',
-                default => 'gap',
-            };
-
-            return [$id => ['state' => $state, 'covered' => $done, 'accounts' => $rows->count()]];
-        });
-    }
-
-    /**
      * Spółka ma KSeF, gdy ma faktury z datą wystawienia w miesiącu albo udany
-     * import obejmujący ten miesiąc (także pusty).
+     * import obejmujący ten miesiąc (także pusty). Spółki z requires_ksef=false
+     * dostają stan skip i nie wchodzą do metryki.
      *
-     * @param  Collection<int, int>  $companyIds
+     * @param  Collection<int, Company>  $companies
      * @return Collection<int, array{state: string, invoices: int}>
      */
-    private function ksefStates(Collection $companyIds, int $year, int $month, string $from, string $to): Collection
+    private function ksefStates(Collection $companies, int $year, int $month, string $from, string $to): Collection
     {
-        if ($companyIds->isEmpty()) {
+        if ($companies->isEmpty()) {
             return collect();
         }
 
+        $companyIds = $companies->pluck('id');
         $invoices = KsefInvoice::query()
             ->whereIn('company_id', $companyIds)
             ->whereYear('issue_date', $year)
@@ -220,11 +177,15 @@ class MonthCloseReport
             ->pluck('company_id')
             ->flip();
 
-        return $companyIds->mapWithKeys(function (int $id) use ($invoices, $synced) {
-            $count = (int) ($invoices[$id] ?? 0);
+        return $companies->mapWithKeys(function (Company $company) use ($invoices, $synced) {
+            if (! $company->requiresKsef()) {
+                return [$company->id => ['state' => 'skip', 'invoices' => 0]];
+            }
 
-            return [$id => [
-                'state' => ($count > 0 || $synced->has($id)) ? 'ok' : 'gap',
+            $count = (int) ($invoices[$company->id] ?? 0);
+
+            return [$company->id => [
+                'state' => ($count > 0 || $synced->has($company->id)) ? 'ok' : 'gap',
                 'invoices' => $count,
             ]];
         });

@@ -91,6 +91,21 @@
         back() { if (this.step > 0) this.step--; }
     }"
 >
+    @unless($company->requiresKsef())
+        <x-ui.card reveal>
+            <div class="card-body">
+                <div class="ksef-quest__kicker">KSeF</div>
+                <h2 class="ksef-quest__title">Poza KSeF</h2>
+                <p class="ksef-quest__lead mb-3">
+                    Ta spółka jest oznaczona jako zagraniczna / bez obowiązku KSeF.
+                    Impek nie liczy jej w imporcie faktur. Możesz to zmienić w danych spółki.
+                </p>
+                <x-ui.button variant="ghost" href="{{ route('companies.edit', $company) }}" class="btn-sm">
+                    <i class="bi bi-pencil me-1"></i> Edytuj spółkę
+                </x-ui.button>
+            </div>
+        </x-ui.card>
+    @else
     <x-ui.card reveal>
         <div class="card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
@@ -475,6 +490,7 @@
             @endif
         </div>
     </x-ui.card>
+    @endunless
 </div>
 
 <style>

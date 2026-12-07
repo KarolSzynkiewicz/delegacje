@@ -27,6 +27,7 @@ class StoreCompanyRequest extends FormRequest
                 'string',
                 Rule::in(array_column(\App\Enums\EuropeanCountry::cases(), 'value')),
             ],
+            'requires_ksef' => ['sometimes', 'boolean'],
             'founded_at' => ['nullable', 'date'],
             'active_from' => ['nullable', 'date'],
             'active_until' => ['nullable', 'date', 'after_or_equal:active_from'],
@@ -52,10 +53,12 @@ class StoreCompanyRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [
+            'requires_ksef' => $this->boolean('requires_ksef'),
+        ];
         if (! $this->filled('active_from')) {
-            $this->merge([
-                'active_from' => $this->input('founded_at') ?: now()->toDateString(),
-            ]);
+            $merge['active_from'] = $this->input('founded_at') ?: now()->toDateString();
         }
+        $this->merge($merge);
     }
 }

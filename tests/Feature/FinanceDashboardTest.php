@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\FinanceDashboard;
+use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\KsefSyncRun;
@@ -71,9 +72,39 @@ MT;
 
         $byName = collect($report['companies'])->keyBy('name');
         $this->assertSame('ok', $byName['Bankowa']['statement']['state']);
+        $this->assertSame(1, $byName['Bankowa']['statement']['covered']);
+        $this->assertSame(1, $byName['Bankowa']['statement']['accounts']);
         $this->assertSame('none', $byName['Druga']['statement']['state']);
         $this->assertSame('gap', $byName['Bankowa']['ksef']['state']);
         $this->assertSame('ok', $byName['Druga']['ksef']['state']);
+
+        // Drugi rachunek bez wyciągu — spółka ma częściowy, nie „jakikolwiek = komplet”.
+        BankAccount::create([
+            'company_id' => $bankowa->id,
+            'name' => 'EUR',
+            'account_identification' => 'PL61109010140000071219812875',
+            'iban' => 'PL61109010140000071219812875',
+            'currency' => 'EUR',
+            'is_active' => true,
+        ]);
+        $partial = app(MonthCloseReport::class)->forMonth(2026, 11);
+        $bankowaRow = collect($partial['companies'])->firstWhere('name', 'Bankowa');
+        $this->assertSame('gap', $bankowaRow['statement']['state']);
+        $this->assertSame(1, $bankowaRow['statement']['covered']);
+        $this->assertSame(2, $bankowaRow['statement']['accounts']);
+        $this->assertSame(['done' => 0, 'total' => 2, 'percent' => 0], $partial['metrics']['statements']);
+
+        $foreign = Company::create([
+            'name' => 'Foreign GmbH',
+            'nip' => '5252445767',
+            'country' => 'DE',
+            'requires_ksef' => false,
+            'active_from' => '2025-01-01',
+        ]);
+        $withForeign = app(MonthCloseReport::class)->forMonth(2026, 11);
+        $this->assertSame(['done' => 1, 'total' => 2, 'percent' => 50], $withForeign['metrics']['ksef']);
+        $foreignRow = collect($withForeign['companies'])->firstWhere('id', $foreign->id);
+        $this->assertSame('skip', $foreignRow['ksef']['state']);
 
         $this->artisan('db:seed', ['--class' => 'UserRoleSeeder']);
         $admin = User::factory()->create();

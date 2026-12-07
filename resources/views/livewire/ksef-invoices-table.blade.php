@@ -46,13 +46,15 @@
         </div>
     @endif
 
-    @if($importBoard['total'] > 0)
+    @if($importBoard['rows']->isNotEmpty())
         @php
             $importPerPage = 4;
             $importPages = max(1, (int) ceil($importBoard['rows']->count() / $importPerPage));
             $importPageSafe = min(max(1, (int) $importPage), $importPages);
             $importRows = $importBoard['rows']->forPage($importPageSafe, $importPerPage)->values();
-            $importPct = (int) round($importBoard['done'] / $importBoard['total'] * 100);
+            $importPct = $importBoard['total'] > 0
+                ? (int) round($importBoard['done'] / $importBoard['total'] * 100)
+                : 100;
         @endphp
         <section class="bank-coverage ksef-import mb-3 is-{{ $importBoard['tone'] }} {{ $importOpen ? 'is-open' : '' }}">
             <button
@@ -137,7 +139,7 @@
                             <span>Akcje</span>
                         </div>
                         @foreach($importRows as $row)
-                            <div class="bank-coverage__row ksef-import__row is-{{ $row['state'] === 'ok' ? 'ok' : ($row['state'] === 'wait' ? 'partial' : 'gap') }} {{ $companyFilter === (string) $row['id'] ? 'is-filtered' : '' }}" wire:key="ksef-import-{{ $row['id'] }}">
+                            <div class="bank-coverage__row ksef-import__row is-{{ $row['state'] === 'ok' || $row['state'] === 'skip' ? 'ok' : ($row['state'] === 'wait' ? 'partial' : 'gap') }} {{ $companyFilter === (string) $row['id'] ? 'is-filtered' : '' }}" wire:key="ksef-import-{{ $row['id'] }}">
                                 <div class="bank-coverage__account">
                                     <span class="bank-coverage__label">{{ $row['name'] }}</span>
                                 </div>
@@ -162,7 +164,7 @@
                                             </span>
                                         @else
                                             {{ $row['detail'] }}
-                                            @if($row['checked_at'])
+                                            @if($row['state'] !== 'skip' && $row['checked_at'])
                                                 · sprawdzone {{ $row['checked_at'] }}
                                             @endif
                                         @endif
@@ -178,7 +180,16 @@
                                     >
                                         <i class="bi bi-list-ul"></i>
                                     </button>
-                                    @if($row['state'] === 'bad')
+                                    @if($row['state'] === 'skip')
+                                        <a
+                                            class="bank-coverage__icon"
+                                            href="{{ route('companies.edit', $row['id']) }}"
+                                            title="Edytuj wymóg KSeF w danych spółki"
+                                            aria-label="Edytuj spółkę {{ $row['name'] }}"
+                                        >
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                    @elseif($row['state'] === 'bad')
                                         <a
                                             class="bank-coverage__icon"
                                             href="{{ route('companies.ksef.show', $row['id']) }}"

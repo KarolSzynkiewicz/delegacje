@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\ClientType;
+use App\Livewire\KsefInvoicesTable;
 use App\Models\Client;
 use App\Models\Company;
-use App\Models\KsefCredential;
-use App\Livewire\KsefInvoicesTable;
 use App\Models\CostEntry;
+use App\Models\KsefCredential;
 use App\Models\KsefInvoice;
 use App\Models\KsefSyncRun;
 use App\Models\User;
@@ -375,6 +375,12 @@ class KsefIntegrationTest extends TestCase
         $this->credential($waiting);
         $done = Company::create(['name' => 'Alfa Ma', 'nip' => '4444444444']);
         $this->credential($done);
+        Company::create([
+            'name' => 'Alfa DE',
+            'nip' => '5555555555',
+            'country' => 'DE',
+            'requires_ksef' => false,
+        ]);
         $this->storedInvoice($done, 'M', base64_encode(hash('sha256', 'meta', true)), now()->toDateString());
         $admin = $this->admin();
         $admin->update(['name' => 'user1']);
@@ -399,10 +405,11 @@ class KsefIntegrationTest extends TestCase
             ->assertOk()
             ->assertSee('Faktury z miesiąca')
             ->assertSee($month)
-            ->assertSee('Impek: Za '.$month.': 1 bez połączenia, 1 do importu, 1 zaimportowana.')
+            ->assertSee('Impek: Za '.$month.': 1 bez połączenia, 1 do importu, 1 zaimportowana, 1 poza KSeF.')
             ->assertSee('Nie ok')
             ->assertSee('Importuj')
             ->assertSee('Zaimportowano')
+            ->assertSee('Poza KSeF')
             ->assertSee($fetchedOn)
             ->assertSee('pobrano')
             ->assertSee('fakturę')
@@ -414,6 +421,7 @@ class KsefIntegrationTest extends TestCase
             ->assertSee('Alfa Bez')
             ->assertSee('Alfa Czeka')
             ->assertSee('Alfa Ma')
+            ->assertSee('Alfa DE')
             ->assertDontSee('Cicha KSeF')
             ->assertSee('bez logowania do KSeF');
 

@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Models\Accommodation;
 use App\Models\BankAccount;
 use App\Models\BankImportAttempt;
-use App\Models\BankStatementImport;
 use App\Models\BankTransaction;
 use App\Models\BankTransactionSplit;
 use App\Models\Company;
@@ -1090,83 +1089,12 @@ class BankTransactionsTable extends Component
         }
 
         [$year, $month] = array_map('intval', explode('-', $this->period));
-        $start = sprintf('%04d-%02d-01', $year, $month);
-        $end = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
-        $isPast = $this->period < now()->format('Y-m');
 
-        $accounts = BankAccount::query()
-            ->where('is_active', true)
-            ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
-            ->with('company:id,name')
-            ->orderBy('company_id')
-            ->orderBy('currency')
-            ->orderBy('name')
-            ->get();
-
-        if ($accounts->isEmpty()) {
-            return collect();
-        }
-
-        $ids = $accounts->pluck('id');
-
-        $txCounts = BankTransaction::query()
-            ->whereBetween('value_date', [$start, $end])
-            ->whereIn('bank_account_id', $ids)
-            ->selectRaw('bank_account_id, COUNT(*) as tx_count')
-            ->groupBy('bank_account_id')
-            ->pluck('tx_count', 'bank_account_id');
-
-        $attempts = BankImportAttempt::query()
-            ->with('user:id,name')
-            ->where('period_year', $year)
-            ->where('period_month', $month)
-            ->whereIn('bank_account_id', $ids)
-            ->orderByDesc('attempted_at')
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('bank_account_id');
-
-        $imports = BankStatementImport::query()
-            ->with('importedBy:id,name')
-            ->whereIn('bank_account_id', $ids)
-            ->whereIn('id', function ($query) use ($start, $end) {
-                $query->select('bank_statement_import_id')
-                    ->from('bank_transactions')
-                    ->whereBetween('value_date', [$start, $end]);
-            })
-            ->orderByDesc('imported_at')
-            ->orderByDesc('id')
-            ->get()
-            ->unique('bank_account_id')
-            ->keyBy('bank_account_id');
-
-        return $accounts->map(function (BankAccount $account) use ($txCounts, $attempts, $imports, $isPast) {
-            $count = (int) ($txCounts[$account->id] ?? 0);
-            $rows = $attempts->get($account->id, collect());
-            $latest = $rows->first();
-            $import = $imports->get($account->id);
-            $covered = $count > 0 || $latest !== null;
-
-            return [
-                'id' => $account->id,
-                'company_id' => $account->company_id,
-                'company' => $account->company?->name ?? 'Spółka',
-                'label' => $account->shortLabel(),
-                'bank' => $account->bankLabel() ?: ($account->name ?: 'Rachunek'),
-                'last4' => $account->ibanLast4(),
-                'iban' => $account->iban ?: $account->account_identification,
-                'currency' => $account->currency,
-                'tone' => $covered ? 'ok' : ($isPast ? 'gap' : 'partial'),
-                'transactions' => $count,
-                'last_import_at' => $import?->imported_at?->format('Y-m-d H:i'),
-                'last_import_by' => $import?->importedBy?->name,
-                'last_import_file' => $import?->original_filename,
-                'latest_outcome' => $latest?->outcome,
-                'latest_at' => $latest?->attempted_at?->format('Y-m-d H:i'),
-                'latest_by' => $latest?->user?->name,
-                'latest_label' => $latest?->outcomeLabel(),
-            ];
-        })->values();
+        return app(\App\Services\Bank\BankStatementMonthCoverage::class)->accounts(
+            $year,
+            $month,
+            $this->companyFilter !== '' ? (int) $this->companyFilter : null,
+        );
     }
 
     /**
@@ -1355,11 +1283,11 @@ class BankTransactionsTable extends Component
                     ->where('company_id', $tx->company_id)
                     ->where(function (Builder $q) use ($term) {
                         $q->where('invoice_number', 'like', '%'.$term.'%')
-                        ->orWhere('seller_name', 'like', '%'.$term.'%')
-                        ->orWhere('seller_nip', 'like', '%'.$term.'%')
-                        ->orWhere('ksef_number', 'like', '%'.$term.'%');
-                    AmountSearch::apply($q, 'gross_amount', $term);
-                })
+                            ->orWhere('seller_name', 'like', '%'.$term.'%')
+                            ->orWhere('seller_nip', 'like', '%'.$term.'%')
+                            ->orWhere('ksef_number', 'like', '%'.$term.'%');
+                        AmountSearch::apply($q, 'gross_amount', $term);
+                    })
                     ->orderByDesc('issue_date')
                     ->limit(40)
                     ->get()

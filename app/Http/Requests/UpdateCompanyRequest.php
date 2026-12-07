@@ -29,6 +29,7 @@ class UpdateCompanyRequest extends FormRequest
                 'string',
                 Rule::in(array_column(\App\Enums\EuropeanCountry::cases(), 'value')),
             ],
+            'requires_ksef' => ['sometimes', 'boolean'],
             'founded_at' => ['nullable', 'date'],
             'active_from' => ['nullable', 'date'],
             'active_until' => ['nullable', 'date', 'after_or_equal:active_from'],
@@ -54,15 +55,17 @@ class UpdateCompanyRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->filled('active_from')) {
-            return;
+        $merge = [
+            'requires_ksef' => $this->boolean('requires_ksef'),
+        ];
+
+        if (! $this->filled('active_from')) {
+            $company = $this->route('company');
+            $merge['active_from'] = $company?->founded_at?->toDateString()
+                ?? $company?->created_at?->toDateString()
+                ?? now()->toDateString();
         }
 
-        $company = $this->route('company');
-        $this->merge([
-            'active_from' => $company?->founded_at?->toDateString()
-                ?? $company?->created_at?->toDateString()
-                ?? now()->toDateString(),
-        ]);
+        $this->merge($merge);
     }
 }

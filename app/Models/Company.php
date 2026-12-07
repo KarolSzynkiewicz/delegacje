@@ -24,6 +24,7 @@ class Company extends Model
         'city',
         'postal_code',
         'country',
+        'requires_ksef',
         'founded_at',
         'active_from',
         'active_until',
@@ -38,6 +39,7 @@ class Company extends Model
         'active_from' => 'date',
         'active_until' => 'date',
         'country' => \App\Enums\EuropeanCountry::class,
+        'requires_ksef' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -46,7 +48,25 @@ class Company extends Model
             if ($company->active_from === null) {
                 $company->active_from = $company->founded_at ?? now()->toDateString();
             }
+            if ($company->requires_ksef === null) {
+                $company->requires_ksef = $company->defaultRequiresKsef();
+            }
         });
+    }
+
+    /**
+     * Spółki spoza PL zwykle nie mają KSeF — Impek i domknięcie miesiąca je pomijają.
+     */
+    public function requiresKsef(): bool
+    {
+        return (bool) ($this->requires_ksef ?? $this->defaultRequiresKsef());
+    }
+
+    public function defaultRequiresKsef(): bool
+    {
+        $country = $this->country;
+
+        return $country === null || $country === \App\Enums\EuropeanCountry::POLAND;
     }
 
     /**

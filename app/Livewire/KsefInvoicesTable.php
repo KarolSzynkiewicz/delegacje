@@ -116,8 +116,20 @@ class KsefInvoicesTable extends Component
         $company = Company::query()->activeDuring($today, $today)->find($companyId);
         $connected = $company?->ksefCredential?->status === KsefCredential::STATUS_CONNECTED;
 
-        if (! $company || ! $connected) {
-            $this->showImportResult('danger', $company?->name ?? '', error: 'Ta spółka nie jest połączona z KSeF.');
+        if (! $company) {
+            $this->showImportResult('danger', '', error: 'Nie znaleziono aktywnej spółki.');
+
+            return;
+        }
+
+        if (! $company->requiresKsef()) {
+            $this->showImportResult('danger', $company->name, error: 'Ta spółka jest poza KSeF — odznaczono wymóg w danych spółki.');
+
+            return;
+        }
+
+        if (! $connected) {
+            $this->showImportResult('danger', $company->name, error: 'Ta spółka nie jest połączona z KSeF.');
 
             return;
         }
@@ -259,7 +271,7 @@ class KsefInvoicesTable extends Component
                 $query->select(['id', 'company_id', 'status', 'environment', 'last_verified_at', 'last_error']);
             }])
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'requires_ksef', 'country']);
 
         [$year, $month] = array_map('intval', explode('-', $this->period));
         $monthStart = CarbonImmutable::create($year, $month, 1)->startOfMonth()->toDateString();
@@ -296,7 +308,11 @@ class KsefInvoicesTable extends Component
             $importedAt = $counts[$company->id]->imported_at ?? null;
             $run = $runs[$company->id] ?? null;
 
-            if (! $connected) {
+            if (! $company->requiresKsef()) {
+                $state = 'skip';
+                $label = 'Poza KSeF';
+                $detail = 'Spółka zagraniczna — bez obowiązku KSeF';
+            } elseif (! $connected) {
                 $state = 'bad';
                 $label = 'Nie ok';
                 $detail = $credential === null
@@ -326,10 +342,12 @@ class KsefInvoicesTable extends Component
             ];
         })->values();
 
-        $done = $rows->where('state', 'ok')->count();
-        $waiting = $rows->where('state', 'wait')->count();
-        $bad = $rows->where('state', 'bad')->count();
-        $total = $rows->count();
+        $required = $rows->where('state', '!=', 'skip');
+        $done = $required->where('state', 'ok')->count();
+        $waiting = $required->where('state', 'wait')->count();
+        $bad = $required->where('state', 'bad')->count();
+        $skipped = $rows->where('state', 'skip')->count();
+        $total = $required->count();
 
         return [
             'rows' => $rows,
@@ -337,21 +355,31 @@ class KsefInvoicesTable extends Component
             'done' => $done,
             'waiting' => $waiting,
             'bad' => $bad,
-            'line' => $this->importLine($done, $waiting, $bad, $total),
+            'skipped' => $skipped,
+            'line' => $this->importLine($done, $waiting, $bad, $skipped, $total),
             'tone' => $bad > 0 ? 'gap' : ($waiting > 0 ? 'partial' : 'ok'),
         ];
     }
 
-    private function importLine(int $done, int $waiting, int $bad, int $total): string
+    private function importLine(int $done, int $waiting, int $bad, int $skipped, int $total): string
     {
-        if ($total === 0) {
+        if ($total === 0 && $skipped === 0) {
             return '';
         }
 
         $month = $this->periodLabel();
 
-        if ($done === $total) {
-            return 'Za '.$month.' wszystkie aktywne spółki mają już faktury z KSeF.';
+        if ($total > 0 && $done === $total && $bad === 0 && $waiting === 0) {
+            $line = 'Za '.$month.' wszystkie spółki objęte KSeF mają już faktury.';
+            if ($skipped > 0) {
+                $line .= ' '.$skipped.' poza KSeF.';
+            }
+
+            return $line;
+        }
+
+        if ($total === 0 && $skipped > 0) {
+            return 'Za '.$month.' wszystkie aktywne spółki są poza KSeF.';
         }
 
         $parts = [];
@@ -363,6 +391,9 @@ class KsefInvoicesTable extends Component
         }
         if ($done > 0) {
             $parts[] = $done.' '.$this->importedWord($done);
+        }
+        if ($skipped > 0) {
+            $parts[] = $skipped.' poza KSeF';
         }
 
         return 'Za '.$month.': '.implode(', ', $parts).'.';

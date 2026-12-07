@@ -42,6 +42,21 @@
     </div>
 </div>
 
+@php
+    $requiresKsefChecked = old('requires_ksef', $company?->requires_ksef ?? true);
+    $requiresKsefChecked = filter_var($requiresKsefChecked, FILTER_VALIDATE_BOOLEAN);
+@endphp
+<div class="mb-3">
+    <x-ui.input
+        type="checkbox"
+        name="requires_ksef"
+        label="Wymaga KSeF"
+        value="1"
+        :checked="$requiresKsefChecked"
+    />
+    <div class="form-text">Odznacz dla spółki zagranicznej — Impek nie będzie jej liczył w imporcie faktur KSeF.</div>
+</div>
+
 <div class="row mb-3">
     <div class="col-md-4 mb-3 mb-md-0">
         <x-ui.input type="date" name="founded_at" label="Data założenia" value="{{ old('founded_at', $company?->founded_at?->format('Y-m-d') ?? '') }}" />

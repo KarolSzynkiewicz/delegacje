@@ -21,9 +21,17 @@
     $operations = $report['operations'];
     $readiness = $report['readiness'];
     $stateLabels = [
-        'statement' => ['ok' => 'Wyciąg wczytany', 'partial' => 'Część rachunków', 'gap' => 'Brak wyciągu', 'none' => 'Brak rachunku'],
-        'ksef' => ['ok' => 'KSeF pobrany', 'gap' => 'KSeF niepobrany'],
+        'statement' => ['ok' => 'Komplet', 'partial' => 'Część rachunków', 'gap' => 'Brak wyciągu', 'none' => 'Brak rachunku'],
+        'ksef' => ['ok' => 'KSeF pobrany', 'gap' => 'KSeF niepobrany', 'skip' => 'Poza KSeF'],
     ];
+    $statementLabel = function (array $statement) use ($stateLabels): string {
+        $base = $stateLabels['statement'][$statement['state']] ?? $statement['state'];
+        if ($statement['accounts'] > 0) {
+            return $base.' · '.$statement['covered'].'/'.$statement['accounts'];
+        }
+
+        return $base;
+    };
     $companyCards = [
         [
             'key' => 'statements',
@@ -38,7 +46,7 @@
             'key' => 'ksef',
             'icon' => 'bi-file-earmark-text',
             'title' => 'Faktury KSeF',
-            'lead' => 'Spółki z pobranymi fakturami za miesiąc',
+                            'lead' => 'Spółki objęte KSeF z pobranymi fakturami',
             'field' => 'ksef',
             'href' => route('ksef-invoices.index', ['period' => $report['period']]),
             'cta' => 'Otwórz KSeF',
@@ -222,8 +230,8 @@
                                 @php
                                     $state = $company[$card['field']]['state'];
                                     $hint = $stateLabels[$card['field']][$state];
-                                    if ($card['field'] === 'statement' && in_array($state, ['ok', 'partial'], true)) {
-                                        $hint .= ' · '.$company['statement']['covered'].'/'.$company['statement']['accounts'].' rach.';
+                                    if ($card['field'] === 'statement' && ($company['statement']['accounts'] ?? 0) > 0) {
+                                        $hint = $statementLabel($company['statement']).' rach.';
                                     }
                                     if ($card['field'] === 'ksef' && $state === 'ok') {
                                         $hint .= ' · '.$company['ksef']['invoices'].' '.$plural($company['ksef']['invoices'], 'faktura', 'faktury', 'faktur');
@@ -324,13 +332,20 @@
                                 <tr>
                                     <td class="fd-table__name">{{ $company['name'] }}</td>
                                     <td data-label="Wyciąg">
-                                        <span class="fd-pill is-{{ $company['statement']['state'] }}">
-                                            <span class="fd-chip__dot"></span>{{ $stateLabels['statement'][$company['statement']['state']] }}
+                                        <span class="fd-pill is-{{ $company['statement']['state'] }}" title="{{ ($company['statement']['accounts'] ?? 0) > 0 ? 'Wczytane rachunki: '.$company['statement']['covered'].' z '.$company['statement']['accounts'] : 'Brak aktywnych rachunków' }}">
+                                            <span class="fd-chip__dot"></span>{{ $statementLabel($company['statement']) }}
                                         </span>
                                     </td>
                                     <td data-label="KSeF">
-                                        <span class="fd-pill is-{{ $company['ksef']['state'] }}">
-                                            <span class="fd-chip__dot"></span>{{ $company['ksef']['state'] === 'ok' ? $company['ksef']['invoices'].' '.$plural($company['ksef']['invoices'], 'faktura', 'faktury', 'faktur') : 'Niepobrany' }}
+                                        <span class="fd-pill is-{{ $company['ksef']['state'] === 'skip' ? 'ok' : $company['ksef']['state'] }}">
+                                            <span class="fd-chip__dot"></span>
+                                            @if($company['ksef']['state'] === 'ok')
+                                                {{ $company['ksef']['invoices'].' '.$plural($company['ksef']['invoices'], 'faktura', 'faktury', 'faktur') }}
+                                            @elseif($company['ksef']['state'] === 'skip')
+                                                Poza KSeF
+                                            @else
+                                                Niepobrany
+                                            @endif
                                         </span>
                                     </td>
                                     <td data-label="Operacje" class="text-end font-mono">{{ $company['operations'] }}</td>
