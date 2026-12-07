@@ -150,7 +150,7 @@ MT;
             .":61:2610021002DR496,00N052NONREF//PSD1\n"
             .":86:052>00TRANS.BEZGOT. KART\xA5 DEBET.\n"
             .":62F:C261002EUR504,00\n"
-            ."-}";
+            .'-}';
 
         $statements = (new Mt940Parser)->parse($content);
         $info = (string) $statements[0]['transactions'][0]['information'];
@@ -206,6 +206,53 @@ MT;
         $this->assertSame('FORUM GDANSK', $tx['counterparty_name']);
         $this->assertSame('12.50', $tx['amount']);
         $this->assertSame('D', $tx['debit_credit']);
+    }
+
+    public function test_nest_ns_tags_do_not_pollute_statement_number(): void
+    {
+        $content = <<<'MT'
+:20:261201
+:25:PL79187010452078105291310001
+:28C:262
+:NS:22MK TECHNIC SPOLKA Z OGRANICZONA ODP
+:NS:23BIZnest Konto
+:60F:C261101PLN121,46
+:61:2611241124DN32,49NTRFNONREF//26/11/24/422326/1
+:86:020
+<00Przelew wewnetrzny
+<101974128022
+<20P24 /OPT/X/////P24-N7D-G7U-U4A OD  4834300774
+<21
+<22
+<23
+<27P24 /OPT/X/////P24-N7D-G7U-U4A OD
+<28
+<29PayPro S.A. ul. Pastelowa 8 60-198
+<3025300008
+<312057100670960001
+<32
+<3853253000082057100670960001
+<60Poznan Polska
+<63REF26/11/24/422326/1
+:62F:C261130PLN88,97
+MT;
+
+        $statement = (new Mt940Parser)->parse($content)[0];
+
+        $this->assertSame('262', $statement['statement_number']);
+        $this->assertNull($statement['statement_sequence']);
+        $this->assertSame('PL79187010452078105291310001', $statement['account_identification']);
+        $this->assertSame('121.46', $statement['opening_balance']);
+        $this->assertSame('88.97', $statement['closing_balance']);
+        $this->assertCount(1, $statement['transactions']);
+
+        $tx = $statement['transactions'][0];
+        $this->assertSame('D', $tx['debit_credit']);
+        $this->assertSame('32.49', $tx['amount']);
+        $this->assertStringContainsString('P24 /OPT/X/////P24-N7D-G7U-U4A OD', (string) $tx['information']);
+        $this->assertSame('Przelew wewnetrzny', $tx['operation_label']);
+        $this->assertStringNotContainsString(':NS:', (string) $statement['statement_number']);
+        $this->assertLessThanOrEqual(32, strlen((string) $statement['statement_number']));
     }
 
     public function test_parses_wise_supplementary_when_86_is_technical(): void

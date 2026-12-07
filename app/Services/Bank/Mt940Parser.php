@@ -9,11 +9,13 @@ use InvalidArgumentException;
  * Parser komunikatu SWIFT MT940 (wyciąg elektroniczny).
  *
  * Obsługuje klasyczne tagi :20: :25: :28C: :60F:/:60M: :61: :86: :62F:/:62M:
- * oraz opakowanie {4:…-}. Kwoty MT940 używają przecinka jako separatora dziesiętnego.
+ * oraz Nest/Alior :NS: (narrative — nie doklejać do poprzedniego pola).
+ * Opakowanie {4:…-}. Kwoty MT940 używają przecinka jako separatora dziesiętnego.
  *
  * Dialekty :86: (jeden kontrakt wyjściowy):
  * - mBank: podpola ~NN (często podwójne :86:)
  * - BNP Paribas / GVC: >NN albo ^NN
+ * - Nest Bank: <NN
  * - Revolut: ^20 merchant / karta
  * - Wise: freeform + linia uzupełniająca :61: (CARD-/TRANSFER-)
  */
@@ -130,7 +132,8 @@ class Mt940Parser
         $current = null;
 
         foreach ($lines as $line) {
-            if (preg_match('/^:([0-9]{2}[A-Z]?):(.*)$/', $line, $m)) {
+            // :28C: / :60F: oraz literowe rozszerzenia typu Nest :NS:22….
+            if (preg_match('/^:([0-9]{2}[A-Z]?|[A-Z]{2}):(.*)$/', $line, $m)) {
                 if ($current !== null) {
                     $tags[] = $current;
                 }
@@ -189,12 +192,17 @@ class Mt940Parser
             } elseif ($code === '25') {
                 $statement['account_identification'] = preg_replace('/\s+/', '', $value) ?? $value;
             } elseif ($code === '28C' || $code === '28') {
-                if (preg_match('/^([^\/]+)(?:\/(\d+))?$/', $value, $m)) {
-                    $statement['statement_number'] = $m[1];
+                // Tylko pierwsza linia — Nest dokłada potem :NS:, które bywało zjadane jako kontynuacja.
+                $header = trim(explode("\n", $value, 2)[0]);
+                if (preg_match('/^([^\/\s]+)(?:\/(\d+))?/', $header, $m)) {
+                    $statement['statement_number'] = mb_substr($m[1], 0, 32);
                     $statement['statement_sequence'] = isset($m[2]) ? (int) $m[2] : null;
-                } else {
-                    $statement['statement_number'] = $value;
+                } elseif ($header !== '') {
+                    $statement['statement_number'] = mb_substr($header, 0, 32);
                 }
+            } elseif ($code === 'NS') {
+                // Narrative Nest/Alior (np. nazwa rachunku) — pomijamy, nie psuje :28C:.
+                continue;
             } elseif (in_array($code, ['60F', '60M'], true)) {
                 $balance = $this->parseBalance($value);
                 $statement['opening_balance_date'] = $balance['date'];
@@ -378,8 +386,8 @@ class Mt940Parser
             return self::interpretTildeInformation($info);
         }
 
-        // Paribas/GVC `>00`, Revolut/CA `^00` — ujednolicamy do `>`.
-        $normalized = preg_replace('/\^(\d{2})/', '>$1', $info) ?? $info;
+        // Paribas/GVC `>00`, Revolut/CA `^00`, Nest `<00` — ujednolicamy do `>`.
+        $normalized = preg_replace('/[\^<](\d{2})/', '>$1', $info) ?? $info;
         if (preg_match('/>\d{2}/', $normalized)) {
             return self::interpretStructuredInformation($normalized);
         }
