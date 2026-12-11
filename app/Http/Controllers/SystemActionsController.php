@@ -299,27 +299,52 @@ class SystemActionsController extends Controller
     }
 
     /**
-     * Zapis normalizacji po zatwierdzeniu podglądu.
+     * Zapis normalizacji po zatwierdzeniu podglądu (wybrane ID albo cały zakres).
      */
     public function applyNormalizeBankTransactionFields(
         Request $request,
         BankTransactionFieldNormalizer $normalizer,
     ): RedirectResponse {
-        $validated = $this->validateBankFieldNormalizeDates($request);
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'transaction_ids' => ['nullable', 'array'],
+            'transaction_ids.*' => ['integer', 'min:1'],
+            'apply_all' => ['nullable', 'boolean'],
+        ], [
+            'date_to.after_or_equal' => 'Koniec okresu nie może być wcześniejszy niż początek.',
+        ]);
 
         try {
             set_time_limit(0);
 
             [$from, $to] = $this->parseBankFieldNormalizeDates($validated);
-            $stats = $normalizer->run($from, $to, dryRun: false, sampleLimit: 0);
+            $applyAll = $request->boolean('apply_all');
+            $ids = array_values(array_unique(array_map('intval', $validated['transaction_ids'] ?? [])));
+
+            if (! $applyAll && $ids === []) {
+                return redirect()->route('system-actions.index')
+                    ->with('error', 'Nie wybrano żadnej transakcji do zatwierdzenia.');
+            }
+
+            $stats = $normalizer->run(
+                $from,
+                $to,
+                dryRun: false,
+                sampleLimit: 0,
+                onlyIds: $applyAll ? null : $ids,
+            );
             $rules = collect($stats['by_rule'])
                 ->map(fn (int $n, string $rule) => ($this->bankFieldNormalizeRuleLabels()[$rule] ?? $rule).": {$n}")
                 ->implode(', ');
+            $scope = $applyAll
+                ? $this->bankFieldNormalizePeriodLabel($from, $to)
+                : (count($ids) === 1 ? 'ID '.$ids[0] : count($ids).' zaznaczonych');
 
             return redirect()->route('system-actions.index')
                 ->with(
                     'success',
-                    'Zapisano normalizację wyciągów ('.$this->bankFieldNormalizePeriodLabel($from, $to).'). '
+                    'Zapisano normalizację wyciągów ('.$scope.'). '
                     ."Przeskanowano {$stats['scanned']}, zmieniono {$stats['updated']}"
                     .($rules !== '' ? " ({$rules})." : '.')
                 );

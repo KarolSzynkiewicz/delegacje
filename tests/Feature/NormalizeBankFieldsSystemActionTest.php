@@ -57,7 +57,8 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
             ]);
 
         $preview->assertOk()
-            ->assertSee('Zatwierdź i zapisz')
+            ->assertSee('Zatwierdź zaznaczone')
+            ->assertSee('Zatwierdź tę')
             ->assertSee('Skróć typ CARTE')
             ->assertSee('Merchant z CARTE')
             ->assertSee('Opis z wyciągu')
@@ -69,6 +70,7 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
             ->post(route('system-actions.normalize-bank-transaction-fields.apply'), [
                 'date_from' => '2026-10-01',
                 'date_to' => '2026-10-31',
+                'transaction_ids' => [$tx->id],
             ])
             ->assertRedirect(route('system-actions.index'));
 
@@ -76,6 +78,40 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
         $this->assertSame('CARTE', $tx->transaction_type);
         $this->assertSame('IKEA DUMMY', $tx->counterparty_name);
         $this->assertSame('CARTE X6523 01/10 IKEA DUMMY', $tx->information);
+    }
+
+    public function test_apply_only_selected_transaction_ids(): void
+    {
+        $dirty = 'CARTE X1111 01/10 SHOP A 10,00';
+        $txKeep = $this->makeTx([
+            'information' => $dirty,
+            'transaction_type' => $dirty,
+            'counterparty_name' => null,
+            'value_date' => '2026-10-02',
+            'fingerprint' => hash('sha256', 'keep'),
+        ]);
+        $txApply = $this->makeTx([
+            'information' => 'CARTE X2222 02/10 SHOP B 20,00',
+            'transaction_type' => 'CARTE X2222 02/10 SHOP B 20,00',
+            'counterparty_name' => null,
+            'value_date' => '2026-10-03',
+            'fingerprint' => hash('sha256', 'apply'),
+        ]);
+
+        $this->actingAs($this->user)
+            ->post(route('system-actions.normalize-bank-transaction-fields.apply'), [
+                'date_from' => '2026-10-01',
+                'date_to' => '2026-10-31',
+                'transaction_ids' => [$txApply->id],
+            ])
+            ->assertRedirect(route('system-actions.index'));
+
+        $txApply->refresh();
+        $txKeep->refresh();
+        $this->assertSame('CARTE', $txApply->transaction_type);
+        $this->assertSame('SHOP B', $txApply->counterparty_name);
+        $this->assertSame($dirty, $txKeep->transaction_type);
+        $this->assertNull($txKeep->counterparty_name);
     }
 
     public function test_preview_with_no_changes_hides_apply(): void
@@ -95,7 +131,7 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
             ])
             ->assertOk()
             ->assertSee('Brak zmian')
-            ->assertDontSee('Zatwierdź i zapisz');
+            ->assertDontSee('Zatwierdź zaznaczone');
     }
 
     /**
@@ -103,14 +139,21 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
      */
     private function makeTx(array $attrs): BankTransaction
     {
-        $company = Company::create(['name' => 'Bankowa Norm', 'nip' => '5265877635']);
-        $account = BankAccount::create([
-            'company_id' => $company->id,
-            'name' => 'SG',
-            'account_identification' => 'FR7630003007950002200299649',
-            'iban' => 'FR7630003007950002200299649',
-            'currency' => 'EUR',
-        ]);
+        $company = Company::query()->firstOrCreate(
+            ['nip' => '5265877635'],
+            ['name' => 'Bankowa Norm']
+        );
+        $account = BankAccount::query()->firstOrCreate(
+            [
+                'company_id' => $company->id,
+                'account_identification' => 'FR7630003007950002200299649',
+            ],
+            [
+                'name' => 'SG',
+                'iban' => 'FR7630003007950002200299649',
+                'currency' => 'EUR',
+            ]
+        );
         $import = BankStatementImport::create([
             'company_id' => $company->id,
             'bank_account_id' => $account->id,

@@ -32,6 +32,8 @@
         'counterparty_from_de_pour' => 'Nazwę bierzemy z linii DE:/POUR: w opisie.',
         'clear_fee_as_counterparty' => 'Opłata/prowizja nie jest kontrahentem — czyścimy nazwę.',
     ];
+    $sampleCount = count($stats['samples'] ?? []);
+    $totalChanges = (int) ($stats['updated'] ?? 0);
 @endphp
 
 <x-app-layout>
@@ -52,9 +54,9 @@
                     <h5 class="mb-2">Zakres: {{ $periodLabel }}</h5>
                     <p class="text-muted mb-2 small">
                         Przeskanowano <strong>{{ number_format($stats['scanned']) }}</strong>,
-                        do zmiany <strong>{{ number_format($stats['updated']) }}</strong>.
-                        Nic jeszcze nie zapisano. Czerwone linie = usuwane / stare,
-                        zielone = nowe wartości; szare = kontekst, który <em>zostaje</em> (np. opis).
+                        do zmiany <strong>{{ number_format($totalChanges) }}</strong>.
+                        Zaznacz transakcje i zatwierdź wybrane — albo zapisz cały zakres.
+                        Czerwone = stare, zielone = nowe; szare = kontekst bez zmian.
                     </p>
                     @if($stats['by_rule'] !== [])
                         <ul class="mb-0 ps-3 small text-muted">
@@ -72,143 +74,224 @@
                     <x-ui.button variant="ghost" href="{{ route('system-actions.index') }}">
                         Anuluj
                     </x-ui.button>
-                    @if($stats['updated'] > 0)
-                        <form method="POST" action="{{ route('system-actions.normalize-bank-transaction-fields.apply') }}">
-                            @csrf
-                            @if($dateFrom)
-                                <input type="hidden" name="date_from" value="{{ $dateFrom }}">
-                            @endif
-                            @if($dateTo)
-                                <input type="hidden" name="date_to" value="{{ $dateTo }}">
-                            @endif
-                            <x-ui.button
-                                variant="warning"
-                                type="submit"
-                                onclick="return confirm('Zastosować normalizację na {{ number_format($stats['updated']) }} transakcjach ({{ $periodLabel }})?')"
-                            >
-                                <i class="bi bi-check2"></i> Zatwierdź i zapisz
-                            </x-ui.button>
-                        </form>
-                    @endif
                 </div>
             </div>
         </x-ui.card>
 
-        @if($stats['updated'] === 0)
+        @if($totalChanges === 0)
             <x-ui.alert variant="success" class="mb-0">
                 Brak zmian w wybranym zakresie — pola wyglądają już czysto.
             </x-ui.alert>
         @else
-            <div class="d-flex flex-column gap-3 mb-4">
-                @foreach($stats['samples'] as $sample)
-                    <x-ui.card class="mb-0">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <a
-                                    href="{{ route('bank-transactions.show', $sample['id']) }}"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="fw-semibold text-decoration-none"
-                                    style="color:var(--primary);"
-                                >
-                                    #{{ $sample['id'] }}
-                                    <i class="bi bi-box-arrow-up-right" style="font-size:.7rem;"></i>
-                                </a>
-                                <span class="text-muted small font-mono">
-                                    {{ $sample['value_date'] ?: '—' }}
-                                    ·
-                                    {{ $sample['debit_credit'] === 'D' ? '−' : '+' }}{{ $sample['amount'] }}
-                                    {{ $sample['currency'] }}
-                                </span>
-                            </div>
-                            <div class="d-flex flex-wrap gap-1">
-                                @foreach($sample['rules'] as $rule)
-                                    <span class="badge" style="background:rgba(251,191,36,.12);color:#fbbf24;font-size:.68rem;">
-                                        {{ $ruleLabels[$rule] ?? $rule }}
+            <form
+                id="normalize-apply-form"
+                method="POST"
+                action="{{ route('system-actions.normalize-bank-transaction-fields.apply') }}"
+            >
+                @csrf
+                @if($dateFrom)
+                    <input type="hidden" name="date_from" value="{{ $dateFrom }}">
+                @endif
+                @if($dateTo)
+                    <input type="hidden" name="date_to" value="{{ $dateTo }}">
+                @endif
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <label class="mb-0 small d-flex align-items-center gap-2" style="cursor:pointer;">
+                            <input type="checkbox" class="form-check-input m-0" id="normalize-select-all" checked>
+                            Zaznacz widoczne ({{ $sampleCount }})
+                        </label>
+                        <span class="text-muted small" id="normalize-selected-count">
+                            Zaznaczono {{ $sampleCount }}
+                        </span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <x-ui.button
+                            variant="warning"
+                            type="submit"
+                            id="normalize-apply-selected"
+                            onclick="return confirm('Zastosować normalizację na zaznaczonych transakcjach?')"
+                        >
+                            <i class="bi bi-check2"></i> Zatwierdź zaznaczone
+                        </x-ui.button>
+                        <x-ui.button
+                            variant="ghost"
+                            type="submit"
+                            name="apply_all"
+                            value="1"
+                            onclick="return confirm('Zastosować normalizację na WSZYSTKICH {{ number_format($totalChanges) }} transakcjach w zakresie ({{ $periodLabel }})?')"
+                        >
+                            Zatwierdź cały zakres ({{ number_format($totalChanges) }})
+                        </x-ui.button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column gap-3 mb-4">
+                    @foreach($stats['samples'] as $sample)
+                        <x-ui.card class="mb-0">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <label class="mb-0 d-flex align-items-center gap-2" style="cursor:pointer;">
+                                        <input
+                                            type="checkbox"
+                                            class="form-check-input m-0 normalize-tx-check"
+                                            name="transaction_ids[]"
+                                            value="{{ $sample['id'] }}"
+                                            checked
+                                        >
+                                        <span class="visually-hidden">Zaznacz #{{ $sample['id'] }}</span>
+                                    </label>
+                                    <a
+                                        href="{{ route('bank-transactions.show', $sample['id']) }}"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="fw-semibold text-decoration-none"
+                                        style="color:var(--primary);"
+                                    >
+                                        #{{ $sample['id'] }}
+                                        <i class="bi bi-box-arrow-up-right" style="font-size:.7rem;"></i>
+                                    </a>
+                                    <span class="text-muted small font-mono">
+                                        {{ $sample['value_date'] ?: '—' }}
+                                        ·
+                                        {{ $sample['debit_credit'] === 'D' ? '−' : '+' }}{{ $sample['amount'] }}
+                                        {{ $sample['currency'] }}
                                     </span>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach($sample['rules'] as $rule)
+                                            <span class="badge" style="background:rgba(251,191,36,.12);color:#fbbf24;font-size:.68rem;">
+                                                {{ $ruleLabels[$rule] ?? $rule }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        class="btn btn-sm btn-outline-warning"
+                                        name="transaction_ids[]"
+                                        value="{{ $sample['id'] }}"
+                                        formaction="{{ route('system-actions.normalize-bank-transaction-fields.apply') }}"
+                                        onclick="return confirm('Zatwierdzić tylko #{{ $sample['id'] }}?')"
+                                        style="font-size:.72rem;"
+                                    >
+                                        Zatwierdź tę
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div
+                                class="font-mono rounded overflow-hidden"
+                                style="border:1px solid rgba(255,255,255,.08);font-size:.78rem;line-height:1.45;"
+                            >
+                                @foreach($sample['fields'] as $field)
+                                    @php
+                                        $label = $fieldLabels[$field['key']] ?? $field['key'];
+                                        $oldShow = $field['old'] ?? '∅';
+                                        $newShow = $field['new'] ?? '∅';
+                                    @endphp
+
+                                    <div
+                                        class="px-2 py-1 text-muted"
+                                        style="background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.04);font-size:.68rem;letter-spacing:.02em;"
+                                    >
+                                        {{ $label }}
+                                        @unless($field['changed'])
+                                            <span class="ms-1" style="opacity:.7;">(bez zmian — kontekst)</span>
+                                        @endunless
+                                    </div>
+
+                                    @if($field['changed'])
+                                        <div
+                                            class="d-flex gap-2 px-2 py-1"
+                                            style="background:rgba(248,113,113,.12);border-left:3px solid #f87171;word-break:break-word;"
+                                        >
+                                            <span class="flex-shrink-0" style="color:#f87171;width:1rem;">−</span>
+                                            <span style="color:#fecaca;">{{ \Illuminate\Support\Str::limit($oldShow, 220) }}</span>
+                                        </div>
+                                        <div
+                                            class="d-flex gap-2 px-2 py-1"
+                                            style="background:rgba(52,211,153,.10);border-left:3px solid #34d399;word-break:break-word;border-bottom:1px solid rgba(255,255,255,.04);"
+                                        >
+                                            <span class="flex-shrink-0" style="color:#34d399;width:1rem;">+</span>
+                                            <span style="color:#a7f3d0;">{{ \Illuminate\Support\Str::limit($newShow, 220) }}</span>
+                                        </div>
+                                    @else
+                                        <div
+                                            class="d-flex gap-2 px-2 py-1"
+                                            style="background:rgba(255,255,255,.02);border-left:3px solid rgba(148,163,184,.35);word-break:break-word;border-bottom:1px solid rgba(255,255,255,.04);"
+                                        >
+                                            <span class="flex-shrink-0 text-muted" style="width:1rem;">·</span>
+                                            <span class="text-muted">{{ \Illuminate\Support\Str::limit($oldShow, 220) }}</span>
+                                        </div>
+                                    @endif
                                 @endforeach
                             </div>
-                        </div>
+                        </x-ui.card>
+                    @endforeach
+                </div>
 
-                        <div
-                            class="font-mono rounded overflow-hidden"
-                            style="border:1px solid rgba(255,255,255,.08);font-size:.78rem;line-height:1.45;"
-                        >
-                            @foreach($sample['fields'] as $field)
-                                @php
-                                    $label = $fieldLabels[$field['key']] ?? $field['key'];
-                                    $oldShow = $field['old'] ?? '∅';
-                                    $newShow = $field['new'] ?? '∅';
-                                @endphp
+                @if($totalChanges > $sampleCount)
+                    <p class="text-muted small mb-4">
+                        Pokazano pierwsze {{ $sampleCount }} z {{ number_format($totalChanges) }} zmian.
+                        „Zatwierdź zaznaczone” obejmuje tylko widoczne checkboxy;
+                        „Zatwierdź cały zakres” zapisze wszystkie {{ number_format($totalChanges) }}.
+                    </p>
+                @endif
 
-                                <div
-                                    class="px-2 py-1 text-muted"
-                                    style="background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.04);font-size:.68rem;letter-spacing:.02em;"
-                                >
-                                    {{ $label }}
-                                    @unless($field['changed'])
-                                        <span class="ms-1" style="opacity:.7;">(bez zmian — kontekst)</span>
-                                    @endunless
-                                </div>
-
-                                @if($field['changed'])
-                                    <div
-                                        class="d-flex gap-2 px-2 py-1"
-                                        style="background:rgba(248,113,113,.12);border-left:3px solid #f87171;word-break:break-word;"
-                                    >
-                                        <span class="flex-shrink-0" style="color:#f87171;width:1rem;">−</span>
-                                        <span style="color:#fecaca;">{{ \Illuminate\Support\Str::limit($oldShow, 220) }}</span>
-                                    </div>
-                                    <div
-                                        class="d-flex gap-2 px-2 py-1"
-                                        style="background:rgba(52,211,153,.10);border-left:3px solid #34d399;word-break:break-word;border-bottom:1px solid rgba(255,255,255,.04);"
-                                    >
-                                        <span class="flex-shrink-0" style="color:#34d399;width:1rem;">+</span>
-                                        <span style="color:#a7f3d0;">{{ \Illuminate\Support\Str::limit($newShow, 220) }}</span>
-                                    </div>
-                                @else
-                                    <div
-                                        class="d-flex gap-2 px-2 py-1"
-                                        style="background:rgba(255,255,255,.02);border-left:3px solid rgba(148,163,184,.35);word-break:break-word;border-bottom:1px solid rgba(255,255,255,.04);"
-                                    >
-                                        <span class="flex-shrink-0 text-muted" style="width:1rem;">·</span>
-                                        <span class="text-muted">{{ \Illuminate\Support\Str::limit($oldShow, 220) }}</span>
-                                    </div>
-                                @endif
-                            @endforeach
-                        </div>
-                    </x-ui.card>
-                @endforeach
-            </div>
-
-            @if($stats['updated'] > count($stats['samples']))
-                <p class="text-muted small mb-4">
-                    Pokazano pierwsze {{ count($stats['samples']) }} z {{ number_format($stats['updated']) }} zmian.
-                    Zapis obejmie wszystkie w zakresie.
-                </p>
-            @endif
-
-            <div class="d-flex justify-content-end gap-2">
-                <x-ui.button variant="ghost" href="{{ route('system-actions.index') }}">
-                    Anuluj
-                </x-ui.button>
-                <form method="POST" action="{{ route('system-actions.normalize-bank-transaction-fields.apply') }}">
-                    @csrf
-                    @if($dateFrom)
-                        <input type="hidden" name="date_from" value="{{ $dateFrom }}">
-                    @endif
-                    @if($dateTo)
-                        <input type="hidden" name="date_to" value="{{ $dateTo }}">
-                    @endif
+                <div class="d-flex justify-content-end gap-2">
+                    <x-ui.button variant="ghost" href="{{ route('system-actions.index') }}">
+                        Anuluj
+                    </x-ui.button>
                     <x-ui.button
                         variant="warning"
                         type="submit"
-                        onclick="return confirm('Zastosować normalizację na {{ number_format($stats['updated']) }} transakcjach ({{ $periodLabel }})?')"
+                        onclick="return confirm('Zastosować normalizację na zaznaczonych transakcjach?')"
                     >
-                        <i class="bi bi-check2"></i> Zatwierdź i zapisz
+                        <i class="bi bi-check2"></i> Zatwierdź zaznaczone
                     </x-ui.button>
-                </form>
-            </div>
+                </div>
+            </form>
+
+            <script>
+                (function () {
+                    const form = document.getElementById('normalize-apply-form');
+                    if (!form) return;
+                    const master = document.getElementById('normalize-select-all');
+                    const countEl = document.getElementById('normalize-selected-count');
+                    const checks = () => Array.from(form.querySelectorAll('.normalize-tx-check'));
+
+                    const refresh = () => {
+                        const list = checks();
+                        const n = list.filter((c) => c.checked).length;
+                        if (countEl) countEl.textContent = 'Zaznaczono ' + n;
+                        if (master) {
+                            master.checked = n === list.length && list.length > 0;
+                            master.indeterminate = n > 0 && n < list.length;
+                        }
+                    };
+
+                    master?.addEventListener('change', () => {
+                        checks().forEach((c) => { c.checked = master.checked; });
+                        refresh();
+                    });
+                    form.addEventListener('change', (e) => {
+                        if (e.target.classList.contains('normalize-tx-check')) refresh();
+                    });
+
+                    // „Zatwierdź tę” — wyłącz pozostałe checkboxy na czas submitu tej konkretnej.
+                    form.querySelectorAll('button[name="transaction_ids[]"]').forEach((btn) => {
+                        btn.addEventListener('click', () => {
+                            const id = btn.value;
+                            checks().forEach((c) => { c.checked = c.value === id; });
+                            refresh();
+                        });
+                    });
+
+                    refresh();
+                })();
+            </script>
         @endif
     </div>
 </x-app-layout>

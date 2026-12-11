@@ -23,6 +23,7 @@ class BankTransactionFieldNormalizer
      *     updated: int,
      *     dry_run: bool,
      *     by_rule: array<string, int>,
+     *     change_ids: list<int>,
      *     samples: list<array{
      *         id: int,
      *         value_date: string,
@@ -41,16 +42,22 @@ class BankTransactionFieldNormalizer
         ?CarbonInterface $to = null,
         bool $dryRun = false,
         int $sampleLimit = 8,
+        ?array $onlyIds = null,
     ): array {
         $stats = [
             'scanned' => 0,
             'updated' => 0,
             'dry_run' => $dryRun,
             'by_rule' => [],
+            'change_ids' => [],
             'samples' => [],
         ];
 
-        $query = $this->query($from, $to);
+        $onlyIds = $onlyIds === null
+            ? null
+            : array_values(array_unique(array_map('intval', $onlyIds)));
+
+        $query = $this->query($from, $to, $onlyIds);
 
         foreach ($query->cursor() as $tx) {
             /** @var BankTransaction $tx */
@@ -63,6 +70,8 @@ class BankTransactionFieldNormalizer
             foreach ($proposal['rules'] as $rule) {
                 $stats['by_rule'][$rule] = ($stats['by_rule'][$rule] ?? 0) + 1;
             }
+
+            $stats['change_ids'][] = (int) $tx->id;
 
             if (count($stats['samples']) < $sampleLimit) {
                 $before = [];
@@ -437,11 +446,15 @@ class BankTransactionFieldNormalizer
         return null;
     }
 
-    private function query(?CarbonInterface $from, ?CarbonInterface $to): Builder
+    /**
+     * @param  list<int>|null  $onlyIds
+     */
+    private function query(?CarbonInterface $from, ?CarbonInterface $to, ?array $onlyIds = null): Builder
     {
         return BankTransaction::query()
             ->when($from !== null, fn (Builder $q) => $q->whereDate('value_date', '>=', $from->toDateString()))
             ->when($to !== null, fn (Builder $q) => $q->whereDate('value_date', '<=', $to->toDateString()))
+            ->when($onlyIds !== null, fn (Builder $q) => $q->whereIn('id', $onlyIds))
             ->orderBy('id');
     }
 }
