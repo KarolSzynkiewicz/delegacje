@@ -18,8 +18,10 @@ class BankPdfParsersTest extends TestCase
     public function test_credit_agricole_pdf_text_has_rich_counterparty_and_card_place(): void
     {
         $text = file_get_contents(base_path('tests/Fixtures/bank/credit_agricole.pdf.txt'));
-        $statement = (new CreditAgricolePdfParser)->parse($text)[0];
+        $statements = (new CreditAgricolePdfParser)->parse($text);
+        $this->assertCount(2, $statements);
 
+        $statement = $statements[0];
         $this->assertSame('PL62194010763293808700000000', $statement['account_identification']);
         $this->assertSame('PLN', $statement['currency']);
         $this->assertSame('20.00', $statement['opening_balance']);
@@ -37,6 +39,41 @@ class BankPdfParsersTest extends TestCase
         $this->assertSame('RYANAIR TEST', $card['counterparty_name']);
         $this->assertStringContainsString('Płatność kartą', (string) $card['information']);
         $this->assertStringContainsString('Karta:', (string) $card['information']);
+
+        $eur = $statements[1];
+        $this->assertSame('PL91194010763294290900000000', $eur['account_identification']);
+        $this->assertSame('EUR', $eur['currency']);
+        $this->assertSame('1000.00', $eur['opening_balance']);
+        $this->assertSame('750.00', $eur['closing_balance']);
+        $this->assertCount(1, $eur['transactions']);
+        $this->assertSame('DUMMY SUPPLIER', $eur['transactions'][0]['counterparty_name']);
+        $this->assertSame('EUR', $eur['transactions'][0]['currency']);
+    }
+
+    public function test_real_ca_pdf_splits_pln_and_eur_accounts_when_available(): void
+    {
+        $path = storage_path('app/tmp-pdf/ca-dual.pdf');
+        if (! is_readable($path)) {
+            $path = storage_path('app/tmp-pdf/ca2.pdf');
+        }
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF CA (PLN+EUR) niedostępny.');
+        }
+
+        $text = (new PdfTextExtractor)->extract((string) file_get_contents($path));
+        $statements = (new CreditAgricolePdfParser)->parse($text);
+        $this->assertCount(2, $statements);
+
+        $byCurrency = collect($statements)->keyBy('currency');
+        $this->assertTrue($byCurrency->has('PLN'));
+        $this->assertTrue($byCurrency->has('EUR'));
+        $this->assertNotSame(
+            $byCurrency['PLN']['account_identification'],
+            $byCurrency['EUR']['account_identification']
+        );
+        $this->assertGreaterThan(0, count($byCurrency['PLN']['transactions']));
+        $this->assertGreaterThan(0, count($byCurrency['EUR']['transactions']));
+        $this->assertSame('EUR', $byCurrency['EUR']['transactions'][0]['currency']);
     }
 
     public function test_qonto_pdf_text_keeps_merchant_name(): void

@@ -21,3 +21,18 @@ Waluta: PLN
 2026-10-27 Opis operacji: Przelew do ZUS	-100,00 0,00
 Odbiorca: Zakład Ubezpieczeń Społecznych
 Tytuł operacji: Skladka testowa
+SALDO KOŃCOWE	0,00
+Podsumowanie stanu konta 91 1940 1076 3294 2909 0000 0000 z dnia 2026-10-31
+Prowadzonego dla: DUMMY COMPANY SP. Z O.O.
+Pakiet: SONATA Biznes	Wszystkie kwoty w EUR
+Numer wyciągu:
+8
+Operacje na rachunku bieżącym za okres od
+2026-10-01 do 2026-10-31
+Data księgowaniaOpis operacji	Kwota Saldo
+SALDO POCZĄTKOWE	1 000,00
+2026-10-05 Opis operacji: Przelew wychodzący SEPA	-250,00 750,00
+Odbiorca: DUMMY SUPPLIER
+Tytuł operacji: Invoice EUR test
+Identyfikator operacji: eur98765
+SALDO KOŃCOWE	750,00
