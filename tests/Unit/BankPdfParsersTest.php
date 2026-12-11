@@ -288,6 +288,50 @@ class BankPdfParsersTest extends TestCase
         $this->assertSame('DUMMY CLIENT', $in['counterparty_name']);
     }
 
+    public function test_bnp_paribas_business_pdf_parses_nrb_without_iban_label(): void
+    {
+        $text = file_get_contents(base_path('tests/Fixtures/bank/bnp_paribas_business.pdf.txt'));
+        $statement = (new BnpParibasPdfParser)->parse($text)[0];
+
+        $this->assertSame('PL71160014621860639270000007', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertSame('0.00', $statement['opening_balance']);
+        $this->assertSame('129.92', $statement['closing_balance']);
+        $this->assertSame('11/2026/M', $statement['statement_number']);
+        $this->assertCount(3, $statement['transactions']);
+
+        $fee = $statement['transactions'][0];
+        $this->assertSame('D', $fee['debit_credit']);
+        $this->assertSame('4.46', $fee['amount']);
+        $this->assertSame('2026-11-26', $fee['value_date']);
+
+        $zus = $statement['transactions'][1];
+        $this->assertSame('D', $zus['debit_credit']);
+        $this->assertSame('731.86', $zus['amount']);
+        $this->assertStringContainsString('ZAKŁAD UBEZPIECZEŃ', (string) $zus['counterparty_name']);
+
+        $in = $statement['transactions'][2];
+        $this->assertSame('C', $in['debit_credit']);
+        $this->assertSame('2600.00', $in['amount']);
+        $this->assertSame('PL91194010763294290900000000', $in['counterparty_iban']);
+    }
+
+    public function test_real_bnp_business_pdf_when_available_locally(): void
+    {
+        $path = storage_path('app/tmp-pdf/bnp-business.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF BNP Business niedostępny.');
+        }
+
+        $text = (new PdfTextExtractor)->extract((string) file_get_contents($path));
+        $statement = (new BnpParibasPdfParser)->parse($text)[0];
+
+        $this->assertSame('PL71160014621860639270000007', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertCount(7, $statement['transactions']);
+        $this->assertSame('129.92', $statement['closing_balance']);
+    }
+
     public function test_broken_bnp_pdf_recovers_via_ghostscript_when_available(): void
     {
         $path = storage_path('app/tmp-pdf/bnp.pdf');

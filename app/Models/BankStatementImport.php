@@ -95,6 +95,24 @@ class BankStatementImport extends Model
     /**
      * Etykieta w selektorze mapowania: okres, spółka, rachunek, plik.
      */
+    public function formatLabel(): string
+    {
+        return match ($this->format) {
+            self::FORMAT_MT940 => 'MT940',
+            self::FORMAT_BPN_CSV => 'Banque Populaire CSV',
+            self::FORMAT_QONTO_CSV => 'Qonto CSV',
+            self::FORMAT_SG_CSV => 'Société Générale CSV',
+            self::FORMAT_CA_PDF => 'Credit Agricole PDF',
+            self::FORMAT_QONTO_PDF => 'Qonto PDF',
+            self::FORMAT_MBANK_PDF => 'mBank PDF',
+            self::FORMAT_BPN_PDF => 'Banque Populaire PDF',
+            self::FORMAT_SG_PDF => 'Société Générale PDF',
+            self::FORMAT_WISE_PDF => 'Wise PDF',
+            self::FORMAT_BNP_PDF => 'BNP Paribas PDF',
+            default => (string) ($this->format ?: '—'),
+        };
+    }
+
     public function mappingLabel(): string
     {
         $from = $this->opening_balance_date?->format('Y-m-d');

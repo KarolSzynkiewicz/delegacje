@@ -1,0 +1,43 @@
+BNP Paribas Bank Polska Spółka Akcyjna
+ul. Kasprzaka 2, 01-211 Warszawa
+www.bnpparibas.pl
+Wyciąg nr  11/2026/M za miesiąc 11.2026
+Nazwa / Numer rachunku
+RACHUNEK POMOCNICZY (EUR)
+71 1600 1462 1860 6392 7000 0007
+Typ rachunku
+RACHUNEK POMOCNICZY
+SWIFT/BIC
+PPABPLPK
+Nazwa firmy
+DUMMY COMPANY SP. Z O.O
+Numer klienta
+39D4RA
+Lista transakcji
+Saldo początkowe (01.11.2026):0,00 EUR	Uznania:2 600,00 EUR	Liczba transakcji:3
+Saldo końcowe (30.11.2026):129,92 EUR	Obciążenia:2 470,08 EUR
+Lp. Data Kontrahent
+/ Numer rachunku
+Opis
+/ Typ transakcji
+Kwota
+Saldo po transakcji
+1 26.11.2026	OPŁATA ZA RACHUNEK/PAKIET 5632-39D4RA-040
+OPŁATA ZA RACHUNEK/PAKIET
+-4,46 EUR
+129,92 EUR
+2 18.11.2026ZAKŁAD UBEZPIECZEŃ SPOŁECZNYCH ODDZ
+Chmielna 27/33
+26102055900000090280901015
+PRZELEW
+-731,86 EUR
+141,27 EUR
+3 13.11.2026MK-TECHNIC.EU UL.ALEJA GRUNWALDZKA
+56/113 80-241 GDANSK /PL/
+PL91194010763294290900000000
+PRZELEW SEPA OTRZYMANY
+2 600,00 EUR
+2 591,48 EUR
+Niniejszy dokument sporządzono na podstawie art. 7 ust. 1 ustawy.
+Dokument wygenerowany komputerowo, za pomocą systemu bankowości internetowej GOonline Biznes, nie wymaga podpisu ani stempla.
+1 z 1	Wydruk z BNP Paribas Bank Polska S.A.

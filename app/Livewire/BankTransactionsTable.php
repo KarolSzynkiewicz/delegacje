@@ -19,6 +19,8 @@ use App\Services\Bank\BankImportAttemptLogger;
 use App\Services\CostMatchingService;
 use App\Support\AmountSearch;
 use App\Support\CostTaxonomy;
+use App\Support\Export\BankTransactionCsv;
+use App\Support\Export\Csv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -27,6 +29,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Lista wyciągów — inline klasyfikacja cash (kategoria / dotyczy / istotność / FV).
@@ -330,6 +333,35 @@ class BankTransactionsTable extends Component
     {
         $this->period = now()->format('Y-m');
         $this->resetPage();
+    }
+
+    /**
+     * Objęty CSV wybranego miesiąca (value_date) z uwzględnieniem aktywnych filtrów.
+     */
+    public function exportCsv(): StreamedResponse
+    {
+        $user = auth()->user();
+        abort_unless($user !== null && $user->hasPermission('bank-transactions.view'), 403);
+
+        $this->normalizePeriod();
+
+        $query = $this->filteredQuery()
+            ->with([
+                'company:id,name,nip',
+                'bankAccount:id,company_id,name,iban,account_identification,bank_code,currency',
+                'import:id,format,original_filename,statement_number,statement_sequence,imported_at,currency,transaction_reference',
+            ])
+            ->orderBy('value_date')
+            ->orderBy('id');
+
+        $filename = 'wyciagi-'.$this->period.'.csv';
+
+        return Csv::streamDownload(
+            $query,
+            BankTransactionCsv::headers(),
+            fn (BankTransaction $tx): array => BankTransactionCsv::map($tx),
+            $filename,
+        );
     }
 
     public function clearFilters(): void

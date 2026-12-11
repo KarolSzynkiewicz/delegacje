@@ -94,7 +94,7 @@
                 @else
                     <p class="small text-muted mb-3">
                         Wgraj <strong>.sta / .mt940</strong>, <strong>.csv</strong> (BPN / Qonto / SG)
-                        albo <strong>.pdf</strong> (Credit Agricole / mBank / Qonto / BPN / SG / Wise / BNP Paribas).
+                        albo <strong>.pdf</strong> (Credit Agricole / mBank / Qonto / BPN / SG / Wise / BNP Paribas / GOonline Biznes).
                         PDF często ma bogatszy opis niż MT940 (kontrahent, tytuł, miejsce karty).
                         Uszkodzone / zaszyfrowane PDF (SG, BNP) odczytamy przez Ghostscript.
                         CSV bez nagłówka rachunku — import z listy rachunku (Impek).

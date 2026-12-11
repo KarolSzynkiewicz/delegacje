@@ -35,6 +35,18 @@
         <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" title="Następny miesiąc" aria-label="Następny miesiąc">
             <i class="bi bi-chevron-right"></i>
         </button>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary ms-1"
+            wire:click="exportCsv"
+            wire:loading.attr="disabled"
+            title="Eksport CSV operacji z {{ $periodLabel }} (z aktywnymi filtrami)"
+        >
+            <span wire:loading.remove wire:target="exportCsv">
+                <i class="bi bi-download me-1"></i>CSV {{ $period }}
+            </span>
+            <span wire:loading wire:target="exportCsv">Eksportuję…</span>
+        </button>
     </div>
 
     @if(($coverageCompanies ?? collect())->isNotEmpty())
