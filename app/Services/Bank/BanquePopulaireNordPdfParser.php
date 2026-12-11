@@ -44,11 +44,22 @@ class BanquePopulaireNordPdfParser
             $year = (int) $om[3];
         }
 
+        // Tylko główna lista operacji — bez podsumowań i bez „DETAIL DE VOS …” na końcu.
+        $body = $text;
+        if (preg_match(
+            '/TOTAL DES MOUVEMENTS|DETAIL DE VOS MOUVEMENTS SEPA|DETAIL DE VOS PRELEVEMENTS|DETAIL DE VOS VIREMENTS|CREDITDATE DETAIL|DEBITDATE DETAIL/iu',
+            $body,
+            $cut,
+            PREG_OFFSET_CAPTURE
+        )) {
+            $body = substr($body, 0, $cut[0][1]);
+        }
+
         $transactions = [];
         // 01/10 Libellé REF dd/mm dd/mm - 0,79 €
         if (! preg_match_all(
             '/(?P<bd>\d{2}\/\d{2})\s+(?P<label>.+?)\s+(?P<ref>\S+)\s+(?P<od>\d{2}\/\d{2})\s+(?P<vd>\d{2}\/\d{2})\s+(?P<amt>[+-]?\s*[\d\s]+,\d{2})\s*€/u',
-            $text,
+            $body,
             $matches,
             PREG_SET_ORDER
         )) {

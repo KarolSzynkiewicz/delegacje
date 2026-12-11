@@ -35,7 +35,7 @@ class BankStatementImportPreview extends Component
     {
         $this->authorizeImport();
         $pending = $this->pending();
-        if ($pending === null || empty($pending['ready']) || ! filled($pending['content'] ?? null)) {
+        if ($pending === null || empty($pending['ready']) || ! $this->pendingHasContent($pending)) {
             return;
         }
 
@@ -87,7 +87,7 @@ class BankStatementImportPreview extends Component
         $this->formError = null;
 
         $pending = $this->pending();
-        if ($pending === null || empty($pending['ready']) || ! filled($pending['content'] ?? null)) {
+        if ($pending === null || empty($pending['ready']) || ! $this->pendingHasContent($pending)) {
             $this->formError = 'Podgląd wygasł — wgraj plik jeszcze raz.';
 
             return;
@@ -107,13 +107,20 @@ class BankStatementImportPreview extends Component
         }
 
         try {
+            $content = BankStatementImportController::pendingContent($pending);
+            if ($content === null || $content === '') {
+                $this->formError = 'Podgląd wygasł albo plik tymczasowy zniknął — wgraj plik jeszcze raz.';
+
+                return;
+            }
+
             $fallbackId = (int) ($pending['intended_account_id'] ?? 0);
             $fallback = $fallbackId > 0
                 ? BankAccount::query()->find($fallbackId)
                 : null;
 
             $imports = $importer->importString(
-                (string) $pending['content'],
+                $content,
                 $company,
                 auth()->user(),
                 (string) ($pending['filename'] ?? null),
@@ -210,7 +217,7 @@ class BankStatementImportPreview extends Component
             $pending = null;
         }
 
-        if (is_array($pending) && ! empty($pending['ready']) && filled($pending['content'] ?? null)) {
+        if (is_array($pending) && ! empty($pending['ready']) && $this->pendingHasContent($pending)) {
             return $pending;
         }
 
@@ -221,11 +228,40 @@ class BankStatementImportPreview extends Component
 
         $cached = Cache::get(BankStatementImportController::previewCacheKey((int) $userId));
 
-        return is_array($cached) && ! empty($cached['ready']) ? $cached : null;
+        return is_array($cached) && ! empty($cached['ready']) && $this->pendingHasContent($cached)
+            ? $cached
+            : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $pending
+     */
+    private function pendingHasContent(array $pending): bool
+    {
+        $content = BankStatementImportController::pendingContent($pending);
+
+        return $content !== null && $content !== '';
     }
 
     private function forgetPending(): void
     {
+        $pending = null;
+        try {
+            $pending = session(BankStatementImportController::PENDING_SESSION_KEY);
+        } catch (\Throwable) {
+            // Testy Livewire wołają komponent bez middleware sesji.
+        }
+
+        if (! is_array($pending)) {
+            $userId = auth()->id();
+            if ($userId) {
+                $cached = Cache::get(BankStatementImportController::previewCacheKey((int) $userId));
+                $pending = is_array($cached) ? $cached : null;
+            }
+        }
+
+        BankStatementImportController::forgetPendingStorage(is_array($pending) ? $pending : null);
+
         try {
             session()->forget(BankStatementImportController::PENDING_SESSION_KEY);
         } catch (\Throwable) {

@@ -40,13 +40,26 @@ class BankPdfParsersTest extends TestCase
         $statement = (new QontoPdfParser)->parse($text)[0];
 
         $this->assertSame('FR7610000000000000000000001', $statement['account_identification']);
-        $this->assertGreaterThanOrEqual(3, count($statement['transactions']));
+        $this->assertCount(5, $statement['transactions']);
 
         $hotel = $statement['transactions'][0];
         $this->assertSame('DUMMY HOTEL', $hotel['counterparty_name']);
         $this->assertSame('D', $hotel['debit_credit']);
         $this->assertSame('104.00', $hotel['amount']);
         $this->assertStringContainsString('Carte', (string) $hotel['information']);
+
+        // Stopka „Du … au 31/10/2026” + 1/2 nie może ukraść kwoty z kolejnej strony.
+        $auto = collect($statement['transactions'])->first(
+            fn (array $tx) => $tx['counterparty_name'] === 'DUMMY AUTO BASE'
+        );
+        $this->assertNotNull($auto);
+        $this->assertSame('2026-10-08', $auto['value_date']);
+        $this->assertSame('3018.71', $auto['amount']);
+        $this->assertSame([], array_values(array_filter(
+            $statement['transactions'],
+            fn (array $tx) => ($tx['counterparty_name'] ?? '') === '/2026'
+                || str_starts_with((string) ($tx['counterparty_name'] ?? ''), '/')
+        )));
     }
 
     public function test_mbank_pdf_text_keeps_invoice_title(): void

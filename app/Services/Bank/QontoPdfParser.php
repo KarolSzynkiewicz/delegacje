@@ -41,26 +41,17 @@ class QontoPdfParser
 
         $opening = null;
         $closing = null;
-        if (preg_match('/Solde au \d{2}\/\d{2}\s*\t?\+\s*([\d.]+)\s*EUR/u', $text, $om)) {
-            $opening = number_format((float) $om[1], 2, '.', '');
-        }
         if (preg_match_all('/Solde au \d{2}\/\d{2}\s*\t?\+\s*([\d.]+)\s*EUR/u', $text, $oms)) {
             $opening = number_format((float) $oms[1][0], 2, '.', '');
             $closing = number_format((float) $oms[1][array_key_last($oms[1])], 2, '.', '');
         }
 
-        // Wytnij strefę operacji, pomijając stopki reklamowe.
-        $body = $text;
-        if (preg_match('/Date de valeurTransactions\s*Débit Crédit([\s\S]+)/u', $text, $bm)) {
-            $body = $bm[1];
-        }
-        $body = preg_replace('/MK Technic[^\n]*\(FR76[\s\S]*?\d\/\d/u', "\n", $body) ?? $body;
-        $body = preg_replace('/Toutes les cartes[\s\S]*?Qonto SA[\s\S]*?16958\./u', "\n", $body) ?? $body;
+        $body = $this->operationBody($text);
 
         $transactions = [];
-        // Bloki: DD/MM + linie + kwota ± EUR
+        // Data operacji to DD/MM, nie fragment z DD/MM/YYYY w stopce „Du … au …”.
         if (! preg_match_all(
-            '/(?P<d>\d{2}\/\d{2})\s*(?P<body>[\s\S]*?)(?P<amt>[+-]\s*[\d.]+)\s*EUR/u',
+            '/(?<![\d\/])(?P<d>\d{2}\/\d{2})(?!\/\d)[ \t]*(?P<body>[\s\S]*?)(?P<amt>[+-]\s*[\d.]+)\s*EUR/u',
             $body,
             $matches,
             PREG_SET_ORDER
@@ -71,23 +62,37 @@ class QontoPdfParser
         foreach ($matches as $i => $m) {
             [$day, $month] = explode('/', $m['d']);
             try {
-                $valueDate = CarbonImmutable::createFromFormat('Y-m-d', sprintf('%04d-%02d-%02d', $year, (int) $month, (int) $day))
-                    ->toDateString();
+                $valueDate = CarbonImmutable::createFromFormat(
+                    'Y-m-d',
+                    sprintf('%04d-%02d-%02d', $year, (int) $month, (int) $day)
+                )->toDateString();
             } catch (\Throwable) {
                 continue;
             }
 
             $lines = preg_split('/\n+/', trim($m['body'])) ?: [];
-            $lines = array_values(array_filter(array_map('trim', $lines), static fn ($l) => $l !== ''
-                && ! str_starts_with($l, 'Date de valeur')
-                && ! str_contains($l, 'Du 0')
-                && ! preg_match('/^\d\/\d$/', $l)));
+            $lines = array_values(array_filter(array_map('trim', $lines), static function (string $l): bool {
+                if ($l === '') {
+                    return false;
+                }
+                if (str_starts_with($l, 'Date de valeur')) {
+                    return false;
+                }
+                if (preg_match('/^\d+\/\d+$/', $l)) {
+                    return false;
+                }
+                if (str_contains($l, 'Apple Pay') || str_contains($l, 'Qonto SA') || str_contains($l, 'ACPR')) {
+                    return false;
+                }
+                if (preg_match('/^Du\s+\d{2}\/\d{2}\/\d{4}/u', $l)) {
+                    return false;
+                }
+                if (preg_match('/\(FR\d{2}/', $l) && str_contains($l, 'IBAN') === false) {
+                    // Stopka z IBAN w nawiasie, nie kontrahent.
+                    return false;
+                }
 
-            // Odfiltruj przypadkowe dopiski strony.
-            $lines = array_values(array_filter($lines, static function (string $l): bool {
-                return ! str_contains($l, 'Apple Pay')
-                    && ! str_contains($l, 'Qonto SA')
-                    && ! str_contains($l, 'ACPR');
+                return true;
             }));
 
             if ($lines === []) {
@@ -166,5 +171,29 @@ class QontoPdfParser
             'currency' => 'EUR',
             'transactions' => $transactions,
         ]];
+    }
+
+    private function operationBody(string $text): string
+    {
+        $body = $text;
+        if (preg_match('/Date de valeurTransactions\s*Débit Crédit([\s\S]+)/u', $text, $bm)) {
+            $body = $bm[1];
+        }
+
+        // Stopki stron: nazwa + IBAN + okres + „2/3”.
+        $body = preg_replace(
+            '/[^\n]*\(FR\d{2}[\d\s]+\)\s*\n\s*Du\s+\d{2}\/\d{2}\/\d{4}\s+au\s+\d{2}\/\d{2}\/\d{4}\s*\n\s*\d+\s*\/\s*\d+/u',
+            "\n",
+            $body
+        ) ?? $body;
+        $body = preg_replace(
+            '/Du\s+\d{2}\/\d{2}\/\d{4}\s+au\s+\d{2}\/\d{2}\/\d{4}\s*\n\s*\d+\s*\/\s*\d+/u',
+            "\n",
+            $body
+        ) ?? $body;
+        $body = preg_replace('/Toutes les cartes[\s\S]*?Qonto SA[\s\S]*?16958\./u', "\n", $body) ?? $body;
+        $body = preg_replace('/Date de valeurTransactions\s*Débit Crédit/u', "\n", $body) ?? $body;
+
+        return $body;
     }
 }

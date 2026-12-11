@@ -51,6 +51,13 @@ class MbankPdfParser
         }
         $body = preg_replace('/Strona\s*:\s*\d+\s*\/\s*\d+/u', "\n", $body) ?? $body;
         $body = preg_replace('/Data\s*\nksięgowania\s*\nData\s*\noperacji\s*\nOpis operacji\s*Kwota Saldo po\s*\noperacji/u', "\n", $body) ?? $body;
+        $body = preg_replace('/\nSaldo końcowe:.*$/us', "\n", $body) ?? $body;
+        // Nagłówki powtórzone na kolejnych stronach (po numerze strony).
+        $body = preg_replace(
+            '/mBank S\.A\.[\s\S]{0,400}?Elektroniczne zestawienie operacji[^\n]*\n/u',
+            "\n",
+            $body
+        ) ?? $body;
 
         if (! preg_match_all(
             '/(?P<head>(\d{4}-\d{2}-\d{2})(\d{4}-\d{2}-\d{2})([^\n]+))\n(?P<rest>[\s\S]*?)(?=(?:\d{4}-\d{2}-\d{2}\d{4}-\d{2}-\d{2})|\z)/u',
@@ -69,10 +76,11 @@ class MbankPdfParser
             $rest = trim($m['rest']);
 
             // Ostatnia linia z kwotą i saldem (bez \n w kwocie — [\d ] nie \s).
-            if (! preg_match('/(-?[0-9 ]+,\d{2}) +(-?[0-9 ]+,\d{2}) *$/u', $rest, $money)) {
-                if (preg_match('/^(.+?)\t(-?[0-9 ]+,\d{2}) +(-?[0-9 ]+,\d{2})$/u', $typeLine, $tm)) {
+            // Czasem brak salda (urwanie na końcu strony) — wystarczy sama kwota.
+            if (! preg_match('/(-?[0-9 ]+,\d{2})(?: +(-?[0-9 ]+,\d{2}))? *$/u', $rest, $money)) {
+                if (preg_match('/^(.+?)\t(-?[0-9 ]+,\d{2})(?: +(-?[0-9 ]+,\d{2}))?$/u', $typeLine, $tm)) {
                     $typeLine = trim($tm[1]);
-                    $money = [1 => $tm[2], 2 => $tm[3]];
+                    $money = [1 => $tm[2], 2 => $tm[3] ?? null];
                     $rest = '';
                 } else {
                     continue;

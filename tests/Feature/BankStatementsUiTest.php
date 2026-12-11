@@ -155,6 +155,12 @@ MT;
             ])
             ->assertRedirect(route('bank-statements.import', ['company' => $company->id]));
 
+        $pending = $staged->getSession()->get(BankStatementImportController::PENDING_SESSION_KEY);
+        $this->assertIsArray($pending);
+        $this->assertArrayHasKey('storage_path', $pending);
+        $this->assertArrayNotHasKey('content', $pending);
+        Storage::disk('local')->assertExists($pending['storage_path']);
+
         $this->actingAs($admin)
             ->get(route('bank-statements.import', ['company' => $company->id]))
             ->assertOk()
@@ -167,6 +173,46 @@ MT;
 
         $this->assertSame(1, BankTransaction::count());
         $this->assertSame(1, BankAccount::count());
+        Storage::disk('local')->assertMissing($pending['storage_path']);
+    }
+
+    public function test_unsupported_file_shows_visible_error_on_import_page(): void
+    {
+        Storage::fake('local');
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)
+            ->from(route('bank-statements.import'))
+            ->post(route('bank-statements.store'), [
+                'mt940_file' => UploadedFile::fake()->createWithContent('x.sta', 'to nie jest wyciąg'),
+            ]);
+
+        $response
+            ->assertRedirect(route('bank-statements.import'))
+            ->assertSessionHasErrors(['mt940_file']);
+
+        $this->assertStringContainsString(
+            'Nieobsługiwany format',
+            (string) session('errors')->first('mt940_file')
+        );
+
+        $this->actingAs($admin)
+            ->get(route('bank-statements.import'))
+            ->assertOk()
+            ->assertSee('Nieobsługiwany format', false);
+    }
+
+    public function test_pending_content_roundtrip_preserves_null_bytes_on_disk(): void
+    {
+        Storage::fake('local');
+        $path = 'bank-import-pending/binary-test.bin';
+        $binary = "%PDF-1.4\0\0BINARY".random_bytes(32);
+        Storage::disk('local')->put($path, $binary);
+
+        $this->assertSame(
+            $binary,
+            BankStatementImportController::pendingContent(['storage_path' => $path])
+        );
     }
 
     public function test_preview_can_correct_title_and_add_a_manual_row(): void

@@ -17,6 +17,16 @@ Cashback - Test
 05/10 DUMMY CLIENT
 Facture 1
 + 3720.00 EUR
+Dummy Company(FR76 1000 0000 0000 0000 0000 001)
+Du 01/10/2026 au 31/10/2026
+1/2
+Date de valeurTransactions	Débit Crédit
+08/10 DUMMY AUTO BASE
+Facture no 01/10/2026
+- 3018.71 EUR
 31/10	DUMMY SHOP
 Carte **7200
 - 859.00 EUR
+Dummy Company(FR76 1000 0000 0000 0000 0000 001)
+Du 01/10/2026 au 31/10/2026
+2/2

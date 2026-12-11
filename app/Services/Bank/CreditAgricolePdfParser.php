@@ -53,16 +53,23 @@ class CreditAgricolePdfParser
             $statementNumber = $nm[1];
         }
 
-        // Usuń stopki CA powtarzane na stronach.
+        // Usuń stopki CA powtarzane na stronach — limit długości, żeby urwany footer
+        // nie „zjadł” operacji z kolejnych stron aż do następnego Regon.
         $clean = preg_replace(
-            '/DOKUMENT SPORZĄDZONY ELEKTRONICZNIE,[\s\S]*?Regon:\s*\d+\./u',
+            '/DOKUMENT SPORZĄDZONY ELEKTRONICZNIE,[\s\S]{0,1200}?Regon:\s*\d+\./u',
             "\n",
             $text
         ) ?? $text;
+        $clean = preg_replace(
+            '/DOKUMENT SPORZĄDZONY ELEKTRONICZNIE,[^\n]*(?:\n[^\n]{0,200}){0,8}/u',
+            "\n",
+            $clean
+        ) ?? $clean;
 
         $transactions = [];
+        // Kwota bywa w tej samej linii co opis albo 1–2 linie niżej (np. „Walutowa EUR”).
         if (! preg_match_all(
-            '/(\d{4}-\d{2}-\d{2})\s+Opis operacji:\s*(.+?)\s+(-?[\d\s]+,\d{2})(?:\s+(-?[\d\s]+,\d{2}))?(?=\n|$)/u',
+            '/(\d{4}-\d{2}-\d{2})\s+Opis operacji:\s*(.+?)(?:\n(?!\d{4}-\d{2}-\d{2}\s+Opis operacji:)[^\n]*){0,3}?\s+(-?[\d\s]+,\d{2})(?:\s+(-?[\d\s]+,\d{2}))?(?=\n|$)/u',
             $clean,
             $matches,
             PREG_OFFSET_CAPTURE | PREG_SET_ORDER
@@ -76,7 +83,10 @@ class CreditAgricolePdfParser
             $block = trim(substr($clean, $start, $end - $start));
 
             $date = $m[1][0];
-            $opis = trim($m[2][0]);
+            $opisRaw = trim($m[2][0]);
+            $opis = trim(explode("\n", $opisRaw)[0] ?? $opisRaw);
+            // Odfiltruj kwoty przypadkiem złapane w opis przy układzie wieloliniowym.
+            $opis = trim(preg_replace('/\s+-?[\d\s]+,\d{2}(?:\s+-?[\d\s]+,\d{2})?$/u', '', $opis) ?? $opis);
             $amountSigned = BankAmount::signed($m[3][0]);
             $debitCredit = $amountSigned < 0 ? 'D' : 'C';
             $amount = number_format(abs($amountSigned), 2, '.', '');

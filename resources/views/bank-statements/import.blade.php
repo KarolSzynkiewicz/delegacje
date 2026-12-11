@@ -20,6 +20,10 @@
     @if (session('warning'))
         <x-ui.alert variant="warning" dismissible class="mb-3">{{ session('warning') }}</x-ui.alert>
     @endif
+    @if (session('error'))
+        <x-ui.alert variant="danger" dismissible class="mb-3">{{ session('error') }}</x-ui.alert>
+    @endif
+    <x-ui.errors />
     @if(! empty($pending['account_notice']))
         <x-ui.alert variant="warning" class="mb-3">{{ $pending['account_notice'] }}</x-ui.alert>
     @endif

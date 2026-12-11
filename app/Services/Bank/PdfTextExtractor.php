@@ -22,7 +22,12 @@ class PdfTextExtractor
 
         try {
             $pdf = ($this->parser ?? new SmalotParser)->parseContent($binary);
-            $text = $pdf->getText();
+            // Strona po stronie — pełniejszy tekst niż pojedyncze getText() przy wielostronicowych wyciągach.
+            $chunks = [];
+            foreach ($pdf->getPages() as $page) {
+                $chunks[] = $page->getText();
+            }
+            $text = $chunks !== [] ? implode("\n", $chunks) : $pdf->getText();
         } catch (\Throwable $e) {
             $msg = $e->getMessage();
             if (stripos($msg, 'secured') !== false || stripos($msg, 'encrypted') !== false) {
