@@ -29,6 +29,8 @@ class BankStatementDetector
 
     public const FORMAT_WISE_PDF = 'wise_pdf';
 
+    public const FORMAT_BNP_PDF = 'bnp_pdf';
+
     public function __construct(
         private readonly PdfTextExtractor $pdfExtractor = new PdfTextExtractor,
     ) {}
@@ -113,8 +115,15 @@ class BankStatementDetector
             return self::FORMAT_WISE_PDF;
         }
 
+        if (stripos($text, 'BNP Paribas') !== false
+            || stripos($text, 'PPABPLPK') !== false
+            || (preg_match('/Wyci[aą]g bankowy nr/iu', $text)
+                && (stripos($text, 'NRB') !== false || stripos($text, 'Saldo księgowe') !== false))) {
+            return self::FORMAT_BNP_PDF;
+        }
+
         throw new InvalidArgumentException(
-            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale, Wise.'
+            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale, Wise, BNP Paribas.'
         );
     }
 

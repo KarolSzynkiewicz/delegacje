@@ -2,7 +2,9 @@
 
 namespace Tests\Unit;
 
+use App\Models\BankAccount;
 use App\Services\Bank\BanquePopulaireNordPdfParser;
+use App\Services\Bank\BnpParibasPdfParser;
 use App\Services\Bank\CreditAgricolePdfParser;
 use App\Services\Bank\MbankPdfParser;
 use App\Services\Bank\PdfTextExtractor;
@@ -98,7 +100,11 @@ class BankPdfParsersTest extends TestCase
         $text = file_get_contents(base_path('tests/Fixtures/bank/societe_generale.pdf.txt'));
         $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
 
-        $this->assertSame('30003007950002200299649', $statement['account_identification']);
+        $this->assertSame('FR7630003007950002200299649', $statement['account_identification']);
+        $this->assertSame(
+            'FR7630003007950002200299649',
+            BankAccount::frenchIbanFromRib('30003 00795 00022002996 49')
+        );
         $this->assertSame('2739.64', $statement['opening_balance']);
         $this->assertSame('5130.17', $statement['closing_balance']);
         $this->assertCount(4, $statement['transactions']);
@@ -184,6 +190,52 @@ class BankPdfParsersTest extends TestCase
         $statement = (new WisePdfParser)->parse($text)[0];
 
         $this->assertSame('BE64905263107352', $statement['account_identification']);
+        $this->assertGreaterThanOrEqual(20, count($statement['transactions']));
+        $this->assertSame('EUR', $statement['currency']);
+    }
+
+    public function test_bnp_paribas_pdf_text_parses_ops(): void
+    {
+        $text = file_get_contents(base_path('tests/Fixtures/bank/bnp_paribas.pdf.txt'));
+        $statement = (new BnpParibasPdfParser)->parse($text)[0];
+
+        $this->assertSame('PL79160011141856214500000003', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertSame('3382.44', $statement['opening_balance']);
+        $this->assertSame('17486.44', $statement['closing_balance']);
+        $this->assertCount(3, $statement['transactions']);
+
+        $card = $statement['transactions'][0];
+        $this->assertSame('D', $card['debit_credit']);
+        $this->assertSame('496.00', $card['amount']);
+        $this->assertSame('2026-11-02', $card['value_date']);
+
+        $out = $statement['transactions'][1];
+        $this->assertSame('D', $out['debit_credit']);
+        $this->assertSame('400.00', $out['amount']);
+        $this->assertSame('JAN KOWALSKI', $out['counterparty_name']);
+
+        $in = $statement['transactions'][2];
+        $this->assertSame('C', $in['debit_credit']);
+        $this->assertSame('15000.00', $in['amount']);
+        $this->assertSame('DUMMY CLIENT', $in['counterparty_name']);
+    }
+
+    public function test_broken_bnp_pdf_recovers_via_ghostscript_when_available(): void
+    {
+        $path = storage_path('app/tmp-pdf/bnp.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF BNP niedostępny.');
+        }
+
+        $binary = file_get_contents($path);
+        $this->assertNotFalse($binary);
+
+        $text = (new PdfTextExtractor)->extract($binary);
+        $this->assertStringContainsString('BNP Paribas', $text);
+
+        $statement = (new BnpParibasPdfParser)->parse($text)[0];
+        $this->assertSame('PL79160011141856214500000003', $statement['account_identification']);
         $this->assertGreaterThanOrEqual(20, count($statement['transactions']));
         $this->assertSame('EUR', $statement['currency']);
     }

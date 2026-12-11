@@ -1,0 +1,41 @@
+Wygenerowano 07.12.2026
+Wyciąg bankowy nr 00067-2026-1 z dnia 01.12.2026
+Za okres 01.11.2026 - 30.11.2026
+Dane klienta Numer 393PVD
+DUMMY COMPANY
+Lootsa 5
+Tallinn
+Estonia
+Numer rachunku NRB 79 1600 1114 1856 2145 0000 0003
+IBAN PL79 1600 1114 1856 2145 0000 0003
+Typ rachunku Rachunek pomocniczy nierezydent
+Waluta rachunku EUR
+BIC/SWIFT PPABPLPKXXX
+Data Data waluty Rodzaj oraz szczegóły operacji Kwota Saldo
+księgowania operacji po operacji
+02.11.2026 02.11.2026 TRANS.BEZGOT. KARTĄ DEBET. -496,00 2 886,44
+557453------4592
+ROBERT KOWALSKI TALLINN
+NEXA.TAX- NEXA TAX EST
+496,00 EUR 2026-11-01
+PSD3488347212043
+06.11.2026 06.11.2026 PRZELEW SEPA WYSŁANY -400,00 2 486,44
+1/JAN KOWALSKI
+3/LT
+LT63 3250 0709 8977 2624
+Proforma invoice no. P2/10/2026
+CEN2611060371912
+09.11.2026 09.11.2026 PRZELEW SEPA INST OTRZYMANY 15 000,00 17 486,44
+1/DUMMY CLIENT
+2/66 Avenue des Champs Elysees
+3/FR/Paris 75008
+FR7616958000014502419368871
+Acompte Facture 1/08/2026
+CENT61109H003885
+Obciążenia -896,00
+Uznania 15 000,00
+Saldo księgowe otwarcia 3 382,44
+Saldo księgowe zamknięcia 17 486,44
+BNP Paribas Bank Polska Spółka Akcyjna
+www.bnpparibas.pl
+Strona 1 z 1

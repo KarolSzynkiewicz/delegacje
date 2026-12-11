@@ -77,6 +77,26 @@ class BankAccount extends Model
         return strtoupper(preg_replace('/\s+/', '', trim($value)) ?? '');
     }
 
+    /**
+     * Francuski RIB (23 cyfry: banque+agence+compte+clé) → IBAN FR….
+     */
+    public static function frenchIbanFromRib(string $rib): ?string
+    {
+        $digits = preg_replace('/\D+/', '', $rib) ?? '';
+        if (strlen($digits) !== 23) {
+            return null;
+        }
+
+        // FR00 → 15 27 00; checksum = 98 − (BBAN+FR00 mod 97)
+        $checkString = $digits.'152700';
+        $mod = 0;
+        for ($i = 0, $n = strlen($checkString); $i < $n; $i++) {
+            $mod = (10 * $mod + (int) $checkString[$i]) % 97;
+        }
+
+        return sprintf('FR%02d%s', 98 - $mod, $digits);
+    }
+
     public static function guessBankCodeFromIban(?string $iban): ?string
     {
         $id = self::normalizeAccountId((string) $iban);

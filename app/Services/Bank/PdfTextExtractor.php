@@ -7,8 +7,8 @@ use Smalot\PdfParser\Parser as SmalotParser;
 use Symfony\Component\Process\Process;
 
 /**
- * Wyciąga tekst z PDF wyciągu (smalot/pdfparser).
- * Zaszyfrowane PDF (np. Société Générale) odblokowuje Ghostscriptem, gdy jest dostępny.
+ * Wyciąga tekst z PDF wyciągu.
+ * Smalot najpierw; przy błędach (np. uszkodzone xref / szyfrowanie) — Ghostscript.
  */
 class PdfTextExtractor
 {
@@ -22,26 +22,50 @@ class PdfTextExtractor
             throw new InvalidArgumentException('Plik nie wygląda na PDF.');
         }
 
+        $lastError = null;
+
         try {
-            return $this->extractFromBinary($binary);
+            $text = $this->extractWithSmalot($binary);
+            if ($text !== '') {
+                return $text;
+            }
         } catch (\Throwable $e) {
-            if (! $this->looksEncrypted($binary, $e)) {
-                throw $this->wrapParseError($e);
+            $lastError = $e;
+        }
+
+        if ($this->ghostscriptAvailable()) {
+            // rewrite+smalot: zaszyfrowane SG; txtwrite: uszkodzone xref / zła kodowanie (BNP).
+            $rewrittenText = null;
+            $rewritten = $this->rewriteWithGhostscript($binary);
+            if ($rewritten !== null) {
+                try {
+                    $text = $this->extractWithSmalot($rewritten);
+                    if ($text !== '') {
+                        $rewrittenText = $this->fixEncoding($text);
+                        if (! $this->looksCorrupted($rewrittenText)) {
+                            return $rewrittenText;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    $lastError = $e;
+                }
             }
 
-            $unlocked = $this->unlockWithGhostscript($binary);
-            if ($unlocked === null) {
-                throw new InvalidArgumentException(
-                    'Ten PDF jest zaszyfrowany. Zainstaluj Ghostscript (gs) na serwerze albo wgraj CSV / odblokowany PDF.'
-                );
+            $fromGs = $this->extractWithGhostscriptTxt($binary);
+            if ($fromGs !== null && trim($fromGs) !== '') {
+                return $this->normalizeWhitespace($fromGs);
             }
 
-            try {
-                return $this->extractFromBinary($unlocked);
-            } catch (\Throwable $inner) {
-                throw $this->wrapParseError($inner);
+            if ($rewrittenText !== null && $rewrittenText !== '') {
+                return $rewrittenText;
             }
         }
+
+        if ($lastError !== null) {
+            throw $this->wrapParseError($lastError);
+        }
+
+        throw new InvalidArgumentException('PDF nie zawiera tekstu do odczytu (możliwy skan — wtedy potrzebny OCR).');
     }
 
     public function isPdf(string $content): bool
@@ -49,7 +73,7 @@ class PdfTextExtractor
         return str_starts_with(ltrim($content), '%PDF');
     }
 
-    private function extractFromBinary(string $binary): string
+    private function extractWithSmalot(string $binary): string
     {
         $pdf = ($this->parser ?? new SmalotParser)->parseContent($binary);
         $chunks = [];
@@ -57,33 +81,14 @@ class PdfTextExtractor
             $chunks[] = $page->getText();
         }
         $text = $chunks !== [] ? implode("\n", $chunks) : $pdf->getText();
-        $text = str_replace(["\r\n", "\r"], "\n", $text);
-        $text = trim($text);
-        if ($text === '') {
-            throw new InvalidArgumentException('PDF nie zawiera tekstu do odczytu (możliwy skan — wtedy potrzebny OCR).');
-        }
 
-        return $text;
+        return $this->normalizeWhitespace($text);
     }
 
-    private function looksEncrypted(string $binary, \Throwable $e): bool
+    private function rewriteWithGhostscript(string $binary): ?string
     {
-        $msg = $e->getMessage();
-        if (stripos($msg, 'secured') !== false || stripos($msg, 'encrypted') !== false) {
-            return true;
-        }
-
-        return (bool) preg_match('/\/Encrypt\b/', $binary);
-    }
-
-    private function unlockWithGhostscript(string $binary): ?string
-    {
-        if (! $this->ghostscriptAvailable()) {
-            return null;
-        }
-
-        $in = tempnam(sys_get_temp_dir(), 'pdfenc');
-        $out = tempnam(sys_get_temp_dir(), 'pdfdec');
+        $in = tempnam(sys_get_temp_dir(), 'pdfin');
+        $out = tempnam(sys_get_temp_dir(), 'pdfout');
         if ($in === false || $out === false) {
             return null;
         }
@@ -93,16 +98,12 @@ class PdfTextExtractor
             @unlink($out);
 
             $process = new Process([
-                'gs',
-                '-q',
-                '-dNOPAUSE',
-                '-dBATCH',
-                '-dSAFER',
+                'gs', '-q', '-dNOPAUSE', '-dBATCH', '-dSAFER',
                 '-sDEVICE=pdfwrite',
                 '-sOutputFile='.$out,
                 $in,
             ]);
-            $process->setTimeout(60);
+            $process->setTimeout(90);
             $process->run();
 
             if (! $process->isSuccessful() || ! is_readable($out) || filesize($out) < 100) {
@@ -112,6 +113,43 @@ class PdfTextExtractor
             $unlocked = file_get_contents($out);
 
             return is_string($unlocked) && str_starts_with(ltrim($unlocked), '%PDF') ? $unlocked : null;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            @unlink($in);
+            @unlink($out);
+        }
+    }
+
+    private function extractWithGhostscriptTxt(string $binary): ?string
+    {
+        $in = tempnam(sys_get_temp_dir(), 'pdfin');
+        $out = tempnam(sys_get_temp_dir(), 'pdftxt');
+        if ($in === false || $out === false) {
+            return null;
+        }
+
+        try {
+            file_put_contents($in, $binary);
+            @unlink($out);
+
+            $process = new Process([
+                'gs', '-q', '-dNOPAUSE', '-dBATCH', '-dSAFER',
+                '-sDEVICE=txtwrite',
+                '-sOutputFile='.$out,
+                $in,
+            ]);
+            $process->setTimeout(90);
+            $process->run();
+
+            // txtwrite potrafi zwrócić kod != 0 przy ostrzeżeniu, a plik i tak jest OK.
+            if (! is_readable($out) || filesize($out) < 20) {
+                return null;
+            }
+
+            $text = file_get_contents($out);
+
+            return is_string($text) ? $text : null;
         } catch (\Throwable) {
             return null;
         } finally {
@@ -132,6 +170,46 @@ class PdfTextExtractor
         $available = $process->isSuccessful() && trim($process->getOutput()) !== '';
 
         return $available;
+    }
+
+    private function normalizeWhitespace(string $text): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $text = str_replace("\u{00A0}", ' ', $text);
+
+        return trim($text);
+    }
+
+    private function fixEncoding(string $text): string
+    {
+        if (mb_check_encoding($text, 'UTF-8') && preg_match('/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/u', $text)) {
+            return $text;
+        }
+
+        foreach (['Windows-1250', 'CP1250', 'ISO-8859-2', 'Windows-1252'] as $from) {
+            $converted = @iconv($from, 'UTF-8//IGNORE', $text);
+            if (is_string($converted) && $converted !== '' && preg_match('/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/u', $converted)) {
+                return $converted;
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Heurystyka: CP1250 odczytany jako Latin-1 (Wyciąg → Wyci¹g) albo sklejone słowa z txtwrite.
+     */
+    private function looksCorrupted(string $text): bool
+    {
+        if (preg_match('/Wyci¹g|ksiêgowe|zamkniêcia|Obci¹¿enia|Szczegó³y/u', $text)) {
+            return true;
+        }
+
+        if (preg_match('/RELEVÉDECOMPTE|SOLDEPRÉCÉDENT|Naturedel/u', $text)) {
+            return true;
+        }
+
+        return false;
     }
 
     private function wrapParseError(\Throwable $e): InvalidArgumentException

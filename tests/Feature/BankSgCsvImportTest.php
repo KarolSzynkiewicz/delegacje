@@ -40,4 +40,32 @@ class BankSgCsvImportTest extends TestCase
         $this->assertTrue((bool) $again[0]->getAttribute('skipped_duplicate_file'));
         $this->assertSame(1, BankStatementImport::count());
     }
+
+    public function test_find_account_matches_french_rib_to_stored_iban(): void
+    {
+        $company = Company::create(['name' => 'Dummy Co', 'nip' => '5265877635']);
+        $iban = 'FR7630003007950002200299649';
+        $account = BankAccount::create([
+            'company_id' => $company->id,
+            'name' => 'SG EUR',
+            'account_identification' => $iban,
+            'iban' => $iban,
+            'bank_code' => 'sg',
+            'currency' => 'EUR',
+            'is_active' => true,
+        ]);
+
+        $importer = app(Mt940Importer::class);
+
+        $this->assertTrue($account->is(
+            $importer->findAccountByIdentification('30003007950002200299649')
+        ));
+        $this->assertTrue($account->is(
+            $importer->findAccountByIdentification($iban)
+        ));
+        $this->assertSame(
+            $iban,
+            BankAccount::frenchIbanFromRib('30003 00795 00022002996 49')
+        );
+    }
 }

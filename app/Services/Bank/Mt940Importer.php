@@ -30,6 +30,7 @@ class Mt940Importer
         private readonly BanquePopulaireNordPdfParser $bpnPdfParser,
         private readonly SocieteGeneralePdfParser $sgPdfParser,
         private readonly WisePdfParser $wisePdfParser,
+        private readonly BnpParibasPdfParser $bnpPdfParser,
         private readonly PdfTextExtractor $pdfExtractor,
         private readonly BankStatementDetector $detector,
         private readonly BankTransactionMatcher $matcher,
@@ -270,13 +271,14 @@ class Mt940Importer
             return $found;
         }
 
-        // CSV FR: numer rachunku krajowy vs pełny IBAN FR… (bank+agence+compte+clé).
-        if (preg_match('/^\d{10,14}$/', $id)) {
+        // FR: krajowy numer / RIB (10–23 cyfry) vs pełny IBAN FR… przechowywany w spółce.
+        if (preg_match('/^\d{10,23}$/', $id)) {
             return BankAccount::query()
                 ->with('company:id,name')
                 ->where(function ($q) use ($id) {
-                    $q->where('iban', 'like', 'FR%'.$id.'%')
-                        ->orWhere('account_identification', 'like', '%'.$id.'%');
+                    $q->where('iban', 'like', 'FR%'.$id)
+                        ->orWhere('iban', 'like', 'FR%'.$id.'%')
+                        ->orWhere('account_identification', 'like', '%'.$id);
                 })
                 ->first();
         }
@@ -311,6 +313,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_BPN_PDF => BankStatementImport::FORMAT_BPN_PDF,
             BankStatementDetector::FORMAT_SG_PDF => BankStatementImport::FORMAT_SG_PDF,
             BankStatementDetector::FORMAT_WISE_PDF => BankStatementImport::FORMAT_WISE_PDF,
+            BankStatementDetector::FORMAT_BNP_PDF => BankStatementImport::FORMAT_BNP_PDF,
             default => BankStatementImport::FORMAT_MT940,
         };
         $decisionsByFp = collect($previewDecisions)->keyBy(fn (array $row) => (string) ($row['fingerprint'] ?? ''));
@@ -351,6 +354,7 @@ class Mt940Importer
                     BankStatementImport::FORMAT_CA_PDF => ['code' => 'ca', 'name' => 'Credit Agricole'],
                     BankStatementImport::FORMAT_MBANK_PDF => ['code' => 'mbank', 'name' => 'mBank'],
                     BankStatementImport::FORMAT_WISE_PDF => ['code' => 'wise', 'name' => 'Wise'],
+                    BankStatementImport::FORMAT_BNP_PDF => ['code' => 'paribas', 'name' => 'BNP Paribas'],
                     default => null,
                 };
                 if ($bankLabel !== null
@@ -635,6 +639,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_BPN_PDF => $this->bpnPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_SG_PDF => $this->sgPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_WISE_PDF => $this->wisePdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_BNP_PDF => $this->bnpPdfParser->parse($this->pdfExtractor->extract($content)),
             default => $this->parser->parse($content),
         };
 

@@ -203,14 +203,20 @@ class SocieteGeneralePdfParser
 
     private function extractAccountId(string $text): string
     {
+        if (preg_match('/IBAN\s*:\s*(FR[\d\s]+)/i', $text, $m)) {
+            return BankAccount::normalizeAccountId($m[1]);
+        }
+
+        // Nagłówek PDF: „n° 30003 00795 00022002996 49” (RIB bez FR+klucza IBAN).
         if (preg_match('/n[°º]?\s*((?:\d{5}\s*){2}\d{11}\s*\d{2})/iu', $text, $m)) {
             $digits = preg_replace('/\D+/', '', $m[1]) ?? '';
+            if (strlen($digits) === 23) {
+                return BankAccount::frenchIbanFromRib($digits)
+                    ?? BankAccount::normalizeAccountId($digits);
+            }
             if (strlen($digits) >= 21) {
                 return BankAccount::normalizeAccountId($digits);
             }
-        }
-        if (preg_match('/IBAN\s*:\s*(FR[\d\s]+)/i', $text, $m)) {
-            return BankAccount::normalizeAccountId($m[1]);
         }
 
         return '';
