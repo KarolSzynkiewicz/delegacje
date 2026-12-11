@@ -14,6 +14,8 @@ use Livewire\Component;
 
 class BankStatementImportPreview extends Component
 {
+    public const TITLE_MAX = 255;
+
     public string $filename = '';
 
     public string $companyName = '';
@@ -40,7 +42,10 @@ class BankStatementImportPreview extends Component
         }
 
         $this->filename = (string) ($pending['filename'] ?? 'wyciag.mt940');
-        $this->rows = array_values($pending['rows'] ?? []);
+        $this->rows = array_map(
+            fn (array $row) => $this->clampPreviewRow($row),
+            array_values($pending['rows'] ?? [])
+        );
         $this->accounts = array_values($pending['accounts'] ?? []);
         $this->companyName = (string) (Company::query()->whereKey($pending['company_id'] ?? 0)->value('name') ?? '');
         $this->loaded = true;
@@ -185,6 +190,10 @@ class BankStatementImportPreview extends Component
             'newCount' => $this->statusCount('new'),
             'sameCount' => $this->statusCount('same'),
             'enrichCount' => $this->statusCount('enrich'),
+            'truncatedCount' => collect($this->rows)->filter(
+                fn (array $row) => ! empty($row['title_truncated'])
+                    || mb_strlen((string) ($row['suggested'] ?? '')) > self::TITLE_MAX
+            )->count(),
             'severalAccounts' => collect($this->rows)->pluck('account_identification')->unique()->count() > 1
                 || count($this->accounts) > 1,
             'confirmLabel' => $this->confirmLabel(),
@@ -276,10 +285,8 @@ class BankStatementImportPreview extends Component
 
     private function validateEdits(): ?string
     {
-        foreach ($this->rows as $row) {
-            if (mb_strlen(trim((string) ($row['title'] ?? ''))) > 255) {
-                return 'Tytuł może mieć najwyżej 255 znaków.';
-            }
+        foreach ($this->rows as $i => $row) {
+            $this->rows[$i] = $this->clampPreviewRow($row);
         }
 
         $allowed = collect($this->accounts)->pluck('account_identification')
@@ -300,12 +307,49 @@ class BankStatementImportPreview extends Component
             if ($this->normalizeAmount((string) ($row['amount'] ?? '')) === null) {
                 return 'Podaj kwotę dopisanej operacji (wiersz '.($index + 1).').';
             }
-            if (mb_strlen(trim((string) ($row['title'] ?? ''))) > 255) {
-                return 'Tytuł może mieć najwyżej 255 znaków.';
-            }
+            $this->manual[$index]['title'] = $this->clampTitle((string) ($row['title'] ?? ''));
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function clampPreviewRow(array $row): array
+    {
+        $title = (string) ($row['title'] ?? '');
+        $suggested = (string) ($row['suggested'] ?? '');
+        if ($suggested === '' && mb_strlen(trim($title)) > self::TITLE_MAX) {
+            $suggested = trim($title);
+            $row['suggested'] = $suggested;
+        }
+
+        $clamped = $this->clampTitle($title);
+        if ($clamped !== trim($title)) {
+            $row['title_truncated'] = true;
+        }
+        $row['title'] = $clamped;
+
+        $original = (string) ($row['original'] ?? '');
+        if (mb_strlen(trim($original)) > self::TITLE_MAX) {
+            $row['original'] = $this->clampTitle($original);
+            $row['title_truncated'] = true;
+        }
+
+        if (mb_strlen(trim($suggested)) > self::TITLE_MAX) {
+            $row['title_truncated'] = true;
+        }
+
+        return $row;
+    }
+
+    private function clampTitle(string $title): string
+    {
+        $title = trim($title);
+
+        return $title === '' ? '' : mb_substr($title, 0, self::TITLE_MAX);
     }
 
     /**

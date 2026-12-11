@@ -16,6 +16,9 @@
                         @if($enrichCount > 0)
                             · <span style="color:#60a5fa;">{{ $enrichCount }} {{ $enrichCount === 1 ? 'propozycja wzbogacenia' : 'propozycje wzbogacenia' }}</span>
                         @endif
+                        @if($truncatedCount > 0)
+                            · <span style="color:#fbbf24;">{{ $truncatedCount }} {{ $truncatedCount === 1 ? 'tytuł ucięty' : 'tytułów uciętych' }} do 255</span>
+                        @endif
                     </div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="addManual">
@@ -65,14 +68,32 @@
                                     @endif
                                 </td>
                                 <td>
+                                    @php
+                                        $titleTruncated = ! empty($row['title_truncated'])
+                                            || mb_strlen((string) ($row['suggested'] ?? '')) > 255;
+                                    @endphp
                                     <input type="text"
                                            class="form-control form-control-sm"
                                            maxlength="255"
                                            placeholder="Tytuł operacji"
                                            wire:model="rows.{{ $i }}.title"
-                                           @disabled($status === 'same')>
+                                           @disabled($status === 'same')
+                                           @style([
+                                               'border-color:#fbbf24' => $titleTruncated,
+                                               'box-shadow:0 0 0 .15rem rgba(251,191,36,.18)' => $titleTruncated,
+                                           ])>
+                                    @if($titleTruncated)
+                                        <div class="mt-1" style="font-size:.68rem;color:#fbbf24;">
+                                            Tytuł ucięty do 255 znaków
+                                            @if(mb_strlen((string) ($row['suggested'] ?? '')) > 255)
+                                                <span class="text-muted">· poniżej pełny tekst z wyciągu</span>
+                                            @endif
+                                        </div>
+                                    @endif
                                     @if(($row['suggested'] ?? '') !== '' && ($row['suggested'] ?? '') !== ($row['title'] ?? ''))
-                                        <div class="text-muted mt-1" style="font-size:.68rem;">Z wyciągu: {{ $row['suggested'] }}</div>
+                                        <div class="text-muted mt-1" style="font-size:.68rem;@if($titleTruncated) word-break:break-word;@endif">
+                                            Z wyciągu: {{ $row['suggested'] }}
+                                        </div>
                                     @endif
                                     @if($status === 'enrich' && isset($proposal['information']))
                                         <div class="mt-1" style="font-size:.68rem;color:#60a5fa;">

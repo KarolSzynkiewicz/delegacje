@@ -120,7 +120,9 @@ class Mt940Importer
                 $status = $item['match_status'];
                 $presented = $this->presentParsedTransaction($tx);
                 $custom = $found ? trim((string) $found->title) : '';
-                $shown = $custom !== '' ? $custom : $presented['title'];
+                $fullTitle = $custom !== '' ? $custom : $presented['title'];
+                $truncated = mb_strlen($fullTitle) > 255;
+                $shown = $truncated ? mb_substr($fullTitle, 0, 255) : $fullTitle;
                 $existingCp = $found ? trim((string) ($found->counterparty_name ?? '')) : '';
                 $existingInfo = $found ? trim((string) ($found->information ?? '')) : '';
 
@@ -144,6 +146,7 @@ class Mt940Importer
                     'title' => $shown,
                     'original' => $shown,
                     'suggested' => $presented['title'],
+                    'title_truncated' => $truncated,
                 ];
             }
         }
