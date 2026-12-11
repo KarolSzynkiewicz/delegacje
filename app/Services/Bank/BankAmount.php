@@ -9,7 +9,7 @@ final class BankAmount
 {
     public static function signed(string $raw): float
     {
-        $raw = trim(str_replace(["\u{00A0}", ' ', '€', 'EUR', 'PLN'], '', $raw));
+        $raw = trim(str_replace(["\u{00A0}", ' ', "\t", '€', 'EUR', 'PLN'], '', $raw));
         if ($raw === '') {
             return 0.0;
         }
@@ -17,7 +17,15 @@ final class BankAmount
         $negative = str_starts_with($raw, '-') || str_starts_with($raw, '−');
         $positive = str_starts_with($raw, '+');
         $raw = ltrim($raw, '+-−');
-        $raw = str_replace(',', '.', $raw);
+
+        // FR: 1.498,97 / PL: 1 498,97 (spacje już usunięte) albo 1498,97
+        if (str_contains($raw, ',') && str_contains($raw, '.')) {
+            $raw = str_replace('.', '', $raw);
+            $raw = str_replace(',', '.', $raw);
+        } else {
+            $raw = str_replace(',', '.', $raw);
+        }
+
         if (! is_numeric($raw)) {
             throw new InvalidArgumentException("Niepoprawna kwota: {$raw}");
         }

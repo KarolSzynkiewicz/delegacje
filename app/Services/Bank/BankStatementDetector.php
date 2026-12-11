@@ -25,6 +25,8 @@ class BankStatementDetector
 
     public const FORMAT_BPN_PDF = 'bpn_pdf';
 
+    public const FORMAT_SG_PDF = 'sg_pdf';
+
     public function __construct(
         private readonly PdfTextExtractor $pdfExtractor = new PdfTextExtractor,
     ) {}
@@ -92,14 +94,15 @@ class BankStatementDetector
             return self::FORMAT_BPN_PDF;
         }
 
-        if (stripos($text, 'Société Générale') !== false || stripos($text, 'SOCIETE GENERALE') !== false) {
-            throw new InvalidArgumentException(
-                'PDF Société Générale jest zwykle zaszyfrowany — wgraj CSV z tego banku.'
-            );
+        if (stripos($text, 'Société Générale') !== false
+            || stripos($text, 'SOCIETE GENERALE') !== false
+            || stripos($text, 'RELEVÉ DES OPÉRATIONS') !== false
+            || stripos($text, 'RELEVE DES OPERATIONS') !== false) {
+            return self::FORMAT_SG_PDF;
         }
 
         throw new InvalidArgumentException(
-            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire.'
+            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale.'
         );
     }
 

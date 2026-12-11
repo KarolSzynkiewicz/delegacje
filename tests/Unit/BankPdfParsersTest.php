@@ -5,7 +5,9 @@ namespace Tests\Unit;
 use App\Services\Bank\BanquePopulaireNordPdfParser;
 use App\Services\Bank\CreditAgricolePdfParser;
 use App\Services\Bank\MbankPdfParser;
+use App\Services\Bank\PdfTextExtractor;
 use App\Services\Bank\QontoPdfParser;
+use App\Services\Bank\SocieteGeneralePdfParser;
 use Tests\TestCase;
 
 class BankPdfParsersTest extends TestCase
@@ -88,5 +90,50 @@ class BankPdfParsersTest extends TestCase
         $this->assertSame('D', $statement['transactions'][0]['debit_credit']);
         $this->assertSame('4000.00', $statement['transactions'][2]['amount']);
         $this->assertSame('C', $statement['transactions'][2]['debit_credit']);
+    }
+
+    public function test_societe_generale_pdf_text_parses_debits_and_credits(): void
+    {
+        $text = file_get_contents(base_path('tests/Fixtures/bank/societe_generale.pdf.txt'));
+        $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
+
+        $this->assertSame('30003007950002200299649', $statement['account_identification']);
+        $this->assertSame('2739.64', $statement['opening_balance']);
+        $this->assertSame('5130.17', $statement['closing_balance']);
+        $this->assertCount(4, $statement['transactions']);
+
+        $card = $statement['transactions'][1];
+        $this->assertSame('D', $card['debit_credit']);
+        $this->assertSame('1498.97', $card['amount']);
+
+        $incoming = $statement['transactions'][2];
+        $this->assertSame('C', $incoming['debit_credit']);
+        $this->assertSame('78277.50', $incoming['amount']);
+        $this->assertSame('DUMMY CLIENT', $incoming['counterparty_name']);
+
+        $outgoing = $statement['transactions'][3];
+        $this->assertSame('D', $outgoing['debit_credit']);
+        $this->assertSame('5000.00', $outgoing['amount']);
+        $this->assertSame('DUMMY SUPPLIER', $outgoing['counterparty_name']);
+    }
+
+    public function test_encrypted_sg_pdf_can_be_unlocked_when_ghostscript_present(): void
+    {
+        $path = storage_path('app/tmp-pdf/sg.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny zaszyfrowany PDF SG niedostępny.');
+        }
+
+        $binary = file_get_contents($path);
+        $this->assertNotFalse($binary);
+        $this->assertMatchesRegularExpression('/\/Encrypt\b/', $binary);
+
+        $text = (new PdfTextExtractor)->extract($binary);
+        $this->assertStringContainsString('Société Générale', $text);
+        $this->assertStringContainsString('RELEVÉ DES OPÉRATIONS', $text);
+
+        $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
+        $this->assertGreaterThanOrEqual(25, count($statement['transactions']));
+        $this->assertSame('EUR', $statement['currency']);
     }
 }

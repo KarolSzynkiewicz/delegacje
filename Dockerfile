@@ -77,7 +77,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Install runtime dependencies
 RUN echo "[STEP] Installing runtime dependencies for production..." && \
     apt-get update && apt-get install -y \
-    libpng-dev libzip-dev libjpeg-dev libfreetype6-dev libonig-dev && \
+    libpng-dev libzip-dev libjpeg-dev libfreetype6-dev libonig-dev ghostscript && \
     docker-php-ext-configure gd --with-freetype --with-jpeg && \
     docker-php-ext-install -j$(nproc) pdo_mysql mbstring exif pcntl bcmath gd zip && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \

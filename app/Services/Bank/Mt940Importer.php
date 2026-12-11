@@ -28,6 +28,7 @@ class Mt940Importer
         private readonly QontoPdfParser $qontoPdfParser,
         private readonly MbankPdfParser $mbankPdfParser,
         private readonly BanquePopulaireNordPdfParser $bpnPdfParser,
+        private readonly SocieteGeneralePdfParser $sgPdfParser,
         private readonly PdfTextExtractor $pdfExtractor,
         private readonly BankStatementDetector $detector,
         private readonly BankTransactionMatcher $matcher,
@@ -307,6 +308,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_QONTO_PDF => BankStatementImport::FORMAT_QONTO_PDF,
             BankStatementDetector::FORMAT_MBANK_PDF => BankStatementImport::FORMAT_MBANK_PDF,
             BankStatementDetector::FORMAT_BPN_PDF => BankStatementImport::FORMAT_BPN_PDF,
+            BankStatementDetector::FORMAT_SG_PDF => BankStatementImport::FORMAT_SG_PDF,
             default => BankStatementImport::FORMAT_MT940,
         };
         $decisionsByFp = collect($previewDecisions)->keyBy(fn (array $row) => (string) ($row['fingerprint'] ?? ''));
@@ -340,7 +342,8 @@ class Mt940Importer
                 $bankLabel = match ($importFormat) {
                     BankStatementImport::FORMAT_QONTO_CSV,
                     BankStatementImport::FORMAT_QONTO_PDF => ['code' => 'qonto', 'name' => 'Qonto'],
-                    BankStatementImport::FORMAT_SG_CSV => ['code' => 'sg', 'name' => 'Société Générale'],
+                    BankStatementImport::FORMAT_SG_CSV,
+                    BankStatementImport::FORMAT_SG_PDF => ['code' => 'sg', 'name' => 'Société Générale'],
                     BankStatementImport::FORMAT_BPN_CSV,
                     BankStatementImport::FORMAT_BPN_PDF => ['code' => 'bpn', 'name' => 'Banque Populaire'],
                     BankStatementImport::FORMAT_CA_PDF => ['code' => 'ca', 'name' => 'Credit Agricole'],
@@ -627,6 +630,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_QONTO_PDF => $this->qontoPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_MBANK_PDF => $this->mbankPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_BPN_PDF => $this->bpnPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_SG_PDF => $this->sgPdfParser->parse($this->pdfExtractor->extract($content)),
             default => $this->parser->parse($content),
         };
 

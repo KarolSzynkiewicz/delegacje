@@ -94,8 +94,9 @@
                 @else
                     <p class="small text-muted mb-3">
                         Wgraj <strong>.sta / .mt940</strong>, <strong>.csv</strong> (BPN / Qonto / SG)
-                        albo <strong>.pdf</strong> (Credit Agricole / mBank / Qonto / BPN).
+                        albo <strong>.pdf</strong> (Credit Agricole / mBank / Qonto / BPN / Société Générale).
                         PDF często ma bogatszy opis niż MT940 (kontrahent, tytuł, miejsce karty).
+                        Zaszyfrowany PDF SG odblokujemy automatycznie (Ghostscript).
                         CSV bez nagłówka rachunku — import z listy rachunku (Impek).
                     </p>
                     @if($intendedAccount)
