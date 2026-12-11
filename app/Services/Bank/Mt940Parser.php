@@ -232,11 +232,40 @@ class Mt940Parser
             $statement['transactions'][] = $this->finalizeTransaction($pending61, $statement['currency']);
         }
 
+        // BNP/Nest: dwie opłaty tego samego dnia z tym samym :61:/:86: (np. 2× 6,89)
+        // dostawały identyczny fingerprint i druga ginęła przy imporcie.
+        $statement['transactions'] = $this->disambiguateFingerprints($statement['transactions']);
+
         if ($statement['account_identification'] === '') {
             throw new InvalidArgumentException('Brak pola :25: (Account Identification) w komunikacie MT940.');
         }
 
         return $statement;
+    }
+
+    /**
+     * Pierwsze wystąpienie zostawia fingerprint (stabilny reimport);
+     * kolejne bliźniaki dostają sufiks occ:N.
+     *
+     * @param  list<array<string, mixed>>  $transactions
+     * @return list<array<string, mixed>>
+     */
+    private function disambiguateFingerprints(array $transactions): array
+    {
+        $seen = [];
+        foreach ($transactions as $i => $tx) {
+            $base = (string) ($tx['fingerprint'] ?? '');
+            if ($base === '') {
+                continue;
+            }
+            $n = ($seen[$base] ?? 0) + 1;
+            $seen[$base] = $n;
+            if ($n > 1) {
+                $transactions[$i]['fingerprint'] = hash('sha256', $base.'|occ:'.$n);
+            }
+        }
+
+        return $transactions;
     }
 
     /**

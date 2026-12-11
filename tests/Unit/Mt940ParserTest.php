@@ -280,4 +280,36 @@ MT;
         $this->assertSame('TRANSFER-2458902954', $txs[1]['information']);
         $this->assertSame('3000.00', $txs[1]['amount']);
     }
+
+    public function test_identical_same_day_fees_get_distinct_fingerprints(): void
+    {
+        // BNP/Nest: dwie opłaty egzekucyjne 6,89 z tym samym :61: i :86:.
+        $content = <<<'MT'
+:20:1
+:25:/PL71160014621860639270000007
+:28C:11/2026/M
+:60F:C261101EUR000000000000,00
+:61:2611181118DR000000001711,46N221NONREF//CEN2611180771169
+:86:221^00PRZELEW                    ^34000
+^20RZ Splata
+:61:2611181118DR000000000006,89N293NONREF//5632-39D4RA-040
+:86:293^00OPLATA-REALIZACJA EGZEKUCJI^34000
+^20Oplata za realizacje zajecia
+:61:2611181118DR000000000731,86N221NONREF//CEN2611180772590
+:86:221^00PRZELEW                    ^34000
+^20RZ Splata 2
+:61:2611181118DR000000000006,89N293NONREF//5632-39D4RA-040
+:86:293^00OPLATA-REALIZACJA EGZEKUCJI^34000
+^20Oplata za realizacje zajecia
+:62F:C261130EUR000000000129,92
+-
+MT;
+
+        $txs = (new Mt940Parser)->parse($content)[0]['transactions'];
+
+        $this->assertCount(4, $txs);
+        $fees = array_values(array_filter($txs, fn (array $tx) => $tx['amount'] === '6.89'));
+        $this->assertCount(2, $fees);
+        $this->assertNotSame($fees[0]['fingerprint'], $fees[1]['fingerprint']);
+    }
 }
