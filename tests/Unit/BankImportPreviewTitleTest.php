@@ -2,7 +2,10 @@
 
 namespace Tests\Unit;
 
+use App\Livewire\BankStatementImportPreview;
+use App\Models\BankStatementImport;
 use App\Services\Bank\Mt940Importer;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class BankImportPreviewTitleTest extends TestCase
@@ -30,5 +33,32 @@ MT;
         $this->assertSame(300, mb_strlen($rows[0]['suggested']));
         $this->assertSame(mb_substr($long, 0, 255), $rows[0]['title']);
         $this->assertSame($long, $rows[0]['suggested']);
+    }
+
+    public function test_import_summary_ignores_created_count_from_skipped_duplicate_files(): void
+    {
+        $skipped = new BankStatementImport([
+            'created_count' => 74,
+            'duplicate_count' => 0,
+        ]);
+        $skipped->setAttribute('skipped_duplicate_file', true);
+        $skipped->setAttribute('enriched_count', 0);
+
+        $fresh = new BankStatementImport([
+            'created_count' => 47,
+            'duplicate_count' => 32,
+        ]);
+        $fresh->setAttribute('enriched_count', 2);
+
+        $method = new ReflectionMethod(BankStatementImportPreview::class, 'summary');
+        $method->setAccessible(true);
+        [$level, $message] = $method->invoke(new BankStatementImportPreview, [$skipped, $fresh], 0, 0);
+
+        $this->assertSame('success', $level);
+        $this->assertStringContainsString('nowych 47', $message);
+        $this->assertStringContainsString('wzbogaconych 2', $message);
+        $this->assertStringContainsString('już było 32', $message);
+        $this->assertStringNotContainsString('121', $message);
+        $this->assertStringNotContainsString('nowych 74', $message);
     }
 }

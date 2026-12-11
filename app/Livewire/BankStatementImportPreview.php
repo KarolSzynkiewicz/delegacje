@@ -386,18 +386,15 @@ class BankStatementImportPreview extends Component
     private function summary(array $imports, int $titles, int $manual): array
     {
         $imports = collect($imports);
-        $sameFile = $imports->isNotEmpty() && $imports->every(
+        // Przy multi-rachunek ten sam SHA może „skipnąć” jeden rachunek i realnie
+        // zaimportować drugi — nie wolno sumować historycznego created_count ze skipów.
+        $active = $imports->reject(
             fn (BankStatementImport $import) => (bool) $import->getAttribute('skipped_duplicate_file')
         );
-        $created = $sameFile
-            ? 0
-            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->created_count ?? 0));
-        $duplicates = $sameFile
-            ? 0
-            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->duplicate_count ?? 0));
-        $enriched = $sameFile
-            ? 0
-            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->getAttribute('enriched_count') ?? 0));
+        $sameFile = $imports->isNotEmpty() && $active->isEmpty();
+        $created = (int) $active->sum(fn (BankStatementImport $import) => (int) ($import->created_count ?? 0));
+        $duplicates = (int) $active->sum(fn (BankStatementImport $import) => (int) ($import->duplicate_count ?? 0));
+        $enriched = (int) $active->sum(fn (BankStatementImport $import) => (int) ($import->getAttribute('enriched_count') ?? 0));
 
         if ($created === 0 && $manual === 0 && $titles === 0 && $enriched === 0) {
             if ($sameFile) {
