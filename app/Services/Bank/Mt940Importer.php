@@ -29,6 +29,7 @@ class Mt940Importer
         private readonly MbankPdfParser $mbankPdfParser,
         private readonly BanquePopulaireNordPdfParser $bpnPdfParser,
         private readonly SocieteGeneralePdfParser $sgPdfParser,
+        private readonly WisePdfParser $wisePdfParser,
         private readonly PdfTextExtractor $pdfExtractor,
         private readonly BankStatementDetector $detector,
         private readonly BankTransactionMatcher $matcher,
@@ -309,6 +310,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_MBANK_PDF => BankStatementImport::FORMAT_MBANK_PDF,
             BankStatementDetector::FORMAT_BPN_PDF => BankStatementImport::FORMAT_BPN_PDF,
             BankStatementDetector::FORMAT_SG_PDF => BankStatementImport::FORMAT_SG_PDF,
+            BankStatementDetector::FORMAT_WISE_PDF => BankStatementImport::FORMAT_WISE_PDF,
             default => BankStatementImport::FORMAT_MT940,
         };
         $decisionsByFp = collect($previewDecisions)->keyBy(fn (array $row) => (string) ($row['fingerprint'] ?? ''));
@@ -348,6 +350,7 @@ class Mt940Importer
                     BankStatementImport::FORMAT_BPN_PDF => ['code' => 'bpn', 'name' => 'Banque Populaire'],
                     BankStatementImport::FORMAT_CA_PDF => ['code' => 'ca', 'name' => 'Credit Agricole'],
                     BankStatementImport::FORMAT_MBANK_PDF => ['code' => 'mbank', 'name' => 'mBank'],
+                    BankStatementImport::FORMAT_WISE_PDF => ['code' => 'wise', 'name' => 'Wise'],
                     default => null,
                 };
                 if ($bankLabel !== null
@@ -631,6 +634,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_MBANK_PDF => $this->mbankPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_BPN_PDF => $this->bpnPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_SG_PDF => $this->sgPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_WISE_PDF => $this->wisePdfParser->parse($this->pdfExtractor->extract($content)),
             default => $this->parser->parse($content),
         };
 

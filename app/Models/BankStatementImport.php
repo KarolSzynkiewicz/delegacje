@@ -30,6 +30,8 @@ class BankStatementImport extends Model
 
     public const FORMAT_SG_PDF = 'sg_pdf';
 
+    public const FORMAT_WISE_PDF = 'wise_pdf';
+
     protected $fillable = [
         'company_id',
         'bank_account_id',

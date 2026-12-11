@@ -1,0 +1,31 @@
+ref:895523dc-703e-4cbd-ae34-70d240cd5537	1 / 1
+Wise Europe SA
+Rue du Trône 100, 3rd floor
+Brussels
+1050
+Belgium
+Wyciąg z rachunku w EUR
+1 listopada 2026 [GMT+01:00] - 30 listopada 2026 [GMT+01:00]
+Wygenerowano dnia: 8 grudnia 2026
+Właściciel konta
+DUMMY COMPANY OÜ
+Narva mnt 1
+Tallinn
+10151
+Estonia
+IBAN
+BE64 9052 6310 7352
+Swift/BIC
+TRWIBEB1XXX
+EUR na dzień 30 listopada 2026 [GMT+01:00]	10 000,00 EUR
+Opis	Przychodzące Wychodzące	Kwota
+Wysłano pieniądze do DUMMY SUPPLIER	-181,87 10 000,00
+30 listopada 2026 | Transakcja: TRANSFER-2527047034 | Tytuł: Invoice 277453
+Otrzymano pieniądze od DUMMY CLIENT z tytułem FACT 1	712,74	10 181,87
+19 listopada 2026 | Transakcja: TRANSFER-2504190022 | Tytuł: FACT 1
+Transakcja kartą w wysokości 42,14 EUR wydana przez Dummy Shop MIJAS	-42,14 9 469,13
+25 listopada 2026 | Karta kończąca się cyframi 7593 | Jane Doe | Transakcja: CARD-4658316853
+Cashback	94,16	9 511,27
+5 listopada 2026 | Transakcja: BALANCE_CASHBACK-869bff38-de7c-49b1-852d-32fad8f05670
+Wise to nazwa handlowa Wise Europe SA.
+Potrzebujesz pomocy? Odwiedź wise.com/help

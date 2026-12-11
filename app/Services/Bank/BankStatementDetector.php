@@ -27,6 +27,8 @@ class BankStatementDetector
 
     public const FORMAT_SG_PDF = 'sg_pdf';
 
+    public const FORMAT_WISE_PDF = 'wise_pdf';
+
     public function __construct(
         private readonly PdfTextExtractor $pdfExtractor = new PdfTextExtractor,
     ) {}
@@ -101,8 +103,18 @@ class BankStatementDetector
             return self::FORMAT_SG_PDF;
         }
 
+        if (stripos($text, 'Wise Europe') !== false
+            || stripos($text, 'Wise to nazwa handlowa') !== false
+            || (stripos($text, 'Wise') !== false && (
+                stripos($text, 'Wyciąg z rachunku') !== false
+                || stripos($text, 'Account statement') !== false
+                || stripos($text, 'TRWIBEB') !== false
+            ))) {
+            return self::FORMAT_WISE_PDF;
+        }
+
         throw new InvalidArgumentException(
-            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale.'
+            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale, Wise.'
         );
     }
 

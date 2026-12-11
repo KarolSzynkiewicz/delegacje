@@ -8,6 +8,7 @@ use App\Services\Bank\MbankPdfParser;
 use App\Services\Bank\PdfTextExtractor;
 use App\Services\Bank\QontoPdfParser;
 use App\Services\Bank\SocieteGeneralePdfParser;
+use App\Services\Bank\WisePdfParser;
 use Tests\TestCase;
 
 class BankPdfParsersTest extends TestCase
@@ -134,6 +135,56 @@ class BankPdfParsersTest extends TestCase
 
         $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
         $this->assertGreaterThanOrEqual(25, count($statement['transactions']));
+        $this->assertSame('EUR', $statement['currency']);
+    }
+
+    public function test_wise_pdf_text_parses_transfers_cards_and_cashback(): void
+    {
+        $text = file_get_contents(base_path('tests/Fixtures/bank/wise.pdf.txt'));
+        $statement = (new WisePdfParser)->parse($text)[0];
+
+        $this->assertSame('BE64905263107352', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertSame('10000.00', $statement['closing_balance']);
+        $this->assertCount(4, $statement['transactions']);
+
+        $out = $statement['transactions'][0];
+        $this->assertSame('D', $out['debit_credit']);
+        $this->assertSame('181.87', $out['amount']);
+        $this->assertSame('DUMMY SUPPLIER', $out['counterparty_name']);
+        $this->assertSame('2026-11-30', $out['value_date']);
+
+        $in = $statement['transactions'][1];
+        $this->assertSame('C', $in['debit_credit']);
+        $this->assertSame('712.74', $in['amount']);
+        $this->assertSame('DUMMY CLIENT', $in['counterparty_name']);
+
+        $card = $statement['transactions'][2];
+        $this->assertSame('D', $card['debit_credit']);
+        $this->assertSame('42.14', $card['amount']);
+        $this->assertSame('Dummy Shop MIJAS', $card['counterparty_name']);
+        $this->assertSame('Card', $card['transaction_type']);
+
+        $cashback = $statement['transactions'][3];
+        $this->assertSame('C', $cashback['debit_credit']);
+        $this->assertSame('94.16', $cashback['amount']);
+        $this->assertSame('Cashback', $cashback['transaction_type']);
+    }
+
+    public function test_real_wise_pdf_parses_when_available_locally(): void
+    {
+        $path = storage_path('app/tmp-pdf/wise.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF Wise niedostępny.');
+        }
+
+        $binary = file_get_contents($path);
+        $this->assertNotFalse($binary);
+        $text = (new PdfTextExtractor)->extract($binary);
+        $statement = (new WisePdfParser)->parse($text)[0];
+
+        $this->assertSame('BE64905263107352', $statement['account_identification']);
+        $this->assertGreaterThanOrEqual(20, count($statement['transactions']));
         $this->assertSame('EUR', $statement['currency']);
     }
 }
