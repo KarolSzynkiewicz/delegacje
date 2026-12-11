@@ -140,8 +140,38 @@ class BankPdfParsersTest extends TestCase
         $this->assertStringContainsString('RELEVÉ DES OPÉRATIONS', $text);
 
         $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
-        $this->assertGreaterThanOrEqual(25, count($statement['transactions']));
+        $this->assertCount(38, $statement['transactions']);
         $this->assertSame('EUR', $statement['currency']);
+
+        // Kwoty nie mogą pochodzić ze stopki „capital … 290,00”.
+        $ikea = collect($statement['transactions'])->first(
+            fn (array $tx) => str_contains($tx['transaction_type'], 'IKEA')
+        );
+        $this->assertNotNull($ikea);
+        $this->assertSame('1498.97', $ikea['amount']);
+
+        $mcd = collect($statement['transactions'])->first(
+            fn (array $tx) => str_contains($tx['transaction_type'], 'MCDONALDS')
+        );
+        $this->assertNotNull($mcd);
+        $this->assertSame('11.48', $mcd['amount']);
+    }
+
+    public function test_november_sg_pdf_keeps_tab_split_card_amounts_when_available(): void
+    {
+        $path = storage_path('app/tmp-pdf/sg-nov.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF SG (listopad) niedostępny.');
+        }
+
+        $binary = file_get_contents($path);
+        $this->assertNotFalse($binary);
+        $text = (new PdfTextExtractor)->extract($binary);
+        $statement = (new SocieteGeneralePdfParser)->parse($text)[0];
+
+        $this->assertCount(29, $statement['transactions']);
+        $this->assertSame('FR7630003007950002200299649', $statement['account_identification']);
+        $this->assertSame('1442.65', $statement['closing_balance']);
     }
 
     public function test_wise_pdf_text_parses_transfers_cards_and_cashback(): void

@@ -61,7 +61,10 @@ class SocieteGeneralePdfParser
             $body = substr($body, 0, $cut[0][1]);
         }
 
-        $body = preg_replace('/N° ADEME:[\s\S]{0,800}?Date Valeur Nature de l\'opération Débit Crédit/u', "\n", $body) ?? $body;
+        // Stopki stron (ADEME + kapitał 290,00) wlatują w kontynuację i kradną kwotę.
+        $body = preg_replace('/N°\s*ADEME\s*:[\s\S]{0,1200}?Date Valeur Nature de l\'opération Débit Crédit/iu', "\n", $body) ?? $body;
+        $body = preg_replace('/Société Générale[\s\S]{0,400}?Date Valeur Nature de l\'opération Débit Crédit/iu', "\n", $body) ?? $body;
+        $body = preg_replace('/S\.A\.\s+au capital[\s\S]{0,200}$/imu', '', $body) ?? $body;
         $body = preg_replace('/suite\s*>>>/iu', "\n", $body) ?? $body;
         $body = preg_replace('/Date Valeur Nature de l\'opération Débit Crédit/u', "\n", $body) ?? $body;
 
@@ -195,8 +198,9 @@ class SocieteGeneralePdfParser
     private function normalizeText(string $text): string
     {
         $text = str_replace(["\r\n", "\r"], "\n", $text);
-        // Kwoty rozcięte tabulatorem: "2,\t10" / "1.498,9\t7"
-        $text = preg_replace('/(?<=[,\d])\t(?=\d)/u', '', $text) ?? $text;
+        // Kwoty rozcięte tabulatorem: "2,\t10" / "2\t,00" / "1.498,9\t7"
+        $text = preg_replace('/\t+(?=,)|(?<=,)\t+/u', '', $text) ?? $text;
+        $text = preg_replace('/(?<=\d)\t+(?=\d)/u', '', $text) ?? $text;
 
         return trim($text);
     }
@@ -224,7 +228,11 @@ class SocieteGeneralePdfParser
 
     private function extractAmount(string $block): ?string
     {
-        if (! preg_match_all('/([+-]?\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})\*?/u', $block, $mm)) {
+        // Odrzuć stopki (kapitał SG „290,00 Eur”) zanim wybierzemy ostatnią kwotę.
+        $clean = preg_replace('/^.*\b(capital|ADEME|RCS Paris|Siège Social)\b.*$/imu', '', $block) ?? $block;
+        $clean = preg_replace('/^.*\bbd Ha.*$/imu', '', $clean) ?? $clean;
+
+        if (! preg_match_all('/([+-]?\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})\*?/u', $clean, $mm)) {
             return null;
         }
 
@@ -233,9 +241,13 @@ class SocieteGeneralePdfParser
 
     private function guessDebitCredit(string $nature, string $block): string
     {
-        $hay = mb_strtoupper($nature."\n".$block);
+        // Tylko nagłówek — w MOTIF/REF bywa „VIR RECU” przy wychodzącym EMIS.
+        unset($block);
+        $hay = mb_strtoupper($nature);
         if (str_contains($hay, 'VIR RECU')
             || str_contains($hay, 'VIREMENT RECU')
+            || str_contains($hay, 'VIR INST RE') // skrót SG: instant received
+            || str_contains($hay, 'AVANTAGE')
             || str_contains($hay, 'REMBOURSEMENT')
             || preg_match('/\bRECU\b/u', $hay)) {
             return 'C';
