@@ -31,6 +31,7 @@ class BankPdfParsersTest extends TestCase
         $this->assertSame('C', $fx['debit_credit']);
         $this->assertSame('20.01', $fx['amount']);
         $this->assertSame('JAN KOWALSKI', $fx['counterparty_name']);
+        $this->assertSame('PL91194010763294290900000000', $fx['counterparty_iban']);
         $this->assertStringContainsString('przelew testowy', (string) $fx['information']);
 
         $card = $statement['transactions'][1];
@@ -48,6 +49,29 @@ class BankPdfParsersTest extends TestCase
         $this->assertCount(1, $eur['transactions']);
         $this->assertSame('DUMMY SUPPLIER', $eur['transactions'][0]['counterparty_name']);
         $this->assertSame('EUR', $eur['transactions'][0]['currency']);
+    }
+
+    public function test_real_ca_pdf_parses_ca24_iban_bic_and_clean_title_when_available(): void
+    {
+        $path = storage_path('app/tmp-pdf/ca-dual.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF CA (PLN+EUR) niedostępny.');
+        }
+
+        $text = (new PdfTextExtractor)->extract((string) file_get_contents($path));
+        $statements = (new CreditAgricolePdfParser)->parse($text);
+        $eur = collect($statements)->firstWhere('currency', 'EUR');
+        $this->assertNotNull($eur);
+
+        $sepa = collect($eur['transactions'])->first(
+            fn (array $tx) => ($tx['counterparty_iban'] ?? null) === 'PL34102052970000170203310109'
+        );
+        $this->assertNotNull($sepa, 'Oczekiwano SEPA z rachunkiem PL3410…');
+        $this->assertSame('BPKOPLPWXXX', $sepa['counterparty_bic']);
+        $this->assertSame('Wojciech Kruszyk', $sepa['counterparty_name']);
+        $this->assertStringContainsString('Zaliczka', (string) $sepa['customer_reference']);
+        $this->assertStringNotContainsString('Nazwa kanału', (string) $sepa['information']);
+        $this->assertStringNotContainsString('NOTPROVIDED', (string) ($sepa['bank_reference'] ?? ''));
     }
 
     public function test_real_ca_pdf_splits_pln_and_eur_accounts_when_available(): void

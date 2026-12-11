@@ -13,6 +13,10 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class BankTransactionFieldNormalizer
 {
+    public function __construct(
+        private readonly CreditAgricoleDetailParser $caDetails = new CreditAgricoleDetailParser,
+    ) {}
+
     /**
      * @return array{
      *     scanned: int,
@@ -105,6 +109,7 @@ class BankTransactionFieldNormalizer
             'counterparty_name',
             'counterparty_iban',
             'counterparty_account',
+            'counterparty_bic',
             'transaction_type',
             'customer_reference',
             'bank_reference',
@@ -159,10 +164,12 @@ class BankTransactionFieldNormalizer
         $cp = trim((string) ($tx->counterparty_name ?? ''));
         $iban = trim((string) ($tx->counterparty_iban ?? ''));
         $account = trim((string) ($tx->counterparty_account ?? ''));
+        $bic = trim((string) ($tx->counterparty_bic ?? ''));
         $bankRef = trim((string) ($tx->bank_reference ?? ''));
         $custRef = trim((string) ($tx->customer_reference ?? ''));
+        $debitCredit = trim((string) ($tx->debit_credit ?? ''));
 
-        $set = function (string $key, mixed $value, string $rule) use (&$attrs, &$rules, &$title, &$info, &$type, &$cp, &$iban, &$account, &$bankRef, &$custRef): void {
+        $set = function (string $key, mixed $value, string $rule) use (&$attrs, &$rules, &$title, &$info, &$type, &$cp, &$iban, &$account, &$bic, &$bankRef, &$custRef): void {
             $current = match ($key) {
                 'title' => $title,
                 'information' => $info,
@@ -170,6 +177,7 @@ class BankTransactionFieldNormalizer
                 'counterparty_name' => $cp,
                 'counterparty_iban' => $iban,
                 'counterparty_account' => $account,
+                'counterparty_bic' => $bic,
                 'bank_reference' => $bankRef,
                 'customer_reference' => $custRef,
                 default => null,
@@ -197,6 +205,7 @@ class BankTransactionFieldNormalizer
                 'counterparty_name' => $cp = (string) ($new ?? ''),
                 'counterparty_iban' => $iban = (string) ($new ?? ''),
                 'counterparty_account' => $account = (string) ($new ?? ''),
+                'counterparty_bic' => $bic = (string) ($new ?? ''),
                 'bank_reference' => $bankRef = (string) ($new ?? ''),
                 'customer_reference' => $custRef = (string) ($new ?? ''),
                 default => null,
@@ -214,20 +223,27 @@ class BankTransactionFieldNormalizer
             }
         }
 
-        // 2) Sklejony blob CA w title lub information → rozbij na pola.
+        // 2) Blob CA / CA24 w title lub information → ten sam parser co import PDF.
         $caSource = null;
         $caBlob = null;
         foreach (['title' => $title, 'information' => $info] as $src => $blob) {
-            if ($blob !== '' && $this->looksLikeCaPackedBlob($blob)) {
+            if ($blob !== '' && $this->caDetails->looksLikePackedBlob($blob)) {
                 $caSource = $src;
                 $caBlob = $blob;
                 break;
             }
         }
+        // raw_86 bywa pełniejszym źródłem niż okrojone information.
+        $raw86 = trim((string) ($tx->raw_86 ?? ''));
+        if ($caBlob === null && $raw86 !== '' && $this->caDetails->looksLikePackedBlob($raw86)) {
+            $caSource = 'raw_86';
+            $caBlob = $raw86;
+        }
         if ($caBlob !== null) {
-            $parsed = $this->parseCaPackedBlob($caBlob);
-            if ($parsed !== null) {
-                if ($parsed['counterparty_name'] !== null && $cp === '') {
+            $headline = $type !== '' && ! $this->caDetails->looksLikePackedBlob($type) ? $type : null;
+            $parsed = $this->caDetails->parse($caBlob, $headline, $debitCredit !== '' ? $debitCredit : null);
+            if ($parsed['matched']) {
+                if ($parsed['counterparty_name'] !== null && ($cp === '' || $this->caDetails->looksLikePackedBlob($cp))) {
                     $set('counterparty_name', $parsed['counterparty_name'], 'split_ca_counterparty');
                 }
                 if ($parsed['counterparty_iban'] !== null && $iban === '') {
@@ -236,23 +252,35 @@ class BankTransactionFieldNormalizer
                 if ($parsed['counterparty_account'] !== null && $account === '') {
                     $set('counterparty_account', $parsed['counterparty_account'], 'split_ca_account');
                 }
+                if ($parsed['counterparty_bic'] !== null && $bic === '') {
+                    $set('counterparty_bic', $parsed['counterparty_bic'], 'split_ca_bic');
+                }
                 if ($parsed['bank_reference'] !== null && $bankRef === '') {
                     $set('bank_reference', $parsed['bank_reference'], 'split_ca_bank_ref');
                 }
                 if ($parsed['payment_title'] !== null) {
                     if ($custRef === '') {
-                        $set('customer_reference', mb_substr($parsed['payment_title'], 0, 64), 'split_ca_payment_title');
+                        $set('customer_reference', $parsed['customer_reference'], 'split_ca_payment_title');
                     }
-                    // Ręczny title: jeśli był blobem albo pusty — wstaw krótki tytuł płatności.
-                    if ($caSource === 'title' || $title === '' || $this->looksLikeCaPackedBlob($title)) {
+                    if ($caSource === 'title' || $title === '' || $this->caDetails->looksLikePackedBlob($title)) {
                         $set('title', mb_substr($parsed['payment_title'], 0, 255), 'split_ca_title');
                     }
                 }
-                if ($parsed['operation'] !== null && ($type === '' || $this->looksLikeCaPackedBlob($type))) {
-                    $set('transaction_type', mb_substr($parsed['operation'], 0, 64), 'split_ca_type');
+                if ($parsed['transaction_type'] !== null && ($type === '' || $this->caDetails->looksLikePackedBlob($type))) {
+                    $set('transaction_type', $parsed['transaction_type'], 'split_ca_type');
                 }
-                if ($parsed['information'] !== null) {
-                    $set('information', $parsed['information'], 'split_ca_information');
+                if ($parsed['information'] !== null
+                    && ($caSource !== 'information' || $this->caDetails->looksLikePackedBlob($info) || $info !== $parsed['information'])
+                ) {
+                    // Nadpisz opis gdy był blobem / zawierał CA24 metadata.
+                    if ($this->caDetails->looksLikePackedBlob($info)
+                        || str_contains($info, 'Usługa reprezentatywna')
+                        || str_contains($info, 'Nazwa kanału')
+                        || $info === ''
+                        || $caSource === 'raw_86'
+                    ) {
+                        $set('information', $parsed['information'], 'split_ca_information');
+                    }
                 }
             }
         }
@@ -355,99 +383,6 @@ class BankTransactionFieldNormalizer
         );
     }
 
-    private function looksLikeCaPackedBlob(string $blob): bool
-    {
-        $hits = 0;
-        foreach (['Wpłacający:', 'Odbiorca:', 'Tytuł operacji:', 'Identyfikator operacji:', 'rachunek:'] as $marker) {
-            if (mb_stripos($blob, $marker) !== false) {
-                $hits++;
-            }
-        }
-
-        return $hits >= 2;
-    }
-
-    /**
-     * @return array{
-     *     operation: ?string,
-     *     payment_title: ?string,
-     *     counterparty_name: ?string,
-     *     counterparty_iban: ?string,
-     *     counterparty_account: ?string,
-     *     bank_reference: ?string,
-     *     information: ?string
-     * }|null
-     */
-    private function parseCaPackedBlob(string $blob): ?array
-    {
-        $normalized = preg_replace(
-            '/(?<=\S)(?=(?:Wpłacający|Odbiorca|Tytuł operacji|Identyfikator operacji|"Drugi"\s*rachunek|Rachunek odbiorcy|Miejsce transakcji|Numer karty):)/iu',
-            "\n",
-            $blob
-        ) ?? $blob;
-        $normalized = preg_replace('/\r\n?/', "\n", $normalized) ?? $normalized;
-
-        $operation = null;
-        $first = trim(explode("\n", $normalized)[0] ?? '');
-        if ($first !== ''
-            && ! preg_match('/^(Wpłacający|Odbiorca|Tytuł operacji|Identyfikator|"Drugi"|Rachunek|Miejsce|Numer)/iu', $first)
-        ) {
-            $operation = preg_replace('/^Opis operacji:\s*/iu', '', $first) ?? $first;
-            $operation = trim($operation);
-        }
-
-        $counterparty = null;
-        if (preg_match('/Wpłacający:\s*(.+)/iu', $normalized, $m)) {
-            $counterparty = trim($m[1]);
-        } elseif (preg_match('/Odbiorca:\s*(.+)/iu', $normalized, $m)) {
-            $counterparty = trim($m[1]);
-        }
-        if ($counterparty !== null) {
-            $counterparty = trim(preg_replace('/\s+/u', ' ', $counterparty) ?? $counterparty);
-        }
-
-        $paymentTitle = null;
-        if (preg_match('/Tytuł operacji:\s*(.+)/iu', $normalized, $m)) {
-            $paymentTitle = trim(preg_replace('/\s+/u', ' ', $m[1]) ?? $m[1]);
-        }
-
-        $bankReference = null;
-        if (preg_match('/Identyfikator operacji:\s*(\S+)/iu', $normalized, $m)) {
-            $bankReference = trim($m[1]);
-        }
-
-        $account = null;
-        $iban = null;
-        if (preg_match('/(?:\"Drugi\"\s*rachunek|Rachunek odbiorcy):\s*([0-9\s]{10,40})/iu', $normalized, $m)) {
-            $digits = preg_replace('/\D+/', '', $m[1]) ?? '';
-            if (strlen($digits) === 26) {
-                $account = $digits;
-                $iban = 'PL'.$digits;
-            } elseif ($digits !== '') {
-                $account = $digits;
-            }
-        }
-
-        if ($counterparty === null && $paymentTitle === null && $bankReference === null && $account === null) {
-            return null;
-        }
-
-        $infoParts = array_values(array_filter([
-            $operation,
-            $paymentTitle,
-        ], fn ($v) => is_string($v) && $v !== ''));
-
-        return [
-            'operation' => $operation !== '' ? $operation : null,
-            'payment_title' => $paymentTitle !== '' ? $paymentTitle : null,
-            'counterparty_name' => $counterparty !== '' ? mb_substr((string) $counterparty, 0, 255) : null,
-            'counterparty_iban' => $iban,
-            'counterparty_account' => $account,
-            'bank_reference' => $bankReference !== '' ? mb_substr((string) $bankReference, 0, 64) : null,
-            'information' => $infoParts !== [] ? implode("\n", $infoParts) : $paymentTitle,
-        ];
-    }
-
     private function replaceCarteLine(string $info, string $cleanCarteLine): ?string
     {
         $lines = preg_split('/\n+/', $info) ?: [$info];
@@ -466,19 +401,6 @@ class BankTransactionFieldNormalizer
         return $changed ? trim(implode("\n", $lines)) : null;
     }
 
-    /**
-     * Długości IBAN wg ISO 13616 (kraje, których używamy / bywamy w wyciągach).
-     *
-     * @var array<string, int>
-     */
-    private const IBAN_LENGTHS = [
-        'AT' => 20, 'BE' => 16, 'BG' => 22, 'CH' => 21, 'CY' => 28, 'CZ' => 24,
-        'DE' => 22, 'DK' => 18, 'EE' => 20, 'ES' => 24, 'FI' => 18, 'FR' => 27,
-        'GB' => 22, 'GR' => 27, 'HR' => 21, 'HU' => 28, 'IE' => 22, 'IT' => 27,
-        'LT' => 20, 'LU' => 20, 'LV' => 21, 'MT' => 31, 'NL' => 18, 'NO' => 15,
-        'PL' => 28, 'PT' => 25, 'RO' => 24, 'SE' => 24, 'SI' => 19, 'SK' => 24,
-    ];
-
     private function findIbanInText(string $text): ?string
     {
         // RUM/ICS/mandate to nie IBAN — wytnij przed skanem (FAŁSZYWE: MA97… z RUM, XX…SEPA, FR75ZZZ…).
@@ -492,7 +414,7 @@ class BankTransactionFieldNormalizer
         if (preg_match_all('/\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30})\b/u', strtoupper($clean), $matches)) {
             foreach ($matches[1] as $raw) {
                 $id = BankAccount::normalizeAccountId($raw);
-                if ($this->isValidIban($id)) {
+                if (BankAccount::isValidIban($id)) {
                     return $id;
                 }
             }
@@ -508,40 +430,11 @@ class BankTransactionFieldNormalizer
             if (strlen($digits) === 26) {
                 $pl = 'PL'.$digits;
 
-                return $this->isValidIban($pl) ? $pl : null;
+                return BankAccount::isValidIban($pl) ? $pl : null;
             }
         }
 
         return null;
-    }
-
-    private function isValidIban(string $iban): bool
-    {
-        $iban = BankAccount::normalizeAccountId($iban);
-        if (! preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]+$/', $iban)) {
-            return false;
-        }
-
-        $country = substr($iban, 0, 2);
-        $expected = self::IBAN_LENGTHS[$country] ?? null;
-        if ($expected === null || strlen($iban) !== $expected) {
-            return false;
-        }
-
-        // MOD-97 (ISO 13616): przenieś 4 pierwsze znaki na koniec, litery → 10..35.
-        $rearranged = substr($iban, 4).substr($iban, 0, 4);
-        $expanded = '';
-        for ($i = 0, $n = strlen($rearranged); $i < $n; $i++) {
-            $ch = $rearranged[$i];
-            $expanded .= ctype_alpha($ch) ? (string) (ord($ch) - 55) : $ch;
-        }
-
-        $mod = 0;
-        for ($i = 0, $n = strlen($expanded); $i < $n; $i++) {
-            $mod = ($mod * 10 + (int) $expanded[$i]) % 97;
-        }
-
-        return $mod === 1;
     }
 
     private function query(?CarbonInterface $from, ?CarbonInterface $to): Builder

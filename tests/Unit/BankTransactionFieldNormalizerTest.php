@@ -72,6 +72,7 @@ class BankTransactionFieldNormalizerTest extends TestCase
             'bank_reference' => null,
             'customer_reference' => null,
             'transaction_type' => null,
+            'debit_credit' => 'C',
         ]);
 
         $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
@@ -86,6 +87,38 @@ class BankTransactionFieldNormalizerTest extends TestCase
         $this->assertStringNotContainsString('Wpłacający', (string) $attrs['information']);
         $this->assertContains('split_ca_counterparty', $result['rules']);
         $this->assertContains('split_ca_iban', $result['rules']);
+    }
+
+    public function test_normalizer_uses_shared_ca_parser_for_ca24_blob_in_raw86(): void
+    {
+        $raw = <<<'TXT'
+Usługa reprezentatywna: Polecenie przelewu
+Rachunek odbiorcy: PL34102052970000170203310109 Nazwa kanału: Serwis internetowy
+CA24
+Bank odbiorcy: BPKOPLPWXXX
+Odbiorca: Wojciech Kruszyk Zawada 17c
+56-500 Sycow PL
+Tytuł operacji: Zaliczka na pazdzienik 2026
+Numer identyfikacyjny przelewu: NOTPROVIDED
+Kwota w EUR: 500
+TXT;
+
+        $tx = new BankTransaction([
+            'information' => $raw,
+            'raw_86' => $raw,
+            'debit_credit' => 'D',
+            'counterparty_name' => null,
+            'counterparty_iban' => null,
+            'counterparty_bic' => null,
+        ]);
+
+        $attrs = (new BankTransactionFieldNormalizer)->changesFor($tx)['attributes'];
+
+        $this->assertSame('Wojciech Kruszyk', $attrs['counterparty_name']);
+        $this->assertSame('PL34102052970000170203310109', $attrs['counterparty_iban']);
+        $this->assertSame('BPKOPLPWXXX', $attrs['counterparty_bic']);
+        $this->assertStringContainsString('Zaliczka', (string) $attrs['information']);
+        $this->assertStringNotContainsString('Nazwa kanału', (string) $attrs['information']);
     }
 
     public function test_keeps_merchant_when_counterparty_equals_information(): void

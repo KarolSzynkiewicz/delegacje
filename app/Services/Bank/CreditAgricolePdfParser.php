@@ -11,6 +11,10 @@ use InvalidArgumentException;
  */
 class CreditAgricolePdfParser
 {
+    public function __construct(
+        private readonly CreditAgricoleDetailParser $details = new CreditAgricoleDetailParser,
+    ) {}
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -117,43 +121,9 @@ class CreditAgricolePdfParser
                 $debitCredit = $amountSigned < 0 ? 'D' : 'C';
                 $amount = number_format(abs($amountSigned), 2, '.', '');
 
-                $counterparty = null;
-                $title = null;
-                $bankRef = null;
-                $counterpartyAccount = null;
-                $extra = [];
-
-                if (preg_match('/Wpłacający:\s*(.+)/u', $block, $x)) {
-                    $counterparty = trim($x[1]);
-                }
-                if (preg_match('/Odbiorca:\s*(.+)/u', $block, $x)) {
-                    $counterparty = trim($x[1]);
-                }
-                if (preg_match('/Tytuł operacji:\s*(.+)/u', $block, $x)) {
-                    $title = trim($x[1]);
-                }
-                if (preg_match('/Identyfikator operacji:\s*(\S+)/u', $block, $x)) {
-                    $bankRef = trim($x[1]);
-                }
-                if (preg_match('/"Drugi" rachunek:\s*(\d+)/u', $block, $x)) {
-                    $counterpartyAccount = $x[1];
-                }
-                if (preg_match('/Miejsce transakcji:\s*([^\t\n]+)/u', $block, $x)) {
-                    $place = trim($x[1]);
-                    $extra[] = 'Miejsce: '.$place;
-                    if ($counterparty === null) {
-                        $counterparty = $place;
-                    }
-                }
-                if (preg_match('/Numer karty:\s*(\S+)/u', $block, $x)) {
-                    $extra[] = 'Karta: '.$x[1];
-                }
-                if (preg_match('/Rachunek odbiorcy:\s*(\d+)/u', $block, $x)) {
-                    $counterpartyAccount = $x[1];
-                }
-
-                $infoParts = array_filter([$opis, $title, ...$extra]);
-                $information = implode("\n", $infoParts);
+                $parsed = $this->details->parse($block, $opis, $debitCredit);
+                $title = $parsed['payment_title'];
+                $bankRef = $parsed['bank_reference'];
 
                 $fingerprint = hash('sha256', implode('|', [
                     'ca-pdf',
@@ -174,15 +144,15 @@ class CreditAgricolePdfParser
                     'amount' => $amount,
                     'currency' => $currency,
                     'funds_code' => null,
-                    'transaction_type' => mb_substr($opis, 0, 64),
-                    'customer_reference' => $title !== null ? mb_substr($title, 0, 64) : null,
-                    'bank_reference' => $bankRef !== null ? mb_substr($bankRef, 0, 64) : null,
+                    'transaction_type' => mb_substr($parsed['transaction_type'] ?? $opis, 0, 64),
+                    'customer_reference' => $parsed['customer_reference'],
+                    'bank_reference' => $bankRef,
                     'supplementary_details' => null,
-                    'information' => $information !== '' ? $information : null,
-                    'counterparty_name' => $counterparty,
-                    'counterparty_iban' => null,
-                    'counterparty_account' => $counterpartyAccount,
-                    'counterparty_bic' => null,
+                    'information' => $parsed['information'],
+                    'counterparty_name' => $parsed['counterparty_name'],
+                    'counterparty_iban' => $parsed['counterparty_iban'],
+                    'counterparty_account' => $parsed['counterparty_account'],
+                    'counterparty_bic' => $parsed['counterparty_bic'],
                     'fingerprint' => $fingerprint,
                     'raw_61' => mb_substr($m[0][0], 0, 512),
                     'raw_86' => mb_substr($block, 0, 2000),
