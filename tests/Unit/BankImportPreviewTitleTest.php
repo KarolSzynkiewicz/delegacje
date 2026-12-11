@@ -28,10 +28,11 @@ MT;
         $rows = app(Mt940Importer::class)->previewLines($mt);
 
         $this->assertCount(1, $rows);
+        // Opis z wyciągu zostaje w suggested — pole title nie jest seedowane.
+        $this->assertSame('', $rows[0]['title']);
+        $this->assertSame('', $rows[0]['original']);
         $this->assertTrue($rows[0]['title_truncated']);
-        $this->assertSame(255, mb_strlen($rows[0]['title']));
         $this->assertSame(300, mb_strlen($rows[0]['suggested']));
-        $this->assertSame(mb_substr($long, 0, 255), $rows[0]['title']);
         $this->assertSame($long, $rows[0]['suggested']);
     }
 

@@ -160,6 +160,7 @@ class SocieteGeneralePdfParser
         }
 
         $information = trim($block);
+        $type = $this->shortNature($nature);
         $fingerprint = hash('sha256', implode('|', [
             'sg-pdf',
             $accountId,
@@ -178,7 +179,7 @@ class SocieteGeneralePdfParser
             'amount' => $amount,
             'currency' => 'EUR',
             'funds_code' => null,
-            'transaction_type' => mb_substr($nature, 0, 64),
+            'transaction_type' => mb_substr($type, 0, 64),
             'customer_reference' => preg_match('/REF:\s*(.+)/iu', $block, $rm)
                 ? mb_substr(trim($rm[1]), 0, 64)
                 : null,
@@ -237,6 +238,47 @@ class SocieteGeneralePdfParser
         }
 
         return $mm[1][array_key_last($mm[1])] ?? null;
+    }
+
+    /**
+     * Krótki kod natury bez merchanta i kwoty (zostają w information / counterparty).
+     */
+    private function shortNature(string $nature): string
+    {
+        $nature = trim(preg_replace('/\s+[\d.\s]+,\d{2}\*?$/u', '', $nature) ?? $nature);
+
+        if (preg_match('/^CARTE\b/iu', $nature)) {
+            return 'CARTE';
+        }
+        if (preg_match('/^VIR INST RE\b/iu', $nature)) {
+            return 'VIR INST RE';
+        }
+        if (preg_match('/^VIR RECU\b/iu', $nature)) {
+            return 'VIR RECU';
+        }
+        if (preg_match('/VIR INSTANTANE EMIS/iu', $nature)) {
+            return 'VIR INSTANTANE EMIS';
+        }
+        if (preg_match('/VIR EUROPEEN EMIS/iu', $nature)) {
+            return 'VIR EUROPEEN EMIS';
+        }
+        if (preg_match('/^PRELEVEMENT/iu', $nature)) {
+            return 'PRELEVEMENT';
+        }
+        if (preg_match('/^CIONS\b/iu', $nature)) {
+            return 'CIONS TENUE DE COMPTE';
+        }
+        if (preg_match('/^AVANTAGE\b/iu', $nature)) {
+            return 'AVANTAGE COMMERCIAL';
+        }
+        if (preg_match('/^COTISATION\b/iu', $nature)) {
+            return 'COTISATION MENSUELLE';
+        }
+        if (preg_match('/^FRAIS\b/iu', $nature)) {
+            return mb_substr($nature, 0, 64);
+        }
+
+        return mb_substr($nature, 0, 64);
     }
 
     private function guessDebitCredit(string $nature, string $block): string

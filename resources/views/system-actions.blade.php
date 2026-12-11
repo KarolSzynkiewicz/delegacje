@@ -152,6 +152,43 @@
             </form>
         </x-ui.card>
 
+        <x-ui.card class="mb-4">
+            <form method="POST" action="{{ route('system-actions.normalize-bank-transaction-fields.preview') }}">
+                @csrf
+                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3">
+                    <div>
+                        <h5 class="mb-2">
+                            <i class="bi bi-bank text-warning"></i>
+                            Normalizacja pól wyciągów bankowych
+                        </h5>
+                        <p class="text-muted mb-0 small">
+                            Naprawia historyczne zanieczyszczenia importu: tytuł skopiowany z opisu,
+                            kontrahent = cały opis / IBAN / opłata, typ SG z merchantem i kwotą.
+                            Nie rusza fingerprintów, kwot ani dat. Zakres dat opcjonalny (puste = cała baza).
+                            Najpierw podgląd before→after, potem osobne zatwierdzenie zapisu.
+                        </p>
+                    </div>
+                    <div class="d-flex flex-column gap-2 flex-shrink-0" style="min-width: 16rem;">
+                        <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2">
+                            <div style="min-width: 10rem;">
+                                <x-ui.input type="date" name="date_from" label="Od (opcjonalnie)" class="form-control-sm" />
+                            </div>
+                            <div style="min-width: 10rem;">
+                                <x-ui.input type="date" name="date_to" label="Do (opcjonalnie)" class="form-control-sm" />
+                            </div>
+                        </div>
+                        <x-ui.button
+                            variant="warning"
+                            type="submit"
+                            class="mb-0 align-self-stretch align-self-sm-end"
+                        >
+                            <i class="bi bi-eye"></i> Podgląd zmian
+                        </x-ui.button>
+                    </div>
+                </div>
+            </form>
+        </x-ui.card>
+
         <div class="row">
             <div class="col-lg-8">
                 <x-ui.card label="Cache i Optymalizacja">

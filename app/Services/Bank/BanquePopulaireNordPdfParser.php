@@ -102,7 +102,7 @@ class BanquePopulaireNordPdfParser
                 'bank_reference' => null,
                 'supplementary_details' => null,
                 'information' => $label,
-                'counterparty_name' => $label,
+                'counterparty_name' => $this->guessCounterparty($label),
                 'counterparty_iban' => null,
                 'counterparty_account' => null,
                 'counterparty_bic' => null,
@@ -133,6 +133,26 @@ class BanquePopulaireNordPdfParser
             'currency' => 'EUR',
             'transactions' => $transactions,
         ]];
+    }
+
+    private function guessCounterparty(string $label): ?string
+    {
+        $label = trim($label);
+        if ($label === '' || preg_match('/^(?:FRAIS|CIONS|COTISATION|INT\b)/iu', $label)) {
+            return null;
+        }
+        if (preg_match('/^PRLV(?:EMENT)?\s+(?:SEPA\s+)?(.+)$/iu', $label, $m)) {
+            return mb_substr(trim($m[1]), 0, 255);
+        }
+        if (preg_match('/^VIR\s+RECU\s+(.+)$/iu', $label, $m)) {
+            return mb_substr(trim($m[1]), 0, 255);
+        }
+        if (preg_match('/^CB\s+(.+)$/iu', $label, $m)) {
+            return mb_substr(trim($m[1]), 0, 255);
+        }
+
+        // Nie kopiuj całego libellé do kontrahenta (to było źródło duplikatów).
+        return null;
     }
 
     private function dmy(string $dm, int $year): ?string

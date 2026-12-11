@@ -128,6 +128,9 @@ class BankPdfParsersTest extends TestCase
         $this->assertCount(3, $statement['transactions']);
         $this->assertSame('0.79', $statement['transactions'][0]['amount']);
         $this->assertSame('D', $statement['transactions'][0]['debit_credit']);
+        $this->assertNull($statement['transactions'][0]['counterparty_name']);
+        $this->assertSame('EDF', $statement['transactions'][1]['counterparty_name']);
+        $this->assertSame('DUMMY', $statement['transactions'][2]['counterparty_name']);
         $this->assertSame('4000.00', $statement['transactions'][2]['amount']);
         $this->assertSame('C', $statement['transactions'][2]['debit_credit']);
     }
@@ -149,6 +152,8 @@ class BankPdfParsersTest extends TestCase
         $card = $statement['transactions'][1];
         $this->assertSame('D', $card['debit_credit']);
         $this->assertSame('1498.97', $card['amount']);
+        $this->assertSame('CARTE', $card['transaction_type']);
+        $this->assertSame('IKEA DUMMY', $card['counterparty_name']);
 
         $incoming = $statement['transactions'][2];
         $this->assertSame('C', $incoming['debit_credit']);
@@ -182,16 +187,20 @@ class BankPdfParsersTest extends TestCase
 
         // Kwoty nie mogą pochodzić ze stopki „capital … 290,00”.
         $ikea = collect($statement['transactions'])->first(
-            fn (array $tx) => str_contains($tx['transaction_type'], 'IKEA')
+            fn (array $tx) => str_contains((string) ($tx['counterparty_name'] ?? ''), 'IKEA')
+                || str_contains((string) ($tx['information'] ?? ''), 'IKEA')
         );
         $this->assertNotNull($ikea);
         $this->assertSame('1498.97', $ikea['amount']);
+        $this->assertSame('CARTE', $ikea['transaction_type']);
 
         $mcd = collect($statement['transactions'])->first(
-            fn (array $tx) => str_contains($tx['transaction_type'], 'MCDONALDS')
+            fn (array $tx) => str_contains((string) ($tx['counterparty_name'] ?? ''), 'MCDONALDS')
+                || str_contains((string) ($tx['information'] ?? ''), 'MCDONALDS')
         );
         $this->assertNotNull($mcd);
         $this->assertSame('11.48', $mcd['amount']);
+        $this->assertSame('CARTE', $mcd['transaction_type']);
     }
 
     public function test_november_sg_pdf_keeps_tab_split_card_amounts_when_available(): void

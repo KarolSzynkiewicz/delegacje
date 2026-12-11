@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Vehicle;
 use App\Models\VehicleRepair;
 use App\Models\Warehouse;
+use App\Services\Bank\BankTransactionFieldNormalizer;
 use App\Services\CostRegistryService;
 use App\Services\RoutePermissionService;
 use App\Services\WorkItemSync;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -255,6 +257,133 @@ class SystemActionsController extends Controller
             return redirect()->route('system-actions.index')
                 ->with('error', 'Błąd backfillu kosztów: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Podgląd normalizacji pól wyciągów (zawsze dry-run) → zatwierdzenie na osobnej stronie.
+     */
+    public function previewNormalizeBankTransactionFields(
+        Request $request,
+        BankTransactionFieldNormalizer $normalizer,
+    ): View|RedirectResponse {
+        $validated = $this->validateBankFieldNormalizeDates($request);
+
+        try {
+            set_time_limit(0);
+
+            [$from, $to] = $this->parseBankFieldNormalizeDates($validated);
+            $stats = $normalizer->run($from, $to, dryRun: true, sampleLimit: 80);
+
+            return view('system-actions.normalize-bank-fields', [
+                'stats' => $stats,
+                'dateFrom' => $validated['date_from'] ?? null,
+                'dateTo' => $validated['date_to'] ?? null,
+                'periodLabel' => $this->bankFieldNormalizePeriodLabel($from, $to),
+                'ruleLabels' => $this->bankFieldNormalizeRuleLabels(),
+                'fieldLabels' => [
+                    'title' => 'Tytuł',
+                    'information' => 'Opis z wyciągu',
+                    'counterparty_name' => 'Kontrahent',
+                    'counterparty_iban' => 'IBAN kontrahenta',
+                    'transaction_type' => 'Typ',
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return redirect()->route('system-actions.index')
+                ->with('error', 'Błąd podglądu normalizacji wyciągów: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * Zapis normalizacji po zatwierdzeniu podglądu.
+     */
+    public function applyNormalizeBankTransactionFields(
+        Request $request,
+        BankTransactionFieldNormalizer $normalizer,
+    ): RedirectResponse {
+        $validated = $this->validateBankFieldNormalizeDates($request);
+
+        try {
+            set_time_limit(0);
+
+            [$from, $to] = $this->parseBankFieldNormalizeDates($validated);
+            $stats = $normalizer->run($from, $to, dryRun: false, sampleLimit: 0);
+            $rules = collect($stats['by_rule'])
+                ->map(fn (int $n, string $rule) => ($this->bankFieldNormalizeRuleLabels()[$rule] ?? $rule).": {$n}")
+                ->implode(', ');
+
+            return redirect()->route('system-actions.index')
+                ->with(
+                    'success',
+                    'Zapisano normalizację wyciągów ('.$this->bankFieldNormalizePeriodLabel($from, $to).'). '
+                    ."Przeskanowano {$stats['scanned']}, zmieniono {$stats['updated']}"
+                    .($rules !== '' ? " ({$rules})." : '.')
+                );
+        } catch (\Exception $e) {
+            return redirect()->route('system-actions.index')
+                ->with('error', 'Błąd zapisu normalizacji wyciągów: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * @return array{date_from?: string|null, date_to?: string|null}
+     */
+    private function validateBankFieldNormalizeDates(Request $request): array
+    {
+        return $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ], [
+            'date_to.after_or_equal' => 'Koniec okresu nie może być wcześniejszy niż początek.',
+        ]);
+    }
+
+    /**
+     * @param  array{date_from?: string|null, date_to?: string|null}  $validated
+     * @return array{0: \Carbon\Carbon|null, 1: \Carbon\Carbon|null}
+     */
+    private function parseBankFieldNormalizeDates(array $validated): array
+    {
+        $from = filled($validated['date_from'] ?? null)
+            ? Carbon::parse($validated['date_from'])->startOfDay()
+            : null;
+        $to = filled($validated['date_to'] ?? null)
+            ? Carbon::parse($validated['date_to'])->startOfDay()
+            : null;
+
+        return [$from, $to];
+    }
+
+    private function bankFieldNormalizePeriodLabel(?Carbon $from, ?Carbon $to): string
+    {
+        if ($from && $to) {
+            return $from->toDateString().' – '.$to->toDateString();
+        }
+        if ($from) {
+            return 'od '.$from->toDateString();
+        }
+        if ($to) {
+            return 'do '.$to->toDateString();
+        }
+
+        return 'cała baza';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function bankFieldNormalizeRuleLabels(): array
+    {
+        return [
+            'clear_title_mirrors_info' => 'Czyść tytuł = opis',
+            'move_iban_from_counterparty' => 'IBAN z kontrahenta → IBAN',
+            'clear_counterparty_equals_info' => 'Czyść kontrahent = opis',
+            'clear_fee_as_counterparty' => 'Czyść opłatę jako kontrahenta',
+            'shorten_carte_type' => 'Skróć typ CARTE',
+            'counterparty_from_carte_type' => 'Merchant z CARTE → kontrahent',
+            'strip_amount_from_type' => 'Obetnij kwotę z typu',
+            'counterparty_from_de_pour' => 'Kontrahent z DE:/POUR:',
+        ];
     }
 
     /**

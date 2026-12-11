@@ -111,6 +111,14 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->name('system-actions.backfill-paid-labor-costs')
             ->defaults('resource', 'system-actions');
 
+        Route::post('/system-actions/normalize-bank-transaction-fields/preview', [SystemActionsController::class, 'previewNormalizeBankTransactionFields'])
+            ->name('system-actions.normalize-bank-transaction-fields.preview')
+            ->defaults('resource', 'system-actions');
+
+        Route::post('/system-actions/normalize-bank-transaction-fields/apply', [SystemActionsController::class, 'applyNormalizeBankTransactionFields'])
+            ->name('system-actions.normalize-bank-transaction-fields.apply')
+            ->defaults('resource', 'system-actions');
+
         Route::get('/system-actions/backup-database', [SystemActionsController::class, 'backupDatabase'])
             ->name('system-actions.backup-database')
             ->defaults('resource', 'system-actions');

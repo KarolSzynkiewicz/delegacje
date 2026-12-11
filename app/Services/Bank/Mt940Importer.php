@@ -119,10 +119,10 @@ class Mt940Importer
                 $found = $item['existing'];
                 $status = $item['match_status'];
                 $presented = $this->presentParsedTransaction($tx);
+                // Tytuł ręczny tylko gdy już jest w bazie — nie seeduj opisem z wyciągu.
                 $custom = $found ? trim((string) $found->title) : '';
-                $fullTitle = $custom !== '' ? $custom : $presented['title'];
-                $truncated = mb_strlen($fullTitle) > 255;
-                $shown = $truncated ? mb_substr($fullTitle, 0, 255) : $fullTitle;
+                $shown = $custom !== '' ? mb_substr($custom, 0, 255) : '';
+                $suggested = $presented['title'];
                 $existingCp = $found ? trim((string) ($found->counterparty_name ?? '')) : '';
                 $existingInfo = $found ? trim((string) ($found->information ?? '')) : '';
 
@@ -145,8 +145,9 @@ class Mt940Importer
                     'apply_enrich' => $status === 'enrich',
                     'title' => $shown,
                     'original' => $shown,
-                    'suggested' => $presented['title'],
-                    'title_truncated' => $truncated,
+                    'suggested' => $suggested,
+                    'title_truncated' => mb_strlen($suggested) > 255
+                        || ($custom !== '' && mb_strlen($custom) > 255),
                 ];
             }
         }

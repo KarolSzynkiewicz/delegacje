@@ -257,17 +257,21 @@ class BnpParibasPdfParser
         $headerRest = trim($headerRest);
         if ($headerRest !== ''
             && ! preg_match('/^\d{2}/', $headerRest)
+            && ! preg_match('/^(?:PL)?\d{26}$/i', preg_replace('/\s+/', '', $headerRest) ?? '')
             && ! preg_match('/^PL\d{2}/i', $headerRest)
-            && stripos($headerRest, 'OPŁATA') === false
-            && stripos($headerRest, 'OPLATA') === false) {
+            && ! preg_match('/^(OP[ŁL]ATA|WEWN[ĘE]TRZNE|PRZELEW)/iu', $headerRest)) {
             return mb_substr($headerRest, 0, 120);
         }
 
         foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
             if (preg_match('/^(PL\d{2}|\d{26})/i', $line)) {
                 continue;
             }
-            if (preg_match('/^(PRZELEW|OPŁATA|OPLATA|WEWNĘTRZNE|RZ |Splata|ABM|CEN|NIP:|REGON:|Kurs|kwota)/iu', $line)) {
+            if (preg_match('/^(PRZELEW|OP[ŁL]ATA|WEWN[ĘE]TRZNE|RZ |Splata|ABM|CEN|NIP:|REGON:|Kurs|kwota)/iu', $line)) {
                 continue;
             }
             if (mb_strlen($line) >= 3) {
@@ -275,7 +279,7 @@ class BnpParibasPdfParser
             }
         }
 
-        return $headerRest !== '' ? mb_substr($headerRest, 0, 120) : null;
+        return null;
     }
 
     /**
