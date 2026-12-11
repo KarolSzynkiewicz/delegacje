@@ -130,6 +130,38 @@ class BankTransactionFieldNormalizerTest extends TestCase
         $this->assertSame([], $result['rules']);
     }
 
+    public function test_does_not_treat_rum_or_ics_as_iban(): void
+    {
+        $tx = new BankTransaction([
+            'information' => 'MK TECHNIC FRANCE Ref EDF:708884448 RUM:MA970002382805 E 2026-11-09',
+            'counterparty_name' => 'EDF',
+            'counterparty_iban' => null,
+        ]);
+        $a = (new BankTransactionFieldNormalizer)->changesFor($tx);
+        $this->assertArrayNotHasKey('counterparty_iban', $a['attributes']);
+
+        $tx2 = new BankTransaction([
+            'information' => 'RUM:XX415084499SEPA/ICS:FR75ZZZ108561- 0006924721202608050000002',
+            'counterparty_name' => 'STE DES EAUX DE ST OMER',
+            'counterparty_iban' => null,
+        ]);
+        $b = (new BankTransactionFieldNormalizer)->changesFor($tx2);
+        $this->assertArrayNotHasKey('counterparty_iban', $b['attributes']);
+    }
+
+    public function test_extracts_real_iban_from_information(): void
+    {
+        $tx = new BankTransaction([
+            'information' => "PRZELEW SEPA\nMK Technic France\nFR76 1695 8000 0145 0241 9368 871\nFaktura 1",
+            'counterparty_iban' => null,
+        ]);
+
+        $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
+
+        $this->assertSame('FR7616958000014502419368871', $result['attributes']['counterparty_iban']);
+        $this->assertContains('iban_from_information', $result['rules']);
+    }
+
     public function test_preview_fields_show_enrich_diff_for_carte(): void
     {
         $tx = new BankTransaction([

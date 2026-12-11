@@ -466,19 +466,82 @@ class BankTransactionFieldNormalizer
         return $changed ? trim(implode("\n", $lines)) : null;
     }
 
+    /**
+     * Długości IBAN wg ISO 13616 (kraje, których używamy / bywamy w wyciągach).
+     *
+     * @var array<string, int>
+     */
+    private const IBAN_LENGTHS = [
+        'AT' => 20, 'BE' => 16, 'BG' => 22, 'CH' => 21, 'CY' => 28, 'CZ' => 24,
+        'DE' => 22, 'DK' => 18, 'EE' => 20, 'ES' => 24, 'FI' => 18, 'FR' => 27,
+        'GB' => 22, 'GR' => 27, 'HR' => 21, 'HU' => 28, 'IE' => 22, 'IT' => 27,
+        'LT' => 20, 'LU' => 20, 'LV' => 21, 'MT' => 31, 'NL' => 18, 'NO' => 15,
+        'PL' => 28, 'PT' => 25, 'RO' => 24, 'SE' => 24, 'SI' => 19, 'SK' => 24,
+    ];
+
     private function findIbanInText(string $text): ?string
     {
-        if (preg_match('/\b([A-Z]{2}\d{2}[A-Z0-9\s]{10,34})\b/u', $text, $m)) {
-            $id = BankAccount::normalizeAccountId($m[1]);
-            if (preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/', $id)) {
-                return $id;
+        // RUM/ICS/mandate to nie IBAN — wytnij przed skanem (FAŁSZYWE: MA97… z RUM, XX…SEPA, FR75ZZZ…).
+        $clean = preg_replace(
+            '/\b(?:RUM|ICS|ICS\/|ENDTOEND|E2E|MANDAT(?:E)?|REF)\s*[:\s]\s*[^\s,;]+/iu',
+            ' ',
+            $text
+        ) ?? $text;
+
+        // Tylko spacje w IBAN (nie \n) — inaczej regex pożera następną linię.
+        if (preg_match_all('/\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30})\b/u', strtoupper($clean), $matches)) {
+            foreach ($matches[1] as $raw) {
+                $id = BankAccount::normalizeAccountId($raw);
+                if ($this->isValidIban($id)) {
+                    return $id;
+                }
             }
         }
-        if (preg_match('/(?<![\dA-Z])(\d{26})(?!\d)/', preg_replace('/\s+/', '', $text) ?? $text, $m)) {
-            return 'PL'.$m[1];
+
+        // Goły NRB 26 cyfr → PL… tylko przy etykiecie rachunku (nie z losowego ciągu refów).
+        if (preg_match(
+            '/(?:rachunek|nrb|iban|"drugi"\s*rachunek)\s*:?\s*([0-9\s]{26,40})/iu',
+            $clean,
+            $m
+        )) {
+            $digits = preg_replace('/\D+/', '', $m[1]) ?? '';
+            if (strlen($digits) === 26) {
+                $pl = 'PL'.$digits;
+
+                return $this->isValidIban($pl) ? $pl : null;
+            }
         }
 
         return null;
+    }
+
+    private function isValidIban(string $iban): bool
+    {
+        $iban = BankAccount::normalizeAccountId($iban);
+        if (! preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]+$/', $iban)) {
+            return false;
+        }
+
+        $country = substr($iban, 0, 2);
+        $expected = self::IBAN_LENGTHS[$country] ?? null;
+        if ($expected === null || strlen($iban) !== $expected) {
+            return false;
+        }
+
+        // MOD-97 (ISO 13616): przenieś 4 pierwsze znaki na koniec, litery → 10..35.
+        $rearranged = substr($iban, 4).substr($iban, 0, 4);
+        $expanded = '';
+        for ($i = 0, $n = strlen($rearranged); $i < $n; $i++) {
+            $ch = $rearranged[$i];
+            $expanded .= ctype_alpha($ch) ? (string) (ord($ch) - 55) : $ch;
+        }
+
+        $mod = 0;
+        for ($i = 0, $n = strlen($expanded); $i < $n; $i++) {
+            $mod = ($mod * 10 + (int) $expanded[$i]) % 97;
+        }
+
+        return $mod === 1;
     }
 
     private function query(?CarbonInterface $from, ?CarbonInterface $to): Builder
