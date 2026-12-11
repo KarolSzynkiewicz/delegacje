@@ -285,7 +285,10 @@ class SystemActionsController extends Controller
                     'information' => 'Opis z wyciągu',
                     'counterparty_name' => 'Kontrahent',
                     'counterparty_iban' => 'IBAN kontrahenta',
+                    'counterparty_account' => 'Rachunek kontrahenta',
                     'transaction_type' => 'Typ',
+                    'customer_reference' => 'Ref. klienta',
+                    'bank_reference' => 'Ref. banku',
                 ],
             ]);
         } catch (\Exception $e) {
@@ -376,13 +379,24 @@ class SystemActionsController extends Controller
     {
         return [
             'clear_title_mirrors_info' => 'Czyść tytuł = opis',
-            'move_iban_from_counterparty' => 'IBAN z kontrahenta → IBAN',
-            'clear_counterparty_equals_info' => 'Czyść kontrahent = opis',
-            'clear_fee_as_counterparty' => 'Czyść opłatę jako kontrahenta',
+            'split_ca_counterparty' => 'CA: kontrahent z bloba',
+            'split_ca_iban' => 'CA: IBAN z bloba',
+            'split_ca_account' => 'CA: rachunek z bloba',
+            'split_ca_bank_ref' => 'CA: ID operacji → ref banku',
+            'split_ca_payment_title' => 'CA: tytuł operacji → ref',
+            'split_ca_title' => 'CA: krótki tytuł',
+            'split_ca_type' => 'CA: typ operacji',
+            'split_ca_information' => 'CA: posprzątany opis',
             'shorten_carte_type' => 'Skróć typ CARTE',
-            'counterparty_from_carte_type' => 'Merchant z CARTE → kontrahent',
+            'counterparty_from_carte' => 'Merchant z CARTE → kontrahent',
+            'strip_amount_from_carte_info' => 'CARTE: opis bez kwoty',
+            'title_from_carte_merchant' => 'CARTE: tytuł = merchant',
+            'clear_carte_title' => 'CARTE: czyść tytuł-linię',
             'strip_amount_from_type' => 'Obetnij kwotę z typu',
+            'move_iban_from_counterparty' => 'IBAN z kontrahenta → IBAN',
+            'iban_from_information' => 'IBAN z opisu',
             'counterparty_from_de_pour' => 'Kontrahent z DE:/POUR:',
+            'clear_fee_as_counterparty' => 'Czyść opłatę jako kontrahenta',
         ];
     }
 

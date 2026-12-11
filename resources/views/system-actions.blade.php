@@ -162,10 +162,10 @@
                             Normalizacja pól wyciągów bankowych
                         </h5>
                         <p class="text-muted mb-0 small">
-                            Naprawia historyczne zanieczyszczenia importu: tytuł skopiowany z opisu,
-                            kontrahent = cały opis / IBAN / opłata, typ SG z merchantem i kwotą.
-                            Nie rusza fingerprintów, kwot ani dat. Zakres dat opcjonalny (puste = cała baza).
-                            Najpierw podgląd before→after, potem osobne zatwierdzenie zapisu.
+                            Rozbija sklejone opisy (CA: Wpłacający/tytuł/rachunek, SG CARTE bez powtórzonej kwoty),
+                            uzupełnia kontrahenta/IBAN/referencje. Czyści tylko oczywiste śmieci
+                            (tytuł=opis, opłata jako kontrahent). Nie rusza fingerprintów, kwot ani dat.
+                            Najpierw podgląd before→after, potem zatwierdzenie.
                         </p>
                     </div>
                     <div class="d-flex flex-column gap-2 flex-shrink-0" style="min-width: 16rem;">

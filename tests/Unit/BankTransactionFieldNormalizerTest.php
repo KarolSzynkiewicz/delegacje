@@ -40,33 +40,78 @@ class BankTransactionFieldNormalizerTest extends TestCase
         $this->assertContains('move_iban_from_counterparty', $result['rules']);
     }
 
-    public function test_shortens_sg_carte_type_and_extracts_merchant(): void
+    public function test_splits_carte_line_into_type_counterparty_and_info_without_amount(): void
     {
         $tx = new BankTransaction([
-            'transaction_type' => 'CARTE X6523 01/10 IKEA DUMMY 1.498,97',
+            'transaction_type' => 'CARTE X4611 16/11 LE COMPTOIR 38,50',
             'counterparty_name' => null,
-            'information' => "CARTE X6523 01/10 IKEA DUMMY 1.498,97\nREF: ABC",
+            'information' => 'CARTE X4611 16/11 LE COMPTOIR 38,50',
+            'amount' => '38.50',
         ]);
 
         $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
 
         $this->assertSame('CARTE', $result['attributes']['transaction_type']);
-        $this->assertSame('IKEA DUMMY', $result['attributes']['counterparty_name']);
+        $this->assertSame('LE COMPTOIR', $result['attributes']['counterparty_name']);
+        $this->assertSame('CARTE X4611 16/11 LE COMPTOIR', $result['attributes']['information']);
         $this->assertContains('shorten_carte_type', $result['rules']);
-        $this->assertContains('counterparty_from_carte_type', $result['rules']);
+        $this->assertContains('counterparty_from_carte', $result['rules']);
+        $this->assertContains('strip_amount_from_carte_info', $result['rules']);
     }
 
-    public function test_clears_counterparty_equal_to_information(): void
+    public function test_splits_credit_agricole_packed_blob_from_title(): void
+    {
+        $blob = '"Drugi" rachunek: 91194010763294290900000000Wpłacający: ALEKSANDER KROCZTytuł operacji: przelew – wymiana walutIdentyfikator operacji: bed14285';
+
+        $tx = new BankTransaction([
+            'title' => $blob,
+            'information' => $blob,
+            'counterparty_name' => null,
+            'counterparty_iban' => null,
+            'counterparty_account' => null,
+            'bank_reference' => null,
+            'customer_reference' => null,
+            'transaction_type' => null,
+        ]);
+
+        $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
+        $attrs = $result['attributes'];
+
+        $this->assertSame('ALEKSANDER KROCZ', $attrs['counterparty_name']);
+        $this->assertSame('PL91194010763294290900000000', $attrs['counterparty_iban']);
+        $this->assertSame('91194010763294290900000000', $attrs['counterparty_account']);
+        $this->assertSame('bed14285', $attrs['bank_reference']);
+        $this->assertSame('przelew – wymiana walut', $attrs['title']);
+        $this->assertStringContainsString('przelew – wymiana walut', (string) $attrs['information']);
+        $this->assertStringNotContainsString('Wpłacający', (string) $attrs['information']);
+        $this->assertContains('split_ca_counterparty', $result['rules']);
+        $this->assertContains('split_ca_iban', $result['rules']);
+    }
+
+    public function test_keeps_merchant_when_counterparty_equals_information(): void
     {
         $tx = new BankTransaction([
-            'information' => 'Frais Conf Virt SMS',
-            'counterparty_name' => 'Frais Conf Virt SMS',
+            'information' => 'LEROY MERLIN MARBELLA',
+            'counterparty_name' => 'LEROY MERLIN MARBELLA',
+        ]);
+
+        $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
+
+        $this->assertSame([], $result['attributes']);
+    }
+
+    public function test_clears_fee_label_as_counterparty(): void
+    {
+        $tx = new BankTransaction([
+            'information' => 'XCPCB200 Commission',
+            'counterparty_name' => 'Frais Achat Etranger DI',
+            'transaction_type' => 'Frais et extournes',
         ]);
 
         $result = (new BankTransactionFieldNormalizer)->changesFor($tx);
 
         $this->assertNull($result['attributes']['counterparty_name']);
-        $this->assertContains('clear_counterparty_equals_info', $result['rules']);
+        $this->assertContains('clear_fee_as_counterparty', $result['rules']);
     }
 
     public function test_is_idempotent_when_already_clean(): void
@@ -85,17 +130,14 @@ class BankTransactionFieldNormalizerTest extends TestCase
         $this->assertSame([], $result['rules']);
     }
 
-    public function test_preview_fields_include_unchanged_information_as_context(): void
+    public function test_preview_fields_show_enrich_diff_for_carte(): void
     {
-        $info = 'FORUM GDANSK';
         $tx = new BankTransaction([
-            'id' => 269,
-            'information' => $info,
-            'counterparty_name' => $info,
-            'title' => null,
-            'transaction_type' => null,
-            'value_date' => '2026-10-29',
-            'amount' => '0.69',
+            'id' => 99,
+            'information' => 'CARTE X4611 16/11 LE COMPTOIR 38,50',
+            'counterparty_name' => null,
+            'transaction_type' => 'CARTE X4611 16/11 LE COMPTOIR 38,50',
+            'amount' => '38.50',
             'currency' => 'EUR',
             'debit_credit' => 'D',
         ]);
@@ -104,13 +146,13 @@ class BankTransactionFieldNormalizerTest extends TestCase
         $method->setAccessible(true);
         $proposal = (new BankTransactionFieldNormalizer)->changesFor($tx);
         $fields = $method->invoke(new BankTransactionFieldNormalizer, $tx, $proposal['attributes']);
-
         $byKey = collect($fields)->keyBy('key');
-        $this->assertTrue($byKey->has('information'));
-        $this->assertFalse($byKey['information']['changed']);
-        $this->assertSame($info, $byKey['information']['old']);
-        $this->assertTrue($byKey->has('counterparty_name'));
+
         $this->assertTrue($byKey['counterparty_name']['changed']);
-        $this->assertNull($byKey['counterparty_name']['new']);
+        $this->assertNull($byKey['counterparty_name']['old']);
+        $this->assertSame('LE COMPTOIR', $byKey['counterparty_name']['new']);
+        $this->assertTrue($byKey['information']['changed']);
+        $this->assertSame('CARTE X4611 16/11 LE COMPTOIR 38,50', $byKey['information']['old']);
+        $this->assertSame('CARTE X4611 16/11 LE COMPTOIR', $byKey['information']['new']);
     }
 }

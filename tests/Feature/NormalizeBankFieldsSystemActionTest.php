@@ -58,8 +58,8 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
 
         $preview->assertOk()
             ->assertSee('Zatwierdź i zapisz')
-            ->assertSee('Czyść tytuł = opis')
             ->assertSee('Skróć typ CARTE')
+            ->assertSee('Merchant z CARTE')
             ->assertSee('Opis z wyciągu')
             ->assertSee('IKEA DUMMY')
             ->assertSee('#'.$tx->id, false)
@@ -73,9 +73,9 @@ class NormalizeBankFieldsSystemActionTest extends TestCase
             ->assertRedirect(route('system-actions.index'));
 
         $tx->refresh();
-        $this->assertNull($tx->title);
         $this->assertSame('CARTE', $tx->transaction_type);
         $this->assertSame('IKEA DUMMY', $tx->counterparty_name);
+        $this->assertSame('CARTE X6523 01/10 IKEA DUMMY', $tx->information);
     }
 
     public function test_preview_with_no_changes_hides_apply(): void
