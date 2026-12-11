@@ -10,8 +10,11 @@
                         {{ $companyName }}
                         · {{ count($rows) }} {{ count($rows) === 1 ? 'operacja' : 'operacji' }}
                         · <span style="color:#34d399;">{{ $newCount }} {{ $newCount === 1 ? 'nowa' : 'nowych' }}</span>
-                        @if($existingCount > 0)
-                            · <span style="color:#a78bfa;">{{ $existingCount }} już w systemie</span>
+                        @if($sameCount > 0)
+                            · <span style="color:#a78bfa;">{{ $sameCount }} już w systemie</span>
+                        @endif
+                        @if($enrichCount > 0)
+                            · <span style="color:#60a5fa;">{{ $enrichCount }} {{ $enrichCount === 1 ? 'propozycja wzbogacenia' : 'propozycje wzbogacenia' }}</span>
                         @endif
                     </div>
                 </div>
@@ -39,7 +42,11 @@
                     </thead>
                     <tbody>
                         @foreach($rows as $i => $row)
-                            <tr wire:key="preview-{{ $row['fingerprint'] }}" @style(['opacity:.55' => $row['exists']])>
+                            @php
+                                $status = $row['match_status'] ?? (($row['exists'] ?? false) ? 'same' : 'new');
+                                $proposal = $row['enrich_proposal'] ?? [];
+                            @endphp
+                            <tr wire:key="preview-{{ $row['fingerprint'] }}" @style(['opacity:.55' => $status === 'same'])>
                                 <td class="font-mono small text-nowrap">{{ $row['value_date'] }}</td>
                                 @if($severalAccounts)
                                     <td class="small">{{ $row['account_label'] }}</td>
@@ -49,20 +56,44 @@
                                     {{ number_format((float) $row['amount'], 2, ',', ' ') }}
                                     <span class="text-muted">{{ $row['currency'] }}</span>
                                 </td>
-                                <td class="small">{{ $row['counterparty'] !== '' ? $row['counterparty'] : '—' }}</td>
+                                <td class="small">
+                                    {{ $row['counterparty'] !== '' ? $row['counterparty'] : '—' }}
+                                    @if($status === 'enrich' && isset($proposal['counterparty_name']))
+                                        <div class="mt-1" style="font-size:.68rem;color:#60a5fa;">
+                                            było: {{ ($row['existing_counterparty'] ?? '') !== '' ? $row['existing_counterparty'] : '—' }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>
                                     <input type="text"
                                            class="form-control form-control-sm"
                                            maxlength="255"
                                            placeholder="Tytuł operacji"
-                                           wire:model="rows.{{ $i }}.title">
+                                           wire:model="rows.{{ $i }}.title"
+                                           @disabled($status === 'same')>
                                     @if(($row['suggested'] ?? '') !== '' && ($row['suggested'] ?? '') !== ($row['title'] ?? ''))
                                         <div class="text-muted mt-1" style="font-size:.68rem;">Z wyciągu: {{ $row['suggested'] }}</div>
                                     @endif
+                                    @if($status === 'enrich' && isset($proposal['information']))
+                                        <div class="mt-1" style="font-size:.68rem;color:#60a5fa;">
+                                            opis → {{ \Illuminate\Support\Str::limit($proposal['information'], 120) }}
+                                            @if(($row['existing_information'] ?? '') !== '')
+                                                <span class="text-muted">(było: {{ \Illuminate\Support\Str::limit($row['existing_information'], 60) }})</span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-nowrap">
-                                    @if($row['exists'])
+                                    @if($status === 'same')
                                         <span class="badge" style="background:rgba(167,139,250,.15);color:#a78bfa;font-size:.62rem;">Już w systemie</span>
+                                    @elseif($status === 'enrich')
+                                        <div class="d-flex flex-column gap-1 align-items-start">
+                                            <span class="badge" style="background:rgba(96,165,250,.15);color:#60a5fa;font-size:.62rem;">Wzbogacenie</span>
+                                            <label class="small text-muted mb-0 d-flex align-items-center gap-1" style="font-size:.68rem;">
+                                                <input type="checkbox" class="form-check-input m-0" wire:model="rows.{{ $i }}.apply_enrich">
+                                                zastosuj
+                                            </label>
+                                        </div>
                                     @else
                                         <span class="badge" style="background:rgba(52,211,153,.15);color:#34d399;font-size:.62rem;">Nowa</span>
                                     @endif

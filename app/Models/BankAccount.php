@@ -62,6 +62,10 @@ class BankAccount extends Model
         foreach (self::bankDirectory() as $entry) {
             $options[$entry['code']] = $entry['name'];
         }
+        $options['qonto'] = 'Qonto';
+        $options['sg'] = 'Société Générale';
+        $options['bpn'] = 'Banque Populaire';
+        $options['ca'] = 'Credit Agricole';
         $options['other'] = 'Inny bank';
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 

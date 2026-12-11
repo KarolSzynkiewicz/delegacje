@@ -14,6 +14,20 @@ class BankStatementImport extends Model
 
     public const FORMAT_MT940 = 'mt940';
 
+    public const FORMAT_BPN_CSV = 'bpn_csv';
+
+    public const FORMAT_QONTO_CSV = 'qonto_csv';
+
+    public const FORMAT_SG_CSV = 'sg_csv';
+
+    public const FORMAT_CA_PDF = 'ca_pdf';
+
+    public const FORMAT_QONTO_PDF = 'qonto_pdf';
+
+    public const FORMAT_MBANK_PDF = 'mbank_pdf';
+
+    public const FORMAT_BPN_PDF = 'bpn_pdf';
+
     protected $fillable = [
         'company_id',
         'bank_account_id',

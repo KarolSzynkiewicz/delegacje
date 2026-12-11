@@ -1,0 +1,22 @@
+Relevés de compte
+Du 01/10/2026 au 31/10/2026
+Dummy Company
+IBAN: FR7610000000000000000000001
+BIC: QNTOFRP1XXX
+Solde au 01/10	+ 2448.17 EUR
+Entrées	+ 100.00 EUR
+Sorties	- 50.00 EUR
+Solde au 31/10	+ 2498.17 EUR
+Date de valeurTransactions	Débit Crédit
+01/10	DUMMY HOTEL
+Carte **7200
+- 104.00 EUR
+01/10	Cashback payment
+Cashback - Test
++ 13.49 EUR
+05/10 DUMMY CLIENT
+Facture 1
++ 3720.00 EUR
+31/10	DUMMY SHOP
+Carte **7200
+- 859.00 EUR

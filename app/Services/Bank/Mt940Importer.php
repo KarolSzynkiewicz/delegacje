@@ -14,13 +14,23 @@ use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 /**
- * Import pliku MT940: parsuje komunikaty, zakłada/dopasowuje konto, zapisuje
- * operacje bez dubli (fingerprint per konto + hash pliku).
+ * Import wyciągu (MT940 / CSV BPN / CSV Qonto): parsuje komunikaty, zakłada/dopasowuje konto,
+ * zapisuje operacje bez dubli (fingerprint per konto + hash pliku).
  */
 class Mt940Importer
 {
     public function __construct(
         private readonly Mt940Parser $parser,
+        private readonly BanquePopulaireNordCsvParser $bpnCsvParser,
+        private readonly QontoCsvParser $qontoCsvParser,
+        private readonly SocieteGeneraleCsvParser $sgCsvParser,
+        private readonly CreditAgricolePdfParser $caPdfParser,
+        private readonly QontoPdfParser $qontoPdfParser,
+        private readonly MbankPdfParser $mbankPdfParser,
+        private readonly BanquePopulaireNordPdfParser $bpnPdfParser,
+        private readonly PdfTextExtractor $pdfExtractor,
+        private readonly BankStatementDetector $detector,
+        private readonly BankTransactionMatcher $matcher,
         private readonly BankImportAttemptLogger $attempts,
     ) {}
 
@@ -34,9 +44,9 @@ class Mt940Importer
      *     account: ?BankAccount
      * }>
      */
-    public function previewAccounts(string $content): array
+    public function previewAccounts(string $content, ?BankAccount $fallbackAccount = null): array
     {
-        $statements = $this->parser->parse($content);
+        $statements = $this->parseStatements($content, $fallbackAccount);
         $byId = [];
 
         foreach ($statements as $statement) {
@@ -49,7 +59,7 @@ class Mt940Importer
                     'account_identification' => $id,
                     'currency' => (string) ($statement['currency'] ?? 'PLN'),
                     'transaction_count' => 0,
-                    'account' => $this->findAccountByIdentification($id),
+                    'account' => $this->findAccountByIdentification($id) ?? $fallbackAccount,
                 ];
             }
             $byId[$id]['transaction_count'] += count($statement['transactions']);
@@ -62,28 +72,14 @@ class Mt940Importer
     }
 
     /**
-     * Podgląd operacji z pliku: które już są na rachunku, jaki tytuł pokazać do edycji.
+     * Podgląd operacji z pliku: nowe / już w systemie / propozycje wzbogacenia (np. PDF po MT940).
      * Nic nie zapisuje.
      *
-     * @return list<array{
-     *     fingerprint: string,
-     *     account_identification: string,
-     *     account_label: string,
-     *     company_name: ?string,
-     *     value_date: string,
-     *     debit_credit: string,
-     *     amount: string,
-     *     currency: string,
-     *     counterparty: string,
-     *     exists: bool,
-     *     title: string,
-     *     original: string,
-     *     suggested: string
-     * }>
+     * @return list<array<string, mixed>>
      */
-    public function previewLines(string $content): array
+    public function previewLines(string $content, ?BankAccount $fallbackAccount = null): array
     {
-        $statements = $this->parser->parse($content);
+        $statements = $this->parseStatements($content, $fallbackAccount);
         $grouped = [];
 
         foreach ($statements as $statement) {
@@ -98,20 +94,32 @@ class Mt940Importer
 
         $rows = [];
         foreach ($grouped as $id => $txs) {
-            $account = $this->findAccountByIdentification($id);
-            $existing = $account
-                ? BankTransaction::query()
-                    ->where('bank_account_id', $account->id)
-                    ->whereIn('fingerprint', array_column($txs, 'fingerprint'))
-                    ->get(['fingerprint', 'title'])
-                    ->keyBy('fingerprint')
-                : collect();
+            $account = $this->findAccountByIdentification($id) ?? (
+                $fallbackAccount && BankAccount::normalizeAccountId(
+                    (string) ($fallbackAccount->account_identification ?: $fallbackAccount->iban)
+                ) === $id
+                    ? $fallbackAccount
+                    : null
+            );
 
-            foreach ($txs as $tx) {
+            $matched = $account
+                ? $this->matcher->match($account, $txs)
+                : array_map(static fn (array $tx) => [
+                    'tx' => $tx,
+                    'existing' => null,
+                    'match_status' => 'new',
+                    'enrich_proposal' => [],
+                ], $txs);
+
+            foreach ($matched as $item) {
+                $tx = $item['tx'];
+                $found = $item['existing'];
+                $status = $item['match_status'];
                 $presented = $this->presentParsedTransaction($tx);
-                $found = $existing->get($tx['fingerprint']);
                 $custom = $found ? trim((string) $found->title) : '';
                 $shown = $custom !== '' ? $custom : $presented['title'];
+                $existingCp = $found ? trim((string) ($found->counterparty_name ?? '')) : '';
+                $existingInfo = $found ? trim((string) ($found->information ?? '')) : '';
 
                 $rows[] = [
                     'fingerprint' => (string) $tx['fingerprint'],
@@ -124,6 +132,12 @@ class Mt940Importer
                     'currency' => (string) ($tx['currency'] ?? 'PLN'),
                     'counterparty' => $presented['counterparty'],
                     'exists' => $found !== null,
+                    'match_status' => $status,
+                    'existing_id' => $found?->id,
+                    'existing_counterparty' => $existingCp,
+                    'existing_information' => $existingInfo === '' ? '' : $existingInfo,
+                    'enrich_proposal' => $item['enrich_proposal'],
+                    'apply_enrich' => $status === 'enrich',
                     'title' => $shown,
                     'original' => $shown,
                     'suggested' => $presented['title'],
@@ -155,10 +169,20 @@ class Mt940Importer
                 continue;
             }
 
-            $tx = BankTransaction::query()
-                ->where('bank_account_id', $account->id)
-                ->where('fingerprint', (string) $row['fingerprint'])
-                ->first();
+            $tx = null;
+            $existingId = (int) ($row['existing_id'] ?? 0);
+            if ($existingId > 0) {
+                $tx = BankTransaction::query()
+                    ->where('bank_account_id', $account->id)
+                    ->whereKey($existingId)
+                    ->first();
+            }
+            if ($tx === null) {
+                $tx = BankTransaction::query()
+                    ->where('bank_account_id', $account->id)
+                    ->where('fingerprint', (string) $row['fingerprint'])
+                    ->first();
+            }
             if ($tx === null) {
                 continue;
             }
@@ -232,16 +256,34 @@ class Mt940Importer
             return null;
         }
 
-        return BankAccount::query()
+        $found = BankAccount::query()
             ->with('company:id,name')
             ->where(function ($q) use ($id) {
                 $q->where('account_identification', $id)
                     ->orWhere('iban', $id);
             })
             ->first();
+
+        if ($found) {
+            return $found;
+        }
+
+        // CSV FR: numer rachunku krajowy vs pełny IBAN FR… (bank+agence+compte+clé).
+        if (preg_match('/^\d{10,14}$/', $id)) {
+            return BankAccount::query()
+                ->with('company:id,name')
+                ->where(function ($q) use ($id) {
+                    $q->where('iban', 'like', 'FR%'.$id.'%')
+                        ->orWhere('account_identification', 'like', '%'.$id.'%');
+                })
+                ->first();
+        }
+
+        return null;
     }
 
     /**
+     * @param  list<array<string, mixed>>  $previewDecisions  wiersze z podglądu (fingerprint → apply_enrich)
      * @return list<BankStatementImport>
      */
     public function importString(
@@ -250,13 +292,27 @@ class Mt940Importer
         ?User $importedBy = null,
         ?string $originalFilename = null,
         ?BankAccount $account = null,
+        ?BankAccount $accountFallback = null,
+        array $previewDecisions = [],
     ): array {
-        $statements = $this->parser->parse($content);
+        $format = $this->detector->detect($content);
+        $statements = $this->parseStatements($content, $account ?? $accountFallback);
         $sha = hash('sha256', $content);
         $imports = [];
+        $importFormat = match ($format) {
+            BankStatementDetector::FORMAT_BPN_CSV => BankStatementImport::FORMAT_BPN_CSV,
+            BankStatementDetector::FORMAT_QONTO_CSV => BankStatementImport::FORMAT_QONTO_CSV,
+            BankStatementDetector::FORMAT_SG_CSV => BankStatementImport::FORMAT_SG_CSV,
+            BankStatementDetector::FORMAT_CA_PDF => BankStatementImport::FORMAT_CA_PDF,
+            BankStatementDetector::FORMAT_QONTO_PDF => BankStatementImport::FORMAT_QONTO_PDF,
+            BankStatementDetector::FORMAT_MBANK_PDF => BankStatementImport::FORMAT_MBANK_PDF,
+            BankStatementDetector::FORMAT_BPN_PDF => BankStatementImport::FORMAT_BPN_PDF,
+            default => BankStatementImport::FORMAT_MT940,
+        };
+        $decisionsByFp = collect($previewDecisions)->keyBy(fn (array $row) => (string) ($row['fingerprint'] ?? ''));
 
         foreach ($statements as $statement) {
-            $imports[] = DB::transaction(function () use ($statement, $company, $importedBy, $originalFilename, $account, $sha, $content) {
+            $imports[] = DB::transaction(function () use ($statement, $company, $importedBy, $originalFilename, $account, $sha, $content, $importFormat, $decisionsByFp) {
                 $fileAccountId = BankAccount::normalizeAccountId($statement['account_identification']);
                 $currency = $statement['currency'] ?? 'PLN';
 
@@ -266,9 +322,41 @@ class Mt940Importer
                     }
                     $this->assertAccountMatchesStatement($account, $fileAccountId);
                     $bankAccount = $account;
-                    $this->syncAccountMeta($bankAccount, $fileAccountId, $currency);
+                    if ($fileAccountId !== '') {
+                        $this->syncAccountMeta($bankAccount, $fileAccountId, $currency);
+                    } elseif (filled($currency) && ! filled($bankAccount->currency)) {
+                        $bankAccount->currency = $currency;
+                        $bankAccount->save();
+                    }
                 } else {
+                    if ($fileAccountId === '') {
+                        throw new InvalidArgumentException(
+                            'Plik CSV nie zawiera numeru rachunku. Uruchom import z listy rachunku (Impek).'
+                        );
+                    }
                     $bankAccount = $this->resolveAccount($company, $fileAccountId, $currency);
+                }
+
+                $bankLabel = match ($importFormat) {
+                    BankStatementImport::FORMAT_QONTO_CSV,
+                    BankStatementImport::FORMAT_QONTO_PDF => ['code' => 'qonto', 'name' => 'Qonto'],
+                    BankStatementImport::FORMAT_SG_CSV => ['code' => 'sg', 'name' => 'Société Générale'],
+                    BankStatementImport::FORMAT_BPN_CSV,
+                    BankStatementImport::FORMAT_BPN_PDF => ['code' => 'bpn', 'name' => 'Banque Populaire'],
+                    BankStatementImport::FORMAT_CA_PDF => ['code' => 'ca', 'name' => 'Credit Agricole'],
+                    BankStatementImport::FORMAT_MBANK_PDF => ['code' => 'mbank', 'name' => 'mBank'],
+                    default => null,
+                };
+                if ($bankLabel !== null
+                    && (! filled($bankAccount->bank_code) || $bankAccount->bank_code === 'other')) {
+                    $bankAccount->bank_code = $bankLabel['code'];
+                    if (! filled($bankAccount->name) || str_starts_with((string) $bankAccount->name, 'Konto ')) {
+                        $last4 = strlen($fileAccountId) >= 4 ? substr($fileAccountId, -4) : null;
+                        $bankAccount->name = $last4
+                            ? "{$bankLabel['name']} {$currency} …{$last4}"
+                            : "{$bankLabel['name']} {$currency}";
+                    }
+                    $bankAccount->save();
                 }
 
                 $ownerCompanyId = (int) $bankAccount->company_id;
@@ -290,7 +378,7 @@ class Mt940Importer
                 $import = BankStatementImport::create([
                     'company_id' => $ownerCompanyId,
                     'bank_account_id' => $bankAccount->id,
-                    'format' => BankStatementImport::FORMAT_MT940,
+                    'format' => $importFormat,
                     'transaction_reference' => $statement['transaction_reference'],
                     'statement_number' => $statement['statement_number'],
                     'statement_sequence' => $statement['statement_sequence'],
@@ -312,8 +400,40 @@ class Mt940Importer
 
                 $created = 0;
                 $duplicates = 0;
+                $enriched = 0;
                 $createdMonths = [];
-                foreach ($statement['transactions'] as $tx) {
+                $matched = $this->matcher->match($bankAccount, $statement['transactions']);
+
+                foreach ($matched as $item) {
+                    $tx = $item['tx'];
+                    $status = $item['match_status'];
+                    $existingTx = $item['existing'];
+                    $proposal = $item['enrich_proposal'];
+
+                    if ($status === 'same') {
+                        $duplicates++;
+
+                        continue;
+                    }
+
+                    if ($status === 'enrich' && $existingTx !== null) {
+                        $decision = $decisionsByFp->get((string) ($tx['fingerprint'] ?? ''));
+                        $apply = $decision === null
+                            ? true
+                            : filter_var($decision['apply_enrich'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        if ($apply && $proposal !== []) {
+                            if ($this->matcher->applyEnrichment($existingTx, $proposal)) {
+                                $enriched++;
+                            } else {
+                                $duplicates++;
+                            }
+                        } else {
+                            $duplicates++;
+                        }
+
+                        continue;
+                    }
+
                     try {
                         $valueDate = \Carbon\Carbon::parse($tx['value_date']);
                         BankTransaction::create([
@@ -325,19 +445,19 @@ class Mt940Importer
                             'debit_credit' => $tx['debit_credit'],
                             'amount' => $tx['amount'],
                             'currency' => $tx['currency'],
-                            'funds_code' => $tx['funds_code'],
-                            'transaction_type' => $tx['transaction_type'],
-                            'customer_reference' => $tx['customer_reference'],
-                            'bank_reference' => $tx['bank_reference'],
-                            'supplementary_details' => $tx['supplementary_details'],
-                            'information' => $tx['information'],
-                            'counterparty_name' => $tx['counterparty_name'],
-                            'counterparty_iban' => $tx['counterparty_iban'],
-                            'counterparty_account' => $tx['counterparty_account'],
-                            'counterparty_bic' => $tx['counterparty_bic'],
+                            'funds_code' => $tx['funds_code'] ?? null,
+                            'transaction_type' => $tx['transaction_type'] ?? null,
+                            'customer_reference' => $tx['customer_reference'] ?? null,
+                            'bank_reference' => $tx['bank_reference'] ?? null,
+                            'supplementary_details' => $tx['supplementary_details'] ?? null,
+                            'information' => $tx['information'] ?? null,
+                            'counterparty_name' => $tx['counterparty_name'] ?? null,
+                            'counterparty_iban' => $tx['counterparty_iban'] ?? null,
+                            'counterparty_account' => $tx['counterparty_account'] ?? null,
+                            'counterparty_bic' => $tx['counterparty_bic'] ?? null,
                             'fingerprint' => $tx['fingerprint'],
-                            'raw_61' => $tx['raw_61'],
-                            'raw_86' => $tx['raw_86'],
+                            'raw_61' => $tx['raw_61'] ?? null,
+                            'raw_86' => $tx['raw_86'] ?? null,
                             'period_year' => (int) $valueDate->format('Y'),
                             'period_month' => (int) $valueDate->format('n'),
                         ]);
@@ -352,10 +472,11 @@ class Mt940Importer
                     'created_count' => $created,
                     'duplicate_count' => $duplicates,
                 ])->save();
+                $import->setAttribute('enriched_count', $enriched);
 
                 $this->logStatementMonths($bankAccount, $import, $importedBy, $statement, $createdMonths);
 
-                return $import->fresh();
+                return $import->fresh()?->setAttribute('enriched_count', $enriched) ?? $import;
             });
         }
 
@@ -466,17 +587,74 @@ class Mt940Importer
 
     private function assertAccountMatchesStatement(BankAccount $account, string $fileAccountId): void
     {
-        $known = array_filter([
+        // CSV bez nagłówka rachunku — ufamy intended_account z Impek.
+        if ($fileAccountId === '') {
+            return;
+        }
+
+        $known = array_values(array_filter([
             BankAccount::normalizeAccountId((string) $account->account_identification),
             $account->iban ? BankAccount::normalizeAccountId($account->iban) : null,
-        ]);
+        ]));
 
-        if (! in_array($fileAccountId, $known, true)) {
-            $expected = $account->iban ?: $account->account_identification;
-            throw new InvalidArgumentException(
-                "Plik MT940 dotyczy rachunku {$fileAccountId}, a wybrano {$expected}."
-            );
+        if (in_array($fileAccountId, $known, true)) {
+            return;
         }
+
+        foreach ($known as $knownId) {
+            if ($knownId !== '' && (str_contains($knownId, $fileAccountId) || str_contains($fileAccountId, $knownId))) {
+                return;
+            }
+        }
+
+        $expected = $account->iban ?: $account->account_identification;
+        throw new InvalidArgumentException(
+            "Plik dotyczy rachunku {$fileAccountId}, a wybrano {$expected}."
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function parseStatements(string $content, ?BankAccount $fallbackAccount = null): array
+    {
+        $format = $this->detector->detect($content);
+        $statements = match ($format) {
+            BankStatementDetector::FORMAT_BPN_CSV => $this->bpnCsvParser->parse($content),
+            BankStatementDetector::FORMAT_QONTO_CSV => $this->qontoCsvParser->parse($content),
+            BankStatementDetector::FORMAT_SG_CSV => $this->sgCsvParser->parse($content),
+            BankStatementDetector::FORMAT_CA_PDF => $this->caPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_QONTO_PDF => $this->qontoPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_MBANK_PDF => $this->mbankPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_BPN_PDF => $this->bpnPdfParser->parse($this->pdfExtractor->extract($content)),
+            default => $this->parser->parse($content),
+        };
+
+        foreach ($statements as $i => $statement) {
+            $id = BankAccount::normalizeAccountId((string) ($statement['account_identification'] ?? ''));
+            if ($id !== '') {
+                continue;
+            }
+            if ($fallbackAccount === null) {
+                throw new InvalidArgumentException(
+                    'Plik CSV nie zawiera numeru rachunku. Uruchom import z listy rachunku (Impek).'
+                );
+            }
+            $fallbackId = BankAccount::normalizeAccountId(
+                (string) ($fallbackAccount->account_identification ?: $fallbackAccount->iban)
+            );
+            if ($fallbackId === '') {
+                throw new InvalidArgumentException(
+                    'Wybrany rachunek nie ma numeru — uzupełnij IBAN lub identyfikator konta.'
+                );
+            }
+            $statements[$i]['account_identification'] = $fallbackId;
+            if (! filled($statements[$i]['currency'] ?? null) && filled($fallbackAccount->currency)) {
+                $statements[$i]['currency'] = $fallbackAccount->currency;
+            }
+        }
+
+        return $statements;
     }
 
     private function resolveAccount(Company $company, string $accountIdentification, string $currency): BankAccount

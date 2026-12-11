@@ -22,3 +22,5 @@ docs/GEMINI.md
 DEPLOY.mdpublic/hot
 merge-candidates.php
 merged-candidates.csv
+
+/storage/app/tmp-pdf/

@@ -1,0 +1,9 @@
+Code de la banque : 13507;Code de l'agence : 00150;Date de début de téléchargement : 01/10/2026;Date de fin de téléchargement : 31/10/2026
+Numéro de compte : 12345678901;Nom du compte : Compte Courant;Devise : EUR
+
+Solde en fin de période;;;1424,94
+Date comptable;Libelle simplifie;Reference;Informations complementaires;Type operation;Debit;Credit;Date operation;Date de valeur;Pointage
+27/10/2026;Frais dummy;REF001;INFO DUMMY 1;Frais et extournes;-37,72;;26/10/2026;26/10/2026;Non
+22/10/2026;Virement dummy in;REF002;INFO DUMMY 2;Virement;;+4000,00;22/10/2026;22/10/2026;Non
+01/10/2026;Frais dummy start;REF003;INFO DUMMY 3;Frais et extournes;-1,85;;30/09/2026;30/09/2026;Non
+Solde en début de période;;;2054,82

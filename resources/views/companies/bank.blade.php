@@ -8,7 +8,7 @@
             </x-slot>
             <x-slot name="right">
                 <x-ui.button variant="primary" href="{{ route('bank-statements.import', ['company' => $company->id]) }}" routeName="bank-statements.import">
-                    <i class="bi bi-upload me-1"></i> Import MT940
+                    <i class="bi bi-upload me-1"></i> Import wyciągu
                 </x-ui.button>
             </x-slot>
         </x-ui.page-header>

@@ -5,7 +5,7 @@
 @endphp
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Import MT940">
+        <x-ui.page-header title="Import wyciągu">
             <x-slot name="left">
                 <x-ui.button variant="ghost" href="{{ route('bank-transactions.index') }}" action="back">
                     Wyciągi
@@ -35,8 +35,8 @@
             <x-ui.card label="Plik wyciągu" reveal>
                 @if($needsCompany)
                     <p class="small text-muted mb-3">
-                        Plik <strong>{{ $pending['filename'] ?? 'MT940' }}</strong> został odczytany.
-                        Wybierz spółkę — system <strong>utworzy nowy rachunek</strong> na podstawie numeru z pliku (:25:).
+                        Plik <strong>{{ $pending['filename'] ?? 'wyciąg' }}</strong> został odczytany.
+                        Wybierz spółkę — system <strong>utworzy nowy rachunek</strong> na podstawie numeru z pliku.
                     </p>
 
                     <div class="mb-3 p-3 rounded-3" style="border:1px solid var(--glass-border); background: rgba(255,255,255,0.03);">
@@ -89,11 +89,13 @@
                     </form>
                 @else
                     <p class="small text-muted mb-3">
-                        Wgraj plik <strong>.sta / .mt940</strong>. System sam sprawdzi, czy numer rachunku (:25:)
-                        jest już przypisany do którejś spółki. Jeśli nie — poprosi o wybór spółki i utworzy rachunek.
+                        Wgraj <strong>.sta / .mt940</strong>, <strong>.csv</strong> (BPN / Qonto / SG)
+                        albo <strong>.pdf</strong> (Credit Agricole / mBank / Qonto / BPN).
+                        PDF często ma bogatszy opis niż MT940 (kontrahent, tytuł, miejsce karty).
+                        CSV bez nagłówka rachunku — import z listy rachunku (Impek).
                     </p>
                     @if($intendedAccount)
-                        <p class="small mb-3">Import z listy przy rachunku <strong>{{ $intendedAccount->shortLabel() }}</strong>. Zapis i tak pójdzie na numer z pliku.</p>
+                        <p class="small mb-3">Import z listy przy rachunku <strong>{{ $intendedAccount->shortLabel() }}</strong>. Zapis i tak pójdzie na numer z pliku (gdy go zawiera).</p>
                     @endif
 
                     <form method="POST" action="{{ route('bank-statements.store') }}" enctype="multipart/form-data">
@@ -103,8 +105,8 @@
                         @endif
 
                         <div class="mb-3">
-                            <label class="form-label" for="mt940_file">Plik MT940 <span class="text-danger">*</span></label>
-                            <input type="file" name="mt940_file" id="mt940_file" accept=".sta,.mt940,.txt,.swi,.940"
+                            <label class="form-label" for="mt940_file">Plik wyciągu <span class="text-danger">*</span></label>
+                            <input type="file" name="mt940_file" id="mt940_file" accept=".sta,.mt940,.txt,.swi,.940,.csv,.pdf"
                                    class="form-control @error('mt940_file') is-invalid @enderror" required>
                             @error('mt940_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
@@ -124,7 +126,7 @@
         <div class="{{ $previewReady ? 'col-12' : 'col-lg-6' }}">
             <x-ui.card label="Ostatnie importy" reveal>
                 @if($recentImports->isEmpty())
-                    <x-ui.empty-state icon="clock-history" message="Brak importów — wgraj pierwszy plik MT940." />
+                    <x-ui.empty-state icon="clock-history" message="Brak importów — wgraj pierwszy wyciąg (MT940 / CSV)." />
                 @else
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Http\Controllers\BankStatementImportController;
+use App\Models\BankAccount;
 use App\Models\BankStatementImport;
 use App\Models\Company;
 use App\Services\Bank\Mt940Importer;
@@ -106,12 +107,19 @@ class BankStatementImportPreview extends Component
         }
 
         try {
+            $fallbackId = (int) ($pending['intended_account_id'] ?? 0);
+            $fallback = $fallbackId > 0
+                ? BankAccount::query()->find($fallbackId)
+                : null;
+
             $imports = $importer->importString(
                 (string) $pending['content'],
                 $company,
                 auth()->user(),
                 (string) ($pending['filename'] ?? null),
                 null,
+                $fallback,
+                $this->rows,
             );
             $titles = $importer->applyTitleEdits($this->rows);
             $manual = $importer->addManualLines($imports, $this->preparedManual());
@@ -144,23 +152,45 @@ class BankStatementImportPreview extends Component
 
     public function confirmLabel(): string
     {
-        $new = collect($this->rows)->where('exists', false)->count() + count($this->manual);
-        if ($new === 0) {
+        $new = $this->statusCount('new') + count($this->manual);
+        $enrich = collect($this->rows)
+            ->filter(fn (array $row) => ($row['match_status'] ?? '') === 'enrich' && ! empty($row['apply_enrich']))
+            ->count();
+
+        if ($new === 0 && $enrich === 0) {
             return 'Zatwierdź podgląd';
         }
 
-        return 'Importuj '.$new.' '.($new === 1 ? 'nową' : 'nowych');
+        $parts = [];
+        if ($new > 0) {
+            $parts[] = $new.' '.($new === 1 ? 'nową' : 'nowych');
+        }
+        if ($enrich > 0) {
+            $parts[] = $enrich.' '.($enrich === 1 ? 'wzbogacenie' : 'wzbogaceń');
+        }
+
+        return 'Importuj '.implode(' + ', $parts);
     }
 
     public function render()
     {
         return view('livewire.bank-statement-import-preview', [
-            'newCount' => collect($this->rows)->where('exists', false)->count(),
-            'existingCount' => collect($this->rows)->where('exists', true)->count(),
+            'newCount' => $this->statusCount('new'),
+            'sameCount' => $this->statusCount('same'),
+            'enrichCount' => $this->statusCount('enrich'),
             'severalAccounts' => collect($this->rows)->pluck('account_identification')->unique()->count() > 1
                 || count($this->accounts) > 1,
             'confirmLabel' => $this->confirmLabel(),
         ]);
+    }
+
+    private function statusCount(string $status): int
+    {
+        return collect($this->rows)->filter(function (array $row) use ($status) {
+            $resolved = $row['match_status'] ?? (($row['exists'] ?? false) ? 'same' : 'new');
+
+            return $resolved === $status;
+        })->count();
     }
 
     private function authorizeImport(): void
@@ -285,8 +315,11 @@ class BankStatementImportPreview extends Component
         $duplicates = $sameFile
             ? 0
             : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->duplicate_count ?? 0));
+        $enriched = $sameFile
+            ? 0
+            : (int) $imports->sum(fn (BankStatementImport $import) => (int) ($import->getAttribute('enriched_count') ?? 0));
 
-        if ($created === 0 && $manual === 0 && $titles === 0) {
+        if ($created === 0 && $manual === 0 && $titles === 0 && $enriched === 0) {
             if ($sameFile) {
                 $when = $imports
                     ->map(fn (BankStatementImport $import) => $import->imported_at?->format('Y-m-d H:i'))
@@ -312,6 +345,9 @@ class BankStatementImportPreview extends Component
         $parts = [];
         if ($created > 0) {
             $parts[] = "nowych {$created}";
+        }
+        if ($enriched > 0) {
+            $parts[] = "wzbogaconych {$enriched}";
         }
         if ($manual > 0) {
             $parts[] = "dopisanych ręcznie {$manual}";

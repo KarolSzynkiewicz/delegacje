@@ -1,0 +1,23 @@
+DUMMY COMPANY SP. Z O.O.
+Podsumowanie stanu konta 62 1940 1076 3293 8087 0000 0000 z dnia 2026-10-31
+Prowadzonego dla: DUMMY COMPANY SP. Z O.O.
+Pakiet: SONATA Biznes	Wszystkie kwoty w PLN
+Numer wyciągu:
+8
+Operacje na rachunku bieżącym za okres od
+2026-10-01 do 2026-10-31
+Data księgowaniaOpis operacji	Kwota Saldo
+SALDO POCZĄTKOWE	-20,00
+2026-10-02 Opis operacji: Przelew - wymiana walut	20,01 0,01
+"Drugi" rachunek: 91194010763294290900000000
+Wpłacający: JAN KOWALSKI
+Tytuł operacji: przelew testowy
+Identyfikator operacji: abc12345
+2026-10-09 Opis operacji: Płatność kartą	-241,29 3,71
+Agent rozliczeniowy: 446366	Numer karty: 480275******6580
+Miejsce transakcji: RYANAIR TEST	Data transakcji: 20261006
+Miejscowość: DUBLIN	Kraj: IE
+Waluta: PLN
+2026-10-27 Opis operacji: Przelew do ZUS	-100,00 0,00
+Odbiorca: Zakład Ubezpieczeń Społecznych
+Tytuł operacji: Skladka testowa

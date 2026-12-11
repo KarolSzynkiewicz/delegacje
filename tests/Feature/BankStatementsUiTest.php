@@ -44,7 +44,7 @@ MT;
         $this->actingAs($admin)
             ->get(route('bank-statements.import', ['company' => $company->id]))
             ->assertOk()
-            ->assertSee('Import MT940');
+            ->assertSee('Import wyciągu');
 
         $upload = UploadedFile::fake()->createWithContent('wyciag.sta', self::SAMPLE);
 

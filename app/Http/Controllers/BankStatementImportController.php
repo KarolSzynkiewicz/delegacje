@@ -48,11 +48,11 @@ class BankStatementImportController extends Controller
         $validated = $request->validate([
             'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'intended_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
-            'mt940_file' => [$hasPending ? 'nullable' : 'required', 'file', 'max:10240'],
+            'mt940_file' => [$hasPending ? 'nullable' : 'required', 'file', 'max:20480'],
             'cancel_pending' => ['nullable', 'boolean'],
         ], [], [
             'company_id' => 'spółka',
-            'mt940_file' => 'plik MT940',
+            'mt940_file' => 'plik wyciągu',
         ]);
 
         if ($request->boolean('cancel_pending')) {
@@ -75,8 +75,10 @@ class BankStatementImportController extends Controller
             $filename = (string) ($pending['filename'] ?? 'wyciag.mt940');
         }
 
+        $intended = $this->intendedAccount($request, is_array($pending) ? $pending : null);
+
         try {
-            $preview = $importer->previewAccounts($content);
+            $preview = $importer->previewAccounts($content, $intended);
         } catch (InvalidArgumentException $e) {
             $request->session()->forget(self::PENDING_SESSION_KEY);
 
@@ -85,7 +87,6 @@ class BankStatementImportController extends Controller
 
         $unmatched = array_values(array_filter($preview, fn (array $row) => $row['account'] === null));
         $matched = array_values(array_filter($preview, fn (array $row) => $row['account'] !== null));
-        $intended = $this->intendedAccount($request, is_array($pending) ? $pending : null);
         $accountNotice = $this->accountNotice($intended, $preview);
 
         $company = null;
@@ -166,8 +167,15 @@ class BankStatementImportController extends Controller
             $labels[] = $row['account']?->shortLabel() ?? $id;
         }
 
-        if (array_intersect($known, $fileIds) !== []) {
-            return null;
+        foreach ($fileIds as $fileId) {
+            if ($fileId === '' || in_array($fileId, $known, true)) {
+                return null;
+            }
+            foreach ($known as $knownId) {
+                if ($knownId !== '' && (str_contains($knownId, $fileId) || str_contains($fileId, $knownId))) {
+                    return null;
+                }
+            }
         }
 
         $clicked = $intended->shortLabel();
@@ -186,14 +194,14 @@ class BankStatementImportController extends Controller
         ?string $accountNotice = null,
     ): RedirectResponse {
         try {
-            $rows = $importer->previewLines($content);
+            $rows = $importer->previewLines($content, $intended);
             $accounts = array_map(static function (array $row) {
                 return [
                     'account_identification' => $row['account_identification'],
                     'label' => $row['account']?->shortLabel() ?? $row['account_identification'],
                     'currency' => $row['currency'],
                 ];
-            }, $importer->previewAccounts($content));
+            }, $importer->previewAccounts($content, $intended));
         } catch (InvalidArgumentException $e) {
             $request->session()->forget(self::PENDING_SESSION_KEY);
 
