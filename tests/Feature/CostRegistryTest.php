@@ -19,7 +19,6 @@ use App\Models\Vehicle;
 use App\Models\VehicleRepair;
 use App\Services\VehicleRepairService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -138,6 +137,7 @@ class CostRegistryTest extends TestCase
 
     public function test_legacy_cost_invoice_route_still_downloads_existing_file(): void
     {
+        Storage::fake('private');
         Storage::fake('local');
 
         $withFile = $this->entryFor($this->fixedCost(['name' => 'Czynsz z załącznikiem']));
@@ -159,11 +159,12 @@ class CostRegistryTest extends TestCase
 
     public function test_deleting_source_removes_invoice_file(): void
     {
+        Storage::fake('private');
         Storage::fake('local');
 
         $fixed = $this->fixedCost(['name' => 'Czynsz']);
         $entry = $this->entryFor($fixed);
-        Storage::disk('local')->put('cost-invoices/fv.pdf', 'pdf');
+        Storage::disk('private')->put('cost-invoices/fv.pdf', 'pdf');
         $entry->update([
             'invoice_path' => 'cost-invoices/fv.pdf',
             'invoice_original_name' => 'fv.pdf',
@@ -172,7 +173,7 @@ class CostRegistryTest extends TestCase
         $fixed->delete();
 
         $this->assertDatabaseCount('cost_entries', 0);
-        Storage::disk('local')->assertMissing('cost-invoices/fv.pdf');
+        Storage::disk('private')->assertMissing('cost-invoices/fv.pdf');
     }
 
     public function test_each_source_type_gets_a_registry_entry_on_create(): void

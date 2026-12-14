@@ -36,11 +36,29 @@ if [ -d "/data" ] && [ -w "/data" ]; then
         echo "[INFO] Volume already initialized"
     fi
     
-    # Setup symlinks
+    # Setup symlinks. public/ jest serwowany przez HTTP; private/ nie ma
+    # symlinku w public/ i trzyma faktury poza zasięgiem adresu URL.
     echo "[STEP] Creating symlinks to volume..."
     rm -rf storage/app/public
     ln -sf /data/storage/app/public storage/app/public
     ln -sf /data/storage/app/public public/storage
+
+    mkdir -p /data/storage/app/private
+    if [ -d storage/app/bank-invoices ] && [ ! -L storage/app/bank-invoices ]; then
+        echo "[STEP] Copying bank invoices onto the private volume..."
+        mkdir -p /data/storage/app/private/bank-invoices
+        cp -a storage/app/bank-invoices/. /data/storage/app/private/bank-invoices/ 2>/dev/null || true
+    fi
+    if [ -d storage/app/cost-invoices ] && [ ! -L storage/app/cost-invoices ]; then
+        echo "[STEP] Copying cost invoices onto the private volume..."
+        mkdir -p /data/storage/app/private/cost-invoices
+        cp -a storage/app/cost-invoices/. /data/storage/app/private/cost-invoices/ 2>/dev/null || true
+    fi
+    if [ -d storage/app/private ] && [ ! -L storage/app/private ]; then
+        cp -a storage/app/private/. /data/storage/app/private/ 2>/dev/null || true
+        rm -rf storage/app/private
+    fi
+    ln -sfn /data/storage/app/private storage/app/private
     echo "[OK] Symlinks created"
     
     # Fix permissions

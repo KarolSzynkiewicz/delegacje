@@ -3,11 +3,11 @@
 namespace App\Models;
 
 use App\Support\CostTaxonomy;
+use App\Support\StoredInvoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Podpozycja (dziecko) pozycji z wyciągu — własna kwota, P&L, FV i KSeF.
@@ -142,7 +142,7 @@ class BankTransactionSplit extends Model
         ]);
 
         if ($previous && $previous !== $path) {
-            Storage::disk(BankTransaction::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 
@@ -156,7 +156,7 @@ class BankTransactionSplit extends Model
         ]);
 
         if ($previous) {
-            Storage::disk(BankTransaction::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 

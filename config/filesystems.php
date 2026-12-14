@@ -36,6 +36,16 @@ return [
             'throw' => false,
         ],
 
+        // FV bankowe i kosztowe. Bez url i bez symlinku z public/storage,
+        // więc nie da się ich otworzyć po samym adresie — tylko przez kontroler.
+        // Na Railway entrypoint podpina ten katalog pod wolumen /data.
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             // Use storage_path() - entrypoint creates symlink storage/app/public -> /data/storage/app/public

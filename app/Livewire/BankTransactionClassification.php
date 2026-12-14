@@ -156,7 +156,8 @@ class BankTransactionClassification extends Component
 
         $tx = $this->transaction();
         $path = $this->invoiceUpload->store('bank-invoices/'.$tx->id, BankTransaction::INVOICE_DISK);
-        $tx->replaceInvoice($path, $this->invoiceUpload->getClientOriginalName());
+        $original = trim(str_replace(["\r", "\n"], '', (string) $this->invoiceUpload->getClientOriginalName()));
+        $tx->replaceInvoice($path, $original !== '' ? mb_substr($original, 0, 255) : 'faktura');
         $this->invoiceUpload = null;
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'invoice');
     }

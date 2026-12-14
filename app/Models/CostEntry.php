@@ -3,11 +3,11 @@
 namespace App\Models;
 
 use App\Support\CostTaxonomy;
+use App\Support\StoredInvoice;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Wspólna pozycja kosztu (dawniej cienka otoczka rejestru).
@@ -110,7 +110,7 @@ class CostEntry extends Model
         ];
     }
 
-    public const INVOICE_DISK = 'local';
+    public const INVOICE_DISK = StoredInvoice::DISK;
 
     public function hasInvoice(): bool
     {
@@ -134,7 +134,7 @@ class CostEntry extends Model
         ]);
 
         if ($previous && $previous !== $path) {
-            Storage::disk(self::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 
@@ -148,14 +148,14 @@ class CostEntry extends Model
         ]);
 
         if ($previous) {
-            Storage::disk(self::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 
     public function deleteInvoiceFile(): void
     {
         if ($this->invoice_path) {
-            Storage::disk(self::INVOICE_DISK)->delete($this->invoice_path);
+            StoredInvoice::delete($this->invoice_path);
         }
     }
 

@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BankTransaction;
 use App\Models\BankTransactionSplit;
-use Illuminate\Support\Facades\Storage;
+use App\Support\StoredInvoice;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -38,12 +38,10 @@ class BankTransactionController extends Controller
     {
         abort_unless($bankTransaction->hasInvoice(), 404);
 
-        $disk = Storage::disk(BankTransaction::INVOICE_DISK);
-        abort_unless($disk->exists($bankTransaction->invoice_path), 404);
-
-        return $disk->download(
-            $bankTransaction->invoice_path,
-            $bankTransaction->invoiceLabel()
+        return StoredInvoice::download(
+            (string) $bankTransaction->invoice_path,
+            $bankTransaction->invoiceLabel(),
+            [StoredInvoice::BANK_PREFIX, StoredInvoice::COST_PREFIX],
         );
     }
 
@@ -52,12 +50,10 @@ class BankTransactionController extends Controller
         abort_unless((int) $split->bank_transaction_id === (int) $bankTransaction->id, 404);
         abort_unless($split->hasInvoice(), 404);
 
-        $disk = Storage::disk(BankTransaction::INVOICE_DISK);
-        abort_unless($disk->exists($split->invoice_path), 404);
-
-        return $disk->download(
-            $split->invoice_path,
-            $split->invoiceLabel()
+        return StoredInvoice::download(
+            (string) $split->invoice_path,
+            $split->invoiceLabel(),
+            [StoredInvoice::BANK_PREFIX, StoredInvoice::COST_PREFIX],
         );
     }
 }

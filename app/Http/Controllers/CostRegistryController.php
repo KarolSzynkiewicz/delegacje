@@ -9,11 +9,11 @@ use App\Models\FixedCostEntry;
 use App\Models\FixedCostTemplate;
 use App\Services\CostRegistryService;
 use App\Support\CostRegistryListing;
+use App\Support\StoredInvoice;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -97,12 +97,11 @@ class CostRegistryController extends Controller
     {
         abort_unless($cost_registry->hasInvoice(), 404);
 
-        $disk = Storage::disk(CostEntry::INVOICE_DISK);
-        abort_unless($disk->exists($cost_registry->invoice_path), 404);
-
-        $name = str_replace(['"', "\r", "\n"], '', $cost_registry->invoiceLabel());
-
-        return $disk->response($cost_registry->invoice_path, $name);
+        return StoredInvoice::inline(
+            (string) $cost_registry->invoice_path,
+            $cost_registry->invoiceLabel(),
+            [StoredInvoice::COST_PREFIX],
+        );
     }
 
     /**

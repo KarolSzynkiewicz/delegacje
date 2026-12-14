@@ -4,13 +4,13 @@ namespace App\Models;
 
 use App\Services\Bank\Mt940Parser;
 use App\Support\CostTaxonomy;
+use App\Support\StoredInvoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 class BankTransaction extends Model
@@ -19,7 +19,7 @@ class BankTransaction extends Model
 
     public const CREDIT = 'C';
 
-    public const INVOICE_DISK = 'local';
+    public const INVOICE_DISK = StoredInvoice::DISK;
 
     protected $fillable = [
         'company_id',
@@ -469,7 +469,7 @@ class BankTransaction extends Model
         ]);
 
         if ($previous && $previous !== $path) {
-            Storage::disk(self::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 
@@ -484,7 +484,7 @@ class BankTransaction extends Model
         ]);
 
         if ($previous) {
-            Storage::disk(self::INVOICE_DISK)->delete($previous);
+            StoredInvoice::delete($previous);
         }
     }
 
