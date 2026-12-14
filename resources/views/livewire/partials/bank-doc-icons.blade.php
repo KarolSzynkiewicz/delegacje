@@ -1,0 +1,202 @@
+@php
+    $isSplitDoc = isset($split);
+    $doc = $isSplitDoc ? $split : $transaction;
+    $docId = $doc->id;
+    $showNote = $showNote ?? true;
+    $canEdit = $canUpdate ?? false;
+    $noteValue = $isSplitDoc
+        ? (string) ($splitRows[$docId]['notes'] ?? ($split->notes ?? ''))
+        : (string) ($rows[$docId]['notes'] ?? ($transaction->notes ?? ''));
+    $hasNote = trim($noteValue) !== '';
+    $noteModel = $isSplitDoc ? "splitRows.{$docId}.notes" : "rows.{$docId}.notes";
+    $noteError = $isSplitDoc ? "splitRows.$docId.notes" : "rows.$docId.notes";
+    $noteMax = $isSplitDoc ? 500 : 2000;
+
+    $label = $doc->hasInvoice() ? $doc->invoiceLabel() : null;
+    $uploadProp = $isSplitDoc ? 'splitInvoiceUploads' : 'invoiceUploads';
+    $downloadRoute = $isSplitDoc
+        ? route('bank-transactions.splits.invoice', [$transaction, $split])
+        : route('bank-transactions.invoice', $transaction);
+    $removeAction = $isSplitDoc ? "removeSplitInvoice({$docId})" : "removeInvoice({$docId})";
+
+    $linksSource = $isSplitDoc
+        ? $split->activeCostLinks
+        : $transaction->activeCostLinks->filter(fn ($l) => $l->bank_transaction_split_id === null);
+    $ksefLinks = $linksSource
+        ->filter(fn ($l) => $l->ksef_invoice_id && $l->ksefInvoice)
+        ->unique('ksef_invoice_id')
+        ->values();
+    $pickerKey = $isSplitDoc ? 's:'.$split->id : (string) $transaction->id;
+    $ksefTitle = $ksefLinks->isEmpty()
+        ? 'Dodaj fakturę KSeF'
+        : 'KSeF: '.$ksefLinks->map(fn ($l) => $l->ksefInvoice->invoice_number)->implode(', ');
+@endphp
+
+<div
+    class="bank-doc-icons"
+    wire:key="bank-doc-icons-{{ $isSplitDoc ? 's' : 't' }}{{ $docId }}-{{ $doc->invoice_path ? '1' : '0' }}-{{ $ksefLinks->count() }}"
+    x-data="{ noteOpen: false, ksefOpen: false }"
+    @click.outside="ksefOpen = false"
+>
+    <span class="bank-doc-ico-wrap">
+        @if($doc->hasInvoice())
+            <a
+                href="{{ $downloadRoute }}"
+                class="bank-doc-ico is-on"
+                target="_blank"
+                rel="noopener"
+                title="Otwórz fakturę: {{ $label }}"
+            >
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <span>FV</span>
+            </a>
+            @if($canEdit)
+                <button
+                    type="button"
+                    class="bank-doc-ico__x"
+                    wire:click="{{ $removeAction }}"
+                    wire:loading.attr="disabled"
+                    wire:target="{{ $removeAction }}"
+                    title="Usuń fakturę"
+                    aria-label="Usuń fakturę"
+                >×</button>
+            @endif
+        @elseif($canEdit)
+            <label class="bank-doc-ico" title="Dodaj plik FV">
+                <input
+                    type="file"
+                    class="visually-hidden"
+                    wire:model="{{ $uploadProp }}.{{ $docId }}"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                    aria-label="Załącznik faktury"
+                >
+                <span wire:loading.remove wire:target="{{ $uploadProp }}.{{ $docId }}">
+                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                    <span>FV</span>
+                </span>
+                <span wire:loading wire:target="{{ $uploadProp }}.{{ $docId }}">…</span>
+            </label>
+        @else
+            <span class="bank-doc-ico" title="Brak pliku FV">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <span>FV</span>
+            </span>
+        @endif
+    </span>
+    @error("{$uploadProp}.$docId")<span class="cr-inline-error">{{ $message }}</span>@enderror
+
+    @if($ksefLinks->count() > 1)
+        <span class="bank-doc-ico-wrap">
+            <button
+                type="button"
+                class="bank-doc-ico is-on"
+                title="{{ $ksefTitle }}"
+                @click="noteOpen = false; ksefOpen = !ksefOpen"
+                :aria-expanded="ksefOpen.toString()"
+            >
+                <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+                <span>KSeF</span>
+                <span class="bank-doc-ico__count">{{ $ksefLinks->count() }}</span>
+            </button>
+        </span>
+        <div class="bank-note-pop bank-doc-pop" x-show="ksefOpen" x-cloak>
+            @foreach($ksefLinks as $link)
+                <div class="bank-doc-pop__row">
+                    <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="bank-doc-pop__link" title="{{ $link->ksefInvoice->invoice_number }}">
+                        {{ $link->ksefInvoice->invoice_number }}
+                    </a>
+                    @if($canEdit)
+                        <button
+                            type="button"
+                            class="bank-docs__unlink"
+                            wire:click="unlinkCostLink({{ $link->id }})"
+                            wire:loading.attr="disabled"
+                            title="Odłącz KSeF"
+                            aria-label="Odłącz fakturę KSeF"
+                        ><i class="bi bi-x-lg"></i></button>
+                    @endif
+                </div>
+            @endforeach
+            @if($canEdit)
+                <button type="button" class="bank-doc-pop__add" wire:click="openLinkPicker(@js($pickerKey), 'ksef')">+ KSeF</button>
+            @endif
+        </div>
+    @elseif($ksefLinks->count() === 1)
+        <span class="bank-doc-ico-wrap">
+            <a
+                href="{{ route('ksef-invoices.show', $ksefLinks->first()->ksefInvoice) }}"
+                class="bank-doc-ico is-on"
+                title="{{ $ksefTitle }}"
+            >
+                <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+                <span>KSeF</span>
+            </a>
+            @if($canEdit)
+                <button
+                    type="button"
+                    class="bank-doc-ico__x"
+                    wire:click="unlinkCostLink({{ $ksefLinks->first()->id }})"
+                    wire:loading.attr="disabled"
+                    title="Odłącz KSeF"
+                    aria-label="Odłącz fakturę KSeF"
+                >×</button>
+            @endif
+        </span>
+    @elseif($canEdit)
+        <button
+            type="button"
+            class="bank-doc-ico"
+            wire:click="openLinkPicker(@js($pickerKey), 'ksef')"
+            title="Dodaj fakturę KSeF"
+        >
+            <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+            <span>KSeF</span>
+        </button>
+    @else
+        <span class="bank-doc-ico" title="Brak KSeF">
+            <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+            <span>KSeF</span>
+        </span>
+    @endif
+
+    @if($showNote)
+        <button
+            type="button"
+            @class(['bank-doc-ico', 'bank-doc-ico--note', 'is-on' => $hasNote])
+            title="{{ $hasNote ? $noteValue : 'Uzasadnienie' }}"
+            @click="ksefOpen = false; noteOpen = true; $nextTick(() => $refs.note?.focus())"
+            :aria-expanded="noteOpen.toString()"
+            aria-label="{{ $hasNote ? 'Pokaż uzasadnienie' : 'Dodaj uzasadnienie' }}"
+            @disabled(! $canEdit && ! $hasNote)
+        >
+            <i class="bi bi-chat-left-text{{ $hasNote ? '-fill' : '' }}" aria-hidden="true"></i>
+        </button>
+        <template x-teleport="body">
+            <div x-show="noteOpen" x-cloak @keydown.escape.window="noteOpen = false">
+                <div class="bank-note-modal">
+                    <div class="bank-note-modal__backdrop" @click="noteOpen = false"></div>
+                    <div class="bank-note-modal__card" role="dialog" aria-modal="true" aria-label="Uzasadnienie" @click.stop>
+                        <div class="bank-note-modal__head">
+                            <span>Uzasadnienie</span>
+                            <button type="button" class="bank-note-modal__close" @click="noteOpen = false" aria-label="Zamknij">×</button>
+                        </div>
+                        <textarea
+                            x-ref="note"
+                            class="bank-note-modal__input @error($noteError) is-invalid @enderror"
+                            wire:model.blur="{{ $noteModel }}"
+                            maxlength="{{ $noteMax }}"
+                            rows="8"
+                            placeholder="Wpisz uzasadnienie…"
+                            aria-label="Uzasadnienie"
+                            @readonly(! $canEdit)
+                        >{{ $noteValue }}</textarea>
+                        @error($noteError)<span class="cr-inline-error">{{ $message }}</span>@enderror
+                        <div class="bank-note-modal__foot">
+                            <button type="button" class="bank-note-modal__done" @click="noteOpen = false">Gotowe</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+    @endif
+</div>

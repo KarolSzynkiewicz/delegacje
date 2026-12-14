@@ -1,8 +1,6 @@
 @php
     $primaryFull = $transaction->displayPrimaryLabel();
     $primary = $transaction->displayListPrimary(56);
-    $name = $transaction->displayCounterpartyName();
-    $subtitle = ($name && $name !== $primaryFull && $name !== $primary) ? $name : null;
     $id = $transaction->id;
     $irrelevant = (bool) $transaction->financially_irrelevant;
     $groupKey = \App\Support\CostTaxonomy::groupOf($transaction->category) ?? 'other';
@@ -36,16 +34,18 @@
                 @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
                     <div class="bank-op-type mt-1" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                 @endif
+                <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
             @else
                 <a
                     href="{{ route('bank-transactions.show', $transaction) }}"
                     class="bank-row-link bank-op-title fw-semibold"
                     title="{{ $primaryFull }}"
+                    wire:click.prevent="openDetail({{ $id }})"
+                    @click="closeFilters()"
                 >{{ $primary }}</a>
             @endif
-            @if($subtitle)
-                <div class="bank-op-type mt-1" title="Odbiorca / nadawca">{{ $subtitle }}</div>
-            @endif
+            <div class="bank-op-type mt-1" title="{{ $transaction->displayTypeLabel() }}">{{ $transaction->listTypeLabel() }}</div>
+            @include('livewire.partials.bank-party-cell', ['transaction' => $transaction, 'showEmpty' => false])
             <div class="font-mono small text-muted mt-1" title="Kiedy operacja przeszła na koncie (data z wyciągu)">
                 {{ $transaction->value_date->format('Y-m-d') }}
             </div>
@@ -73,6 +73,11 @@
                 </div>
             @endif
         </div>
+    </div>
+
+    <div class="bank-sys-band mb-2">
+        <div class="bank-pnl-band__label" style="color: #5eead4">Kontekst</div>
+        @include('livewire.partials.bank-transaction-system', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
     </div>
 
     <div class="bank-pnl-band mb-2">
@@ -111,18 +116,11 @@
                         @if($context) · {{ $context }}@endif
                     </div>
                 @endif
-                <select
-                    class="form-select form-select-sm cr-inline"
-                    style="max-width: 9.5rem"
-                    wire:model.live="rows.{{ $id }}.period"
-                    aria-label="Miesiąc rozliczeniowy"
-                    title="Miesiąc rozliczeniowy P&L (dashboard)"
-                    @disabled(! $canUpdate)
-                >
-                    @foreach($periodOptions as $value => $label)
-                        <option value="{{ $value }}" @selected(($rows[$id]['period'] ?? $transaction->periodKey()) === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
+                @include('livewire.partials.bank-period-card', [
+                    'model' => "rows.{$id}.period",
+                    'value' => $rows[$id]['period'] ?? $transaction->periodKey(),
+                    'canUpdate' => $canUpdate,
+                ])
                 <button
                     type="button"
                     class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"
@@ -142,34 +140,12 @@
     </div>
 
     @if(! $isSplit)
-        <div class="d-flex flex-wrap gap-3 mb-2">
-            <div>
-                <div class="bank-pnl-band__label" style="color: var(--text-muted)">KSeF</div>
-                @include('livewire.partials.bank-transaction-ksef', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
-            </div>
-            <div>
-                <div class="bank-pnl-band__label" style="color: var(--text-muted)">Plik FV</div>
-                @include('livewire.partials.bank-transaction-invoice', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
-            </div>
-            <div class="flex-grow-1" style="min-width: 10rem">
-                <div class="bank-pnl-band__label" style="color: var(--text-muted)">Uzasadnienie</div>
-                <input
-                    type="text"
-                    class="form-control form-control-sm cr-inline w-100 @error("rows.$id.notes") is-invalid @enderror"
-                    wire:model.blur="rows.{{ $id }}.notes"
-                    value="{{ $rows[$id]['notes'] ?? ($transaction->notes ?? '') }}"
-                    placeholder="Uzasadnienie…"
-                    maxlength="2000"
-                    aria-label="Uzasadnienie"
-                    @disabled(! $canUpdate)
-                >
-                @error("rows.$id.notes")<span class="cr-inline-error">{{ $message }}</span>@enderror
-            </div>
-        </div>
-
-        <div class="bank-sys-band mb-2">
-            <div class="bank-pnl-band__label" style="color: #93c5fd">System</div>
-            @include('livewire.partials.bank-transaction-system', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
+        <div class="mb-2">
+            <div class="bank-pnl-band__label" style="color: #d8b4fe">Faktury</div>
+            @include('livewire.partials.bank-doc-icons', [
+                'transaction' => $transaction,
+                'canUpdate' => $canUpdate,
+            ])
         </div>
     @else
         <div class="bank-card-children">
@@ -239,43 +215,27 @@
                                 @if($splitContext) · {{ $splitContext }}@endif
                             </div>
                         @endif
-                        <select
-                            class="form-select form-select-sm cr-inline"
-                            style="max-width: 9.5rem"
-                            wire:model.live="splitRows.{{ $sid }}.period"
-                            aria-label="Miesiąc rozliczeniowy podpozycji"
-                            @disabled(! $canUpdate)
-                        >
-                            @foreach($periodOptions as $value => $label)
-                                <option value="{{ $value }}" @selected(($splitRows[$sid]['period'] ?? $split->periodKey()) === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        @include('livewire.partials.bank-period-card', [
+                            'model' => "splitRows.{$sid}.period",
+                            'value' => $splitRows[$sid]['period'] ?? $split->periodKey(),
+                            'canUpdate' => $canUpdate,
+                        ])
                     </div>
-                    <div class="d-flex flex-wrap gap-3">
-                        <div>
-                            <div class="bank-pnl-band__label" style="color: var(--text-muted)">KSeF</div>
-                            @include('livewire.partials.bank-transaction-ksef', [
-                                'transaction' => $transaction,
-                                'split' => $split,
-                                'canUpdate' => $canUpdate,
-                            ])
-                        </div>
-                        <div>
-                            <div class="bank-pnl-band__label" style="color: var(--text-muted)">Plik FV</div>
-                            @include('livewire.partials.bank-transaction-invoice', [
-                                'transaction' => $transaction,
-                                'split' => $split,
-                                'canUpdate' => $canUpdate,
-                            ])
-                        </div>
-                        <div>
-                            <div class="bank-pnl-band__label" style="color: #93c5fd">System</div>
-                            @include('livewire.partials.bank-transaction-system', [
-                                'transaction' => $transaction,
-                                'split' => $split,
-                                'canUpdate' => $canUpdate,
-                            ])
-                        </div>
+                    <div class="mb-2">
+                        <div class="bank-pnl-band__label" style="color: #5eead4">Kontekst</div>
+                        @include('livewire.partials.bank-transaction-system', [
+                            'transaction' => $transaction,
+                            'split' => $split,
+                            'canUpdate' => $canUpdate,
+                        ])
+                    </div>
+                    <div>
+                        <div class="bank-pnl-band__label" style="color: #d8b4fe">Faktury</div>
+                        @include('livewire.partials.bank-doc-icons', [
+                            'transaction' => $transaction,
+                            'split' => $split,
+                            'canUpdate' => $canUpdate,
+                        ])
                     </div>
                 </div>
             @endforeach

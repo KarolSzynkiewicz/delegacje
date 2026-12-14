@@ -648,6 +648,37 @@ class BankTransaction extends Model
         };
     }
 
+    /**
+     * Krótka etykieta na liście: Karta, SEPA, SEPA Instant, FX.
+     */
+    public function listTypeLabel(): string
+    {
+        return match ($this->displayTypeLabel()) {
+            'Transakcja kartą' => 'Karta',
+            'Przelew SEPA wysłany', 'Przelew SEPA otrzymany' => 'SEPA',
+            'Przelew SEPA Instant' => 'SEPA Instant',
+            'Transakcja FX' => 'FX',
+            'Przelew' => 'Przelew',
+            default => $this->displayTypeLabel(),
+        };
+    }
+
+    public function displayCounterpartyIban(): ?string
+    {
+        $parsed = $this->interpretedDetails();
+        $iban = preg_replace('/\s+/', '', (string) ($parsed['counterparty_iban'] ?: $this->counterparty_iban));
+
+        return $iban !== '' ? $iban : null;
+    }
+
+    public function displayCounterpartyBic(): ?string
+    {
+        $parsed = $this->interpretedDetails();
+        $bic = strtoupper(trim((string) ($parsed['counterparty_bic'] ?: $this->counterparty_bic)));
+
+        return $bic !== '' ? $bic : null;
+    }
+
     public function displayTitle(): string
     {
         $custom = $this->customTitle();

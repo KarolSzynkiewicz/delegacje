@@ -1,8 +1,6 @@
 @php
     $primaryFull = $transaction->displayPrimaryLabel();
     $primary = $transaction->displayListPrimary(56);
-    $name = $transaction->displayCounterpartyName();
-    $subtitle = ($name && $name !== $primaryFull && $name !== $primary) ? $name : null;
     $id = $transaction->id;
     $irrelevant = (bool) $transaction->financially_irrelevant;
     $groupKey = \App\Support\CostTaxonomy::groupOf($transaction->category) ?? 'other';
@@ -16,7 +14,13 @@
     $context = $transaction->concernableLabel();
     $account = $transaction->bankAccount;
     $companyLabel = $transaction->company?->name ?: null;
-    $accountLast4 = $account?->ibanLast4();
+    $rawAccount = preg_replace('/\s+/', '', (string) ($account?->iban ?: $account?->account_identification ?: ''));
+    $accountFull = $rawAccount !== '' ? trim(chunk_split($rawAccount, 4, ' ')) : null;
+    $accountPretty = $rawAccount === ''
+        ? null
+        : (strlen($rawAccount) > 12
+            ? substr($rawAccount, 0, 4).' '.substr($rawAccount, 4, 4).' … '.substr($rawAccount, -4)
+            : $accountFull);
     $isSplit = $transaction->splits->count() >= 2;
     $splitCount = $transaction->splits->count();
     $splitSum = $isSplit ? (float) $transaction->splits->sum(fn ($s) => (float) $s->amount) : 0.0;
@@ -72,6 +76,16 @@
                         @endif
                     </span>
                 </div>
+                <div class="bank-bank-co" title="{{ $companyLabel }}">
+                    {{ $companyLabel ?: '—' }}
+                </div>
+                <div class="bank-bank-acct font-mono" title="{{ $accountFull }}">
+                    {{ $accountPretty ?: '—' }}
+                </div>
+                <div class="bank-bank-type" title="{{ $transaction->displayTypeLabel() }}">
+                    {{ $transaction->listTypeLabel() }}
+                </div>
+                @include('livewire.partials.bank-party-cell', ['transaction' => $transaction])
                 <div class="bank-bank-title">
                     @if($canUpdate)
                         @php $statementInfo = $transaction->statementInformation(); @endphp
@@ -88,30 +102,29 @@
                         @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
                             <div class="bank-op-type" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                         @endif
-                        <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link">Szczegóły</a>
+                        <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
                     @else
                         <a
                             href="{{ route('bank-transactions.show', $transaction) }}"
                             class="bank-row-link bank-op-title fw-medium"
                             title="{{ $primaryFull }}"
+                            wire:click.prevent="openDetail({{ $id }})"
+                            @click="closeFilters()"
                         >{{ $primary }}</a>
-                    @endif
-                    @if($subtitle)
-                        <div class="bank-op-type" title="Odbiorca / nadawca">{{ $subtitle }}</div>
-                    @endif
-                    @if($companyLabel || $accountLast4)
-                        <div class="bank-account-hover" title="{{ $account?->iban }}">
-                            @if($companyLabel)
-                                <div class="bank-account-hover__company">{{ $companyLabel }}</div>
-                            @endif
-                            @if($accountLast4)
-                                <div class="bank-account-hover__label">z rachunku</div>
-                                <div class="bank-account-hover__iban font-mono">…{{ $accountLast4 }}</div>
-                            @endif
-                        </div>
                     @endif
                 </div>
             </div>
+        </div>
+    </td>
+
+    {{-- KONTEKST — też na rodzicu po podziale P&L --}}
+    <td class="bank-zone bank-zone--sys" data-zone="Kontekst">
+        <div class="bank-zone__fade" aria-hidden="true"></div>
+        <div class="bank-zone__body">
+            @include('livewire.partials.bank-transaction-system', [
+                'transaction' => $transaction,
+                'canUpdate' => $canUpdate,
+            ])
         </div>
     </td>
 
@@ -119,11 +132,11 @@
     <td class="bank-zone bank-zone--pnl" data-zone="Klasyfikacja">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
-            @if($isSplit)
-                <span class="bank-parent-pnl__hint">Na podpozycjach</span>
-            @else
-                <div class="bank-pnl-stack">
-                    <div class="bank-pnl-cat">
+            <div class="bank-pnl-stack">
+                <div class="bank-pnl-cat">
+                    @if($isSplit)
+                        <span class="bank-parent-pnl__hint">Na podpozycjach</span>
+                    @else
                         @if($canUpdate)
                             <button
                                 type="button"
@@ -159,43 +172,36 @@
                         @elseif($context)
                             <div class="bank-concern-line bank-concern-line--readonly" title="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
                         @endif
-                    </div>
-
-                    <div class="bank-pnl-meta">
-                        <select
-                            class="form-select form-select-sm bank-period-select @error("rows.$id.period") is-invalid @enderror"
-                            wire:model.live="rows.{{ $id }}.period"
-                            aria-label="Miesiąc rozliczeniowy"
-                            title="Miesiąc rozliczeniowy P&L"
-                            @disabled(! $canUpdate)
-                        >
-                            @if(($rows[$id]['period'] ?? '') === '')
-                                <option value="">—</option>
-                            @endif
-                            @foreach($periodOptions as $value => $label)
-                                <option value="{{ $value }}" @selected(($rows[$id]['period'] ?? $transaction->periodKey()) === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        @error("rows.$id.period")<span class="cr-inline-error">{{ $message }}</span>@enderror
-
-                        <button
-                            type="button"
-                            class="bank-istotny"
-                            wire:click="toggleIrrelevant({{ $id }})"
-                            wire:loading.attr="disabled"
-                            wire:target="toggleIrrelevant({{ $id }})"
-                            role="switch"
-                            aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
-                            aria-label="Istotny finansowo"
-                            title="{{ $irrelevant ? 'Poza P&L — kliknij, aby wliczać' : 'Istotny finansowo — kliknij, aby wyłączyć z P&L' }}"
-                            @disabled(! $canUpdate)
-                        >
-                            <span class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"></span>
-                            <span class="bank-istotny__label">Istotny</span>
-                        </button>
-                    </div>
+                    @endif
                 </div>
-            @endif
+
+                <div class="bank-pnl-period">
+                    @unless($isSplit)
+                        @include('livewire.partials.bank-period-card', [
+                            'model' => "rows.{$id}.period",
+                            'value' => $rows[$id]['period'] ?? $transaction->periodKey(),
+                            'canUpdate' => $canUpdate,
+                        ])
+                        @error("rows.$id.period")<span class="cr-inline-error">{{ $message }}</span>@enderror
+                    @endunless
+                </div>
+                <div class="bank-pnl-flag">
+                    <button
+                        type="button"
+                        class="bank-istotny"
+                        wire:click="toggleIrrelevant({{ $id }})"
+                        wire:loading.attr="disabled"
+                        wire:target="toggleIrrelevant({{ $id }})"
+                        role="switch"
+                        aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
+                        aria-label="Istotny finansowo"
+                        title="{{ $irrelevant ? 'Nieistotne — kliknij, aby wliczać' : 'Istotny — kliknij, aby oznaczyć jako nieistotne' }}"
+                        @disabled(! $canUpdate)
+                    >
+                        <span class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"></span>
+                    </button>
+                </div>
+            </div>
         </div>
     </td>
 
@@ -203,35 +209,10 @@
     <td class="bank-zone bank-zone--docs" data-zone="Faktury">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
-            <div class="bank-docs-stack">
-                <div class="bank-docs-files">
-                    @include('livewire.partials.bank-transaction-invoice', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
-                    @include('livewire.partials.bank-transaction-ksef', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
-                </div>
-                @unless($isSplit)
-                    <input
-                        type="text"
-                        class="form-control form-control-sm cr-inline bank-note-input @error("rows.$id.notes") is-invalid @enderror"
-                        wire:model.blur="rows.{{ $id }}.notes"
-                        value="{{ $rows[$id]['notes'] ?? ($transaction->notes ?? '') }}"
-                        placeholder="Uzasadnienie…"
-                        maxlength="2000"
-                        aria-label="Uzasadnienie"
-                        @disabled(! $canUpdate)
-                    >
-                    @error("rows.$id.notes")<span class="cr-inline-error">{{ $message }}</span>@enderror
-                @endunless
-            </div>
-        </div>
-    </td>
-
-    {{-- KONTEKST — też na rodzicu po podziale P&L --}}
-    <td class="bank-zone bank-zone--sys" data-zone="Kontekst">
-        <div class="bank-zone__fade" aria-hidden="true"></div>
-        <div class="bank-zone__body">
-            @include('livewire.partials.bank-transaction-system', [
+            @include('livewire.partials.bank-doc-icons', [
                 'transaction' => $transaction,
                 'canUpdate' => $canUpdate,
+                'showNote' => ! $isSplit,
             ])
         </div>
     </td>
@@ -275,8 +256,8 @@
                 </div>
             </div>
         </td>
+        <td class="bank-zone bank-zone--sys bank-zone--foot"></td>
         <td class="bank-zone bank-zone--pnl bank-zone--foot"></td>
         <td class="bank-zone bank-zone--docs bank-zone--foot"></td>
-        <td class="bank-zone bank-zone--sys bank-zone--foot"></td>
     </tr>
 @endif

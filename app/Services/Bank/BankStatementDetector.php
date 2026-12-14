@@ -31,6 +31,8 @@ class BankStatementDetector
 
     public const FORMAT_BNP_PDF = 'bnp_pdf';
 
+    public const FORMAT_REVOLUT_PDF = 'revolut_pdf';
+
     public function __construct(
         private readonly PdfTextExtractor $pdfExtractor = new PdfTextExtractor,
     ) {}
@@ -122,8 +124,16 @@ class BankStatementDetector
             return self::FORMAT_BNP_PDF;
         }
 
+        if (stripos($text, 'Revolut') !== false
+            || stripos($text, 'REVOLT21') !== false
+            || (stripos($text, 'Wyciąg z konta') !== false
+                && stripos($text, 'Data (UTC)') !== false
+                && (stripos($text, 'Rodzaje transakcji') !== false || stripos($text, 'Opłata Revolut') !== false))) {
+            return self::FORMAT_REVOLUT_PDF;
+        }
+
         throw new InvalidArgumentException(
-            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale, Wise, BNP Paribas.'
+            'Nieobsługiwany PDF wyciągu. Obsługiwane: Credit Agricole, mBank, Qonto, Banque Populaire, Société Générale, Wise, BNP Paribas, Revolut.'
         );
     }
 

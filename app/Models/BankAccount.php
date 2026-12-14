@@ -66,6 +66,8 @@ class BankAccount extends Model
         $options['sg'] = 'Société Générale';
         $options['bpn'] = 'Banque Populaire';
         $options['ca'] = 'Credit Agricole';
+        $options['wise'] = 'Wise';
+        $options['revolut'] = 'Revolut';
         $options['other'] = 'Inny bank';
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 

@@ -46,7 +46,7 @@ final class BankTransactionCsv
             'Ref. banku',
             'Szczegóły uzupełniające',
             'Kategoria',
-            'Poza P&L',
+            'Nieistotne',
             'Okres P&L',
             'Notatki',
             'Fingerprint',

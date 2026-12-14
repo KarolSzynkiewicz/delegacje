@@ -9,6 +9,7 @@ use App\Services\Bank\CreditAgricolePdfParser;
 use App\Services\Bank\MbankPdfParser;
 use App\Services\Bank\PdfTextExtractor;
 use App\Services\Bank\QontoPdfParser;
+use App\Services\Bank\RevolutPdfParser;
 use App\Services\Bank\SocieteGeneralePdfParser;
 use App\Services\Bank\WisePdfParser;
 use Tests\TestCase;
@@ -106,7 +107,8 @@ class BankPdfParsersTest extends TestCase
         $statement = (new QontoPdfParser)->parse($text)[0];
 
         $this->assertSame('FR7610000000000000000000001', $statement['account_identification']);
-        $this->assertCount(5, $statement['transactions']);
+        // 5 ops + 2 po stopce Apple Pay / Qonto SA (ACPR 16958. na końcu nie może ich wyciąć).
+        $this->assertCount(7, $statement['transactions']);
 
         $hotel = $statement['transactions'][0];
         $this->assertSame('DUMMY HOTEL', $hotel['counterparty_name']);
@@ -121,11 +123,39 @@ class BankPdfParsersTest extends TestCase
         $this->assertNotNull($auto);
         $this->assertSame('2026-10-08', $auto['value_date']);
         $this->assertSame('3018.71', $auto['amount']);
+
+        $afterLegal = collect($statement['transactions'])->first(
+            fn (array $tx) => $tx['counterparty_name'] === 'DUMMY VIDANGEUR'
+        );
+        $this->assertNotNull($afterLegal);
+        $this->assertSame('2026-10-20', $afterLegal['value_date']);
+        $this->assertSame('310.86', $afterLegal['amount']);
+
         $this->assertSame([], array_values(array_filter(
             $statement['transactions'],
             fn (array $tx) => ($tx['counterparty_name'] ?? '') === '/2026'
                 || str_starts_with((string) ($tx['counterparty_name'] ?? ''), '/')
         )));
+    }
+
+    public function test_real_qonto_nov_pdf_keeps_ops_after_split_legal_footer(): void
+    {
+        $path = storage_path('app/tmp-pdf/qonto-nov.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF Qonto (listopad) niedostępny.');
+        }
+
+        $text = (new PdfTextExtractor)->extract((string) file_get_contents($path));
+        $statement = (new QontoPdfParser)->parse($text)[0];
+
+        $this->assertSame('FR7616958000014502419368871', $statement['account_identification']);
+        $this->assertCount(57, $statement['transactions']);
+        $this->assertSame('4415.56', $statement['opening_balance']);
+        $this->assertSame('143949.12', $statement['closing_balance']);
+        $last = $statement['transactions'][56];
+        $this->assertSame('2026-11-30', $last['value_date']);
+        $this->assertSame('3.51', $last['amount']);
+        $this->assertSame('C', $last['debit_credit']);
     }
 
     public function test_mbank_pdf_text_keeps_invoice_title(): void
@@ -382,5 +412,62 @@ class BankPdfParsersTest extends TestCase
         $this->assertSame('PL79160011141856214500000003', $statement['account_identification']);
         $this->assertGreaterThanOrEqual(20, count($statement['transactions']));
         $this->assertSame('EUR', $statement['currency']);
+    }
+
+    public function test_revolut_pdf_text_parses_cards_topup_and_fee(): void
+    {
+        $text = file_get_contents(base_path('tests/Fixtures/bank/revolut.pdf.txt'));
+        $statement = (new RevolutPdfParser)->parse($text)[0];
+
+        $this->assertSame('LT513250009308073755', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertSame('1000.00', $statement['opening_balance']);
+        $this->assertSame('3149.50', $statement['closing_balance']);
+        $this->assertCount(6, $statement['transactions']);
+
+        $fx = $statement['transactions'][0];
+        $this->assertSame('D', $fx['debit_credit']);
+        $this->assertSame('120.00', $fx['amount']);
+        $this->assertSame('CAR', $fx['transaction_type']);
+        $this->assertSame('Dummy Shop * Abc123', $fx['counterparty_name']);
+        $this->assertSame('2026-11-28', $fx['value_date']);
+        $this->assertStringContainsString('Kurs wymiany', (string) $fx['information']);
+
+        $card = $statement['transactions'][1];
+        $this->assertSame('D', $card['debit_credit']);
+        $this->assertSame('51.76', $card['amount']);
+        $this->assertSame('Omb Malaga', $card['counterparty_name']);
+
+        $in = $statement['transactions'][2];
+        $this->assertSame('C', $in['debit_credit']);
+        $this->assertSame('2500.00', $in['amount']);
+        $this->assertSame('MOA', $in['transaction_type']);
+        $this->assertSame('DUMMY CLIENT FRANCE', $in['counterparty_name']);
+
+        $fee = $statement['transactions'][3];
+        $this->assertSame('D', $fee['debit_credit']);
+        $this->assertSame('10.00', $fee['amount']);
+        $this->assertSame('FEE', $fee['transaction_type']);
+        $this->assertNull($fee['counterparty_name']);
+        $this->assertStringContainsString('Opłata Revolut Business', (string) $fee['information']);
+    }
+
+    public function test_real_revolut_pdf_parses_when_available_locally(): void
+    {
+        $path = storage_path('app/tmp-pdf/revolut.pdf');
+        if (! is_readable($path)) {
+            $this->markTestSkipped('Lokalny PDF Revolut niedostępny.');
+        }
+
+        $binary = file_get_contents($path);
+        $this->assertNotFalse($binary);
+        $text = (new PdfTextExtractor)->extract($binary);
+        $statement = (new RevolutPdfParser)->parse($text)[0];
+
+        $this->assertSame('LT513250009308073755', $statement['account_identification']);
+        $this->assertSame('EUR', $statement['currency']);
+        $this->assertSame('78395.46', $statement['opening_balance']);
+        $this->assertSame('95913.16', $statement['closing_balance']);
+        $this->assertCount(11, $statement['transactions']);
     }
 }

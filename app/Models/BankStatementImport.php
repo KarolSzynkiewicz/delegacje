@@ -34,6 +34,8 @@ class BankStatementImport extends Model
 
     public const FORMAT_BNP_PDF = 'bnp_pdf';
 
+    public const FORMAT_REVOLUT_PDF = 'revolut_pdf';
+
     protected $fillable = [
         'company_id',
         'bank_account_id',

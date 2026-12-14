@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -64,12 +65,22 @@ class BankTransactionsTable extends Component
     #[Url(except: '')]
     public string $sideFilter = '';
 
+    /** Zakres kwoty operacji (wartość bezwzględna). */
+    #[Url(except: '')]
+    public string $amountMin = '';
+
+    #[Url(except: '')]
+    public string $amountMax = '';
+
     /** Widok miesięczny P&L: RRRR-MM (miesiąc rozliczeniowy). */
     #[Url(as: 'period', except: '')]
     public string $period = '';
 
     /** Rachunek, którego popover pokrycia jest otwarty. */
     public ?int $coverageAccountId = null;
+
+    /** Szczegóły operacji w modalu — bez zejścia ze listy i filtrów. */
+    public ?int $detailId = null;
 
     /** Lewa kolumna domknięcia miesiąca: braki albo wszystkie spółki. */
     public string $coverageScope = 'gaps';
@@ -100,6 +111,26 @@ class BankTransactionsTable extends Component
     #[Url(except: '')]
     public string $classificationFilter = '';
 
+    /** yes | no | '' — wgrany plik FV (tx lub split). */
+    #[Url(except: '')]
+    public string $invoiceFileFilter = '';
+
+    /** yes | no | '' — podpięty KSeF. */
+    #[Url(except: '')]
+    public string $ksefFilter = '';
+
+    /** yes | no | '' — wypełnione uzasadnienie (notes). */
+    #[Url(except: '')]
+    public string $notesFilter = '';
+
+    /** yes | no | '' — link do rejestru kosztów (CostEntry). */
+    #[Url(except: '')]
+    public string $costLinkFilter = '';
+
+    /** Fraza w uzasadnieniu (notes, także podpozycje). */
+    #[Url(except: '')]
+    public string $docsSearch = '';
+
     #[Url(except: 'value_date')]
     public string $sortField = 'value_date';
 
@@ -121,6 +152,17 @@ class BankTransactionsTable extends Component
     public string $linkPickerKind = 'cost';
 
     public string $linkPickerSearch = '';
+
+    /** Zakres kwoty w pickerze „koszt z rejestru”. */
+    public string $linkAmountMin = '';
+
+    public string $linkAmountMax = '';
+
+    /** Tylko koszty bez pełnego pokrycia linkiem bankowym. */
+    public bool $linkOnlyFree = true;
+
+    /** Alias źródła (CostEntry::SOURCE_*) albo pusty. */
+    public string $linkSource = '';
 
     /**
      * Inline fields for the current page (notes, period).
@@ -295,7 +337,7 @@ class BankTransactionsTable extends Component
 
     public function updating(string $property): void
     {
-        if (str_ends_with($property, 'Filter') || $property === 'search' || $property === 'period') {
+        if (str_ends_with($property, 'Filter') || in_array($property, ['search', 'docsSearch', 'period', 'amountMin', 'amountMax'], true)) {
             $this->resetPage();
         }
         if ($property === 'period' || $property === 'companyFilter') {
@@ -371,26 +413,162 @@ class BankTransactionsTable extends Component
             'companyFilter',
             'accountFilter',
             'sideFilter',
+            'amountMin',
+            'amountMax',
             'currencyFilter',
             'categoryGroupFilter',
             'categoryFilter',
             'irrelevantFilter',
             'classificationFilter',
+            'invoiceFileFilter',
+            'ksefFilter',
+            'notesFilter',
+            'costLinkFilter',
+            'docsSearch',
         ]);
+        $this->resetPage();
+    }
+
+    /**
+     * Czyści filtry pojedynczej kolumny (lejki przy Data/Kwota/…).
+     * `search` zdejmowany tylko z trybu all (clearFilters).
+     */
+    public function applyAmountFilter(string $side, string $currency, string $min, string $max): void
+    {
+        $this->sideFilter = in_array($side, ['D', 'C'], true) ? $side : '';
+        $currency = strtoupper(trim($currency));
+        $this->currencyFilter = preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : '';
+        $this->amountMin = trim($min);
+        $this->amountMax = trim($max);
+        $this->resetPage();
+    }
+
+    public function clearColumnFilter(string $mode): void
+    {
+        $fields = match ($mode) {
+            'amount', 'side', 'currency' => ['sideFilter', 'amountMin', 'amountMax', 'currencyFilter'],
+            'name', 'account' => ['companyFilter', 'accountFilter'],
+            'category' => ['categoryGroupFilter', 'categoryFilter', 'classificationFilter'],
+            'irrelevant' => ['irrelevantFilter'],
+            'invoice_file' => ['invoiceFileFilter'],
+            'ksef' => ['ksefFilter'],
+            'notes' => ['notesFilter', 'docsSearch'],
+            'docs' => ['invoiceFileFilter', 'ksefFilter', 'notesFilter', 'docsSearch'],
+            'cost' => ['costLinkFilter'],
+            // legacy zone keys (gdyby coś jeszcze wołało)
+            'bank' => ['companyFilter', 'accountFilter', 'sideFilter', 'currencyFilter'],
+            'classification' => ['categoryGroupFilter', 'categoryFilter', 'irrelevantFilter', 'classificationFilter'],
+            default => [],
+        };
+
+        if ($fields === []) {
+            return;
+        }
+
+        $this->reset($fields);
         $this->resetPage();
     }
 
     public function hasActiveFilters(): bool
     {
-        return $this->search !== ''
-            || $this->companyFilter !== ''
-            || $this->accountFilter !== ''
-            || $this->sideFilter !== ''
-            || $this->currencyFilter !== ''
-            || $this->categoryGroupFilter !== ''
-            || $this->categoryFilter !== ''
-            || $this->irrelevantFilter !== ''
-            || $this->classificationFilter !== '';
+        return $this->activeFilterCount() > 0;
+    }
+
+    public function activeFilterCount(): int
+    {
+        return count($this->activeFilterKeys());
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function activeFilterKeys(): array
+    {
+        $keys = [];
+        if ($this->search !== '') {
+            $keys[] = 'search';
+        }
+        if ($this->companyFilter !== '') {
+            $keys[] = 'company';
+        }
+        if ($this->accountFilter !== '') {
+            $keys[] = 'account';
+        }
+        if ($this->sideFilter !== '') {
+            $keys[] = 'side';
+        }
+        if ($this->amountMin !== '') {
+            $keys[] = 'amount_min';
+        }
+        if ($this->amountMax !== '') {
+            $keys[] = 'amount_max';
+        }
+        if ($this->currencyFilter !== '') {
+            $keys[] = 'currency';
+        }
+        if ($this->categoryGroupFilter !== '') {
+            $keys[] = 'category_group';
+        }
+        if ($this->categoryFilter !== '') {
+            $keys[] = 'category';
+        }
+        if ($this->irrelevantFilter !== '') {
+            $keys[] = 'irrelevant';
+        }
+        if ($this->classificationFilter !== '') {
+            $keys[] = 'classification';
+        }
+        if ($this->invoiceFileFilter !== '') {
+            $keys[] = 'invoice_file';
+        }
+        if ($this->ksefFilter !== '') {
+            $keys[] = 'ksef';
+        }
+        if ($this->notesFilter !== '') {
+            $keys[] = 'notes';
+        }
+        if ($this->costLinkFilter !== '') {
+            $keys[] = 'cost';
+        }
+        if ($this->docsSearch !== '') {
+            $keys[] = 'docs_search';
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Klucze filtrów należące do kolumny (do lejka w drugim wierszu nagłówka).
+     *
+     * @return list<string>
+     */
+    public function columnFilterChipKeys(string $column): array
+    {
+        return match ($column) {
+            'amount', 'side', 'currency' => ['side', 'amount_min', 'amount_max', 'currency'],
+            'name', 'account' => ['company', 'account'],
+            'category' => ['category_group', 'category', 'classification'],
+            'irrelevant' => ['irrelevant'],
+            'invoice_file' => ['invoice_file'],
+            'ksef' => ['ksef'],
+            'notes' => ['notes', 'docs_search'],
+            'docs' => ['invoice_file', 'ksef', 'notes', 'docs_search'],
+            'cost' => ['cost'],
+            'bank' => ['company', 'account', 'side', 'currency'],
+            'classification' => ['category_group', 'category', 'irrelevant', 'classification'],
+            default => [],
+        };
+    }
+
+    public function columnHasActiveFilters(string $column): bool
+    {
+        return array_intersect($this->columnFilterChipKeys($column), $this->activeFilterKeys()) !== [];
+    }
+
+    /** @deprecated użyj columnHasActiveFilters */
+    public function zoneHasActiveFilters(string $zone): bool
+    {
+        return $this->columnHasActiveFilters($zone);
     }
 
     private function normalizePeriod(): void
@@ -515,6 +693,22 @@ class BankTransactionsTable extends Component
         $this->linkPickerFor = $for;
         $this->linkPickerKind = $kind;
         $this->linkPickerSearch = '';
+        $this->linkSource = '';
+        $this->linkOnlyFree = true;
+        if ($kind === 'cost') {
+            $target = $this->resolvePickerTarget($for, false);
+            $amount = $target === null
+                ? null
+                : ($target['kind'] === 'split'
+                    ? (float) $target['split']->amount
+                    : (float) $target['transaction']->amount);
+            $formatted = $amount !== null ? number_format($amount, 2, ',', '') : '';
+            $this->linkAmountMin = $formatted;
+            $this->linkAmountMax = $formatted;
+        } else {
+            $this->linkAmountMin = '';
+            $this->linkAmountMax = '';
+        }
         $this->resetErrorBag('link');
     }
 
@@ -522,6 +716,10 @@ class BankTransactionsTable extends Component
     {
         $this->linkPickerFor = null;
         $this->linkPickerSearch = '';
+        $this->linkAmountMin = '';
+        $this->linkAmountMax = '';
+        $this->linkSource = '';
+        $this->linkOnlyFree = true;
         $this->resetErrorBag('link');
     }
 
@@ -858,29 +1056,26 @@ class BankTransactionsTable extends Component
         return 'vendor.livewire.simple-pagination';
     }
 
+    public function openDetail(int $id): void
+    {
+        $this->detailId = $id;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->detailId = null;
+    }
+
+    #[On('bank-classification-saved')]
+    public function refreshAfterClassification(): void
+    {
+        // Pełny render listy, modal zostaje otwarty (detailId bez zmian).
+    }
+
     public function render()
     {
         $this->normalizePeriod();
         $query = $this->filteredQuery();
-
-        $totals = (clone $query)
-            ->reorder()
-            ->selectRaw('currency, debit_credit, COUNT(*) as ops, SUM(amount) as total')
-            ->groupBy('currency', 'debit_credit')
-            ->orderBy('currency')
-            ->get();
-
-        $unclassifiedDebits = (clone $query)
-            ->reorder()
-            ->where('debit_credit', BankTransaction::DEBIT)
-            ->where('financially_irrelevant', false)
-            ->where(function (Builder $q) {
-                $q->where(function (Builder $unsplit) {
-                    $unsplit->whereDoesntHave('splits')
-                        ->where(fn (Builder $c) => $c->whereNull('category')->orWhere('category', ''));
-                })->orWhereHas('splits', fn (Builder $s) => $s->whereNull('category')->orWhere('category', ''));
-            })
-            ->count();
 
         $transactions = $query
             ->with([
@@ -949,10 +1144,27 @@ class BankTransactionsTable extends Component
             || $user->hasPermission('cost-registry.update')
         );
 
+        $detailTransaction = null;
+        if ($this->detailId) {
+            $detailTransaction = BankTransaction::query()
+                ->with([
+                    'company:id,name,nip',
+                    'bankAccount:id,name,iban,account_identification,currency',
+                    'import:id,original_filename,statement_number,imported_at,created_count,duplicate_count',
+                    'concernable',
+                    'costLinks' => fn ($q) => $q->with([
+                        'ksefInvoice:id,invoice_number,seller_name,gross_amount,currency',
+                        'costEntry:id,name,source_type',
+                    ])->latest('id'),
+                ])
+                ->find($this->detailId);
+            if ($detailTransaction === null) {
+                $this->detailId = null;
+            }
+        }
+
         return view('livewire.bank-transactions-table', [
             'transactions' => $transactions,
-            'totals' => $totals,
-            'unclassifiedDebits' => $unclassifiedDebits,
             'companies' => $this->companiesForFilters(),
             'accounts' => BankAccount::query()
                 ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
@@ -977,10 +1189,25 @@ class BankTransactionsTable extends Component
             'linkPickerOptions' => $this->linkPickerOptions(app(CostMatchingService::class)),
             'linkPickerHubTxId' => $this->linkPickerHubTransactionId(),
             'hasFilters' => $this->hasActiveFilters(),
+            'activeFilterCount' => $this->activeFilterCount(),
+            'colFiltered' => [
+                'amount' => $this->columnHasActiveFilters('amount'),
+                'currency' => $this->columnHasActiveFilters('currency'),
+                'name' => $this->columnHasActiveFilters('name'),
+                'category' => $this->columnHasActiveFilters('category'),
+                'irrelevant' => $this->columnHasActiveFilters('irrelevant'),
+                'docs' => $this->columnHasActiveFilters('docs'),
+                'invoice_file' => $this->columnHasActiveFilters('invoice_file'),
+                'ksef' => $this->columnHasActiveFilters('ksef'),
+                'notes' => $this->columnHasActiveFilters('notes'),
+                'cost' => $this->columnHasActiveFilters('cost'),
+            ],
             'canUpdate' => $canUpdate,
             'pickerSelectedCategory' => $this->pickerSelectedCategory(),
             'pickerSelectedConcernableId' => $this->pickerSelectedConcernableId(),
             'pickerSelectedConcernableType' => $this->pickerSelectedConcernableType(),
+            'detailTransaction' => $detailTransaction,
+            'detailMatching' => $detailTransaction ? app(CostMatchingService::class) : null,
         ]);
     }
 
@@ -1343,44 +1570,89 @@ class BankTransactionsTable extends Component
             ]);
         }
 
-        if ($term !== '') {
-            return CostEntry::query()
-                ->where(function (Builder $q) use ($tx) {
-                    $q->where('company_id', $tx->company_id)->orWhereNull('company_id');
-                })
-                ->where('financially_irrelevant', false)
-                ->where(function (Builder $q) use ($term) {
-                    $q->where('name', 'like', '%'.$term.'%')
+        return $this->costPickerOptions($tx, $term);
+    }
+
+    /**
+     * Kompaktowa lista kosztów: zakres kwoty, tylko wolne, źródło.
+     *
+     * @return Collection<int, array{id: int, label: string, amount: string, source: string, meta: string}>
+     */
+    private function costPickerOptions(BankTransaction $tx, string $term): Collection
+    {
+        $min = $this->parsePickerAmount($this->linkAmountMin);
+        $max = $this->parsePickerAmount($this->linkAmountMax);
+        $sources = CostEntry::sourceTypeOptions();
+
+        $query = CostEntry::query()
+            ->where(function (Builder $q) use ($tx) {
+                $q->where('company_id', $tx->company_id)->orWhereNull('company_id');
+            })
+            ->where('financially_irrelevant', false)
+            ->when($min !== null, fn (Builder $q) => $q->where('amount', '>=', $min))
+            ->when($max !== null, fn (Builder $q) => $q->where('amount', '<=', $max))
+            ->when($this->linkSource !== '' && array_key_exists($this->linkSource, $sources), function (Builder $q) {
+                $q->where('source_type', $this->linkSource);
+            })
+            ->when($term !== '', function (Builder $q) use ($term) {
+                $q->where(function (Builder $inner) use ($term) {
+                    $inner->where('name', 'like', '%'.$term.'%')
                         ->orWhere('comment', 'like', '%'.$term.'%');
-                    AmountSearch::apply($q, 'amount', $term);
-                })
-                ->orderByDesc('id')
-                ->limit(40)
-                ->get()
-                ->map(fn (CostEntry $entry) => [
+                });
+            })
+            ->withSum(['costLinks as linked_sum' => function (Builder $q) {
+                $q->where('status', '!=', CostLink::STATUS_REJECTED);
+            }], 'amount')
+            ->orderByDesc('id')
+            ->limit(60);
+
+        return $query->get()
+            ->filter(function (CostEntry $entry) {
+                if (! $this->linkOnlyFree) {
+                    return true;
+                }
+                $amount = (float) ($entry->amount() ?? 0);
+                $linked = (float) ($entry->linked_sum ?? 0);
+
+                return $amount - $linked > 0.009;
+            })
+            ->take(30)
+            ->values()
+            ->map(function (CostEntry $entry) {
+                $amount = $entry->amount();
+                $linked = (float) ($entry->linked_sum ?? 0);
+                $free = $amount === null ? null : round(max(0, $amount - $linked), 2);
+                $ccy = $entry->currency() ?: '';
+
+                return [
                     'id' => $entry->id,
                     'label' => (string) $entry->name,
+                    'amount' => $amount === null
+                        ? '—'
+                        : number_format($amount, 2, ',', ' ').($ccy !== '' ? ' '.$ccy : ''),
+                    'source' => (string) $entry->source_type_label,
                     'meta' => collect([
-                        $entry->amount() !== null
-                            ? number_format((float) $entry->amount(), 2, ',', ' ').' '.($entry->currency() ?: '')
-                            : null,
                         $entry->period_label ?? null,
-                        $entry->source_type_label,
+                        $free !== null && $amount !== null && $linked > 0.009
+                            ? 'wolne '.number_format($free, 2, ',', ' ')
+                            : ($linked <= 0.009 ? 'nieprzypisany' : null),
                     ])->filter()->implode(' · '),
-                ]);
+                ];
+            });
+    }
+
+    private function parsePickerAmount(string $raw): ?float
+    {
+        $raw = trim(str_replace(["\u{00A0}", ' '], '', $raw));
+        if ($raw === '') {
+            return null;
+        }
+        $raw = str_replace(',', '.', $raw);
+        if (! is_numeric($raw)) {
+            return null;
         }
 
-        return $matching->suggestCosts($tx, 12)->map(fn (CostEntry $entry) => [
-            'id' => $entry->id,
-            'label' => (string) $entry->name,
-            'meta' => collect([
-                $entry->amount() !== null
-                    ? number_format((float) $entry->amount(), 2, ',', ' ').' '.($entry->currency() ?: '')
-                    : null,
-                $entry->period_label ?? null,
-                $entry->source_type_label,
-            ])->filter()->implode(' · '),
-        ]);
+        return round((float) $raw, 2);
     }
 
     /**
@@ -1474,6 +1746,12 @@ class BankTransactionsTable extends Component
             ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
             ->when($this->accountFilter !== '', fn (Builder $q) => $q->where('bank_account_id', (int) $this->accountFilter))
             ->when($this->sideFilter !== '', fn (Builder $q) => $q->where('debit_credit', $this->sideFilter))
+            ->when($this->parsePickerAmount($this->amountMin) !== null, function (Builder $q) {
+                $q->where('amount', '>=', $this->parsePickerAmount($this->amountMin));
+            })
+            ->when($this->parsePickerAmount($this->amountMax) !== null, function (Builder $q) {
+                $q->where('amount', '<=', $this->parsePickerAmount($this->amountMax));
+            })
             ->when($this->period !== '', function (Builder $q) {
                 $this->normalizePeriod();
                 [$year, $month] = array_map('intval', explode('-', $this->period));
@@ -1517,7 +1795,102 @@ class BankTransactionsTable extends Component
                                 ->whereDoesntHave('splits', fn (Builder $s) => $s->whereNull('category')->orWhere('category', ''));
                         });
                 });
+            })
+            ->when($this->invoiceFileFilter === 'yes', fn (Builder $q) => $this->whereHasInvoiceFile($q, true))
+            ->when($this->invoiceFileFilter === 'no', fn (Builder $q) => $this->whereHasInvoiceFile($q, false))
+            ->when($this->ksefFilter === 'yes', fn (Builder $q) => $this->whereHasKsefLink($q, true))
+            ->when($this->ksefFilter === 'no', fn (Builder $q) => $this->whereHasKsefLink($q, false))
+            ->when($this->notesFilter === 'yes', fn (Builder $q) => $this->whereHasNotes($q, true))
+            ->when($this->notesFilter === 'no', fn (Builder $q) => $this->whereHasNotes($q, false))
+            ->when($this->costLinkFilter === 'yes', fn (Builder $q) => $this->whereHasCostEntryLink($q, true))
+            ->when($this->costLinkFilter === 'no', fn (Builder $q) => $this->whereHasCostEntryLink($q, false))
+            ->when($this->docsSearch !== '', function (Builder $q) {
+                $term = '%'.$this->docsSearch.'%';
+                $q->where(function (Builder $inner) use ($term) {
+                    $inner->where('notes', 'like', $term)
+                        ->orWhereHas('splits', fn (Builder $s) => $s->where('notes', 'like', $term));
+                });
             });
+    }
+
+    private function whereHasInvoiceFile(Builder $q, bool $present): void
+    {
+        $hasFile = function (Builder $inner): void {
+            $inner->where(function (Builder $file) {
+                $file->whereNotNull('invoice_path')->where('invoice_path', '!=', '');
+            })->orWhereHas('splits', function (Builder $s) {
+                $s->whereNotNull('invoice_path')->where('invoice_path', '!=', '');
+            });
+        };
+
+        if ($present) {
+            $q->where($hasFile);
+
+            return;
+        }
+
+        $q->whereNot(fn (Builder $inner) => $inner->where($hasFile));
+    }
+
+    private function whereHasKsefLink(Builder $q, bool $present): void
+    {
+        $hasKsef = function (Builder $inner): void {
+            $inner->whereHas('costLinks', function (Builder $l) {
+                $l->where('status', '!=', CostLink::STATUS_REJECTED)
+                    ->whereNotNull('ksef_invoice_id');
+            })->orWhereHas('splits.costLinks', function (Builder $l) {
+                $l->where('status', '!=', CostLink::STATUS_REJECTED)
+                    ->whereNotNull('ksef_invoice_id');
+            });
+        };
+
+        if ($present) {
+            $q->where($hasKsef);
+
+            return;
+        }
+
+        $q->whereNot(fn (Builder $inner) => $inner->where($hasKsef));
+    }
+
+    private function whereHasNotes(Builder $q, bool $present): void
+    {
+        $hasNotes = function (Builder $inner): void {
+            $inner->where(function (Builder $n) {
+                $n->whereNotNull('notes')->where('notes', '!=', '');
+            })->orWhereHas('splits', function (Builder $s) {
+                $s->whereNotNull('notes')->where('notes', '!=', '');
+            });
+        };
+
+        if ($present) {
+            $q->where($hasNotes);
+
+            return;
+        }
+
+        $q->whereNot(fn (Builder $inner) => $inner->where($hasNotes));
+    }
+
+    private function whereHasCostEntryLink(Builder $q, bool $present): void
+    {
+        $hasCost = function (Builder $inner): void {
+            $inner->whereHas('costLinks', function (Builder $l) {
+                $l->where('status', '!=', CostLink::STATUS_REJECTED)
+                    ->whereNotNull('cost_entry_id');
+            })->orWhereHas('splits.costLinks', function (Builder $l) {
+                $l->where('status', '!=', CostLink::STATUS_REJECTED)
+                    ->whereNotNull('cost_entry_id');
+            });
+        };
+
+        if ($present) {
+            $q->where($hasCost);
+
+            return;
+        }
+
+        $q->whereNot(fn (Builder $inner) => $inner->where($hasCost));
     }
 
     private function assertCanUpdate(): void

@@ -191,7 +191,25 @@ class QontoPdfParser
             "\n",
             $body
         ) ?? $body;
-        $body = preg_replace('/Toutes les cartes[\s\S]*?Qonto SA[\s\S]*?16958\./u', "\n", $body) ?? $body;
+
+        // Promo Apple Pay + tekst prawny Qonto SA — NIE kotwiczyć w „16958.”
+        // (na nowszych PDF-ach numer ACPR jest dopiero na ostatniej stronie i
+        // nienasycony match wycinałby wszystkie operacje ze środka wyciągu).
+        $body = preg_replace(
+            '/Toutes les cartes[\s\S]*?(?=Date de valeurTransactions|(?<![\d\/])\d{2}\/\d{2}(?!\/\d)|$)/u',
+            "\n",
+            $body
+        ) ?? $body;
+        $body = preg_replace(
+            '/Qonto SA,[\s\S]*?(?=Date de valeurTransactions|(?<![\d\/])\d{2}\/\d{2}(?!\/\d)|$)/u',
+            "\n",
+            $body
+        ) ?? $body;
+        $body = preg_replace(
+            '/et supervisé par l\'Autorité[\s\S]*?16958\./u',
+            "\n",
+            $body
+        ) ?? $body;
         $body = preg_replace('/Date de valeurTransactions\s*Débit Crédit/u', "\n", $body) ?? $body;
 
         return $body;

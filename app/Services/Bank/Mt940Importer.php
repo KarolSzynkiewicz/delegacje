@@ -31,6 +31,7 @@ class Mt940Importer
         private readonly SocieteGeneralePdfParser $sgPdfParser,
         private readonly WisePdfParser $wisePdfParser,
         private readonly BnpParibasPdfParser $bnpPdfParser,
+        private readonly RevolutPdfParser $revolutPdfParser,
         private readonly PdfTextExtractor $pdfExtractor,
         private readonly BankStatementDetector $detector,
         private readonly BankTransactionMatcher $matcher,
@@ -318,6 +319,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_SG_PDF => BankStatementImport::FORMAT_SG_PDF,
             BankStatementDetector::FORMAT_WISE_PDF => BankStatementImport::FORMAT_WISE_PDF,
             BankStatementDetector::FORMAT_BNP_PDF => BankStatementImport::FORMAT_BNP_PDF,
+            BankStatementDetector::FORMAT_REVOLUT_PDF => BankStatementImport::FORMAT_REVOLUT_PDF,
             default => BankStatementImport::FORMAT_MT940,
         };
         $decisionsByFp = collect($previewDecisions)->keyBy(fn (array $row) => (string) ($row['fingerprint'] ?? ''));
@@ -359,6 +361,7 @@ class Mt940Importer
                     BankStatementImport::FORMAT_MBANK_PDF => ['code' => 'mbank', 'name' => 'mBank'],
                     BankStatementImport::FORMAT_WISE_PDF => ['code' => 'wise', 'name' => 'Wise'],
                     BankStatementImport::FORMAT_BNP_PDF => ['code' => 'paribas', 'name' => 'BNP Paribas'],
+                    BankStatementImport::FORMAT_REVOLUT_PDF => ['code' => 'revolut', 'name' => 'Revolut'],
                     default => null,
                 };
                 if ($bankLabel !== null
@@ -644,6 +647,7 @@ class Mt940Importer
             BankStatementDetector::FORMAT_SG_PDF => $this->sgPdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_WISE_PDF => $this->wisePdfParser->parse($this->pdfExtractor->extract($content)),
             BankStatementDetector::FORMAT_BNP_PDF => $this->bnpPdfParser->parse($this->pdfExtractor->extract($content)),
+            BankStatementDetector::FORMAT_REVOLUT_PDF => $this->revolutPdfParser->parse($this->pdfExtractor->extract($content)),
             default => $this->parser->parse($content),
         };
 

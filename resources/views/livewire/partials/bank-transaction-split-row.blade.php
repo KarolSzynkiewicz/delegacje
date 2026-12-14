@@ -42,11 +42,13 @@
     x-show="!isSplitCollapsed({{ $transaction->id }})"
     x-cloak
 >
-    <td class="bank-zone bank-zone--bank">
+    <td class="bank-zone bank-zone--bank" data-zone="Bank">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
-            <div class="bank-child-bank">
-                <span class="bank-child-tree" aria-hidden="true">{{ $isLastChild ? '└' : '├' }}─</span>
+            <div class="bank-bank-grid bank-child-bank">
+                <div class="bank-bank-date">
+                    <span class="bank-child-tree" aria-hidden="true">{{ $isLastChild ? '└' : '├' }}─</span>
+                </div>
                 <div class="bank-child-amount {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
                     <span class="bank-child-amount__sign" aria-hidden="true">{{ $transaction->isDebit() ? '−' : '+' }}</span>
                     <input
@@ -61,37 +63,54 @@
                     >
                     <span class="bank-child-amount__ccy font-mono">{{ $transaction->currency }}</span>
                 </div>
-                @if($canUpdate)
-                    <input
-                        type="text"
-                        class="form-control form-control-sm bank-child-name @error("splitRows.$sid.name") is-invalid @enderror"
-                        wire:model.blur="splitRows.{{ $sid }}.name"
-                        value="{{ $splitRows[$sid]['name'] ?? ($split->name ?? '') }}"
-                        placeholder="Podpozycja {{ $split->position + 1 }}"
-                        maxlength="120"
-                        aria-label="Nazwa podpozycji {{ $split->position + 1 }}"
-                    >
-                    <button
-                        type="button"
-                        class="bank-child-remove"
-                        wire:click="removeChildSplit({{ $sid }})"
-                        wire:confirm="Usunąć tę podpozycję?{{ $transaction->splits->count() <= 2 ? ' Zostanie scalona z powrotem do jednej pozycji.' : '' }}"
-                        wire:loading.attr="disabled"
-                        title="Usuń podpozycję"
-                        aria-label="Usuń podpozycję {{ $split->position + 1 }}"
-                    >
-                        <i class="bi bi-x-lg"></i>
-                    </button>
-                @else
-                    <div class="bank-child-label">{{ $split->label() }}</div>
-                @endif
+                <div class="bank-bank-co"></div>
+                <div class="bank-bank-acct"></div>
+                <div class="bank-bank-type"></div>
+                <div class="bank-bank-party"></div>
+                <div class="bank-bank-title bank-child-title">
+                    @if($canUpdate)
+                        <input
+                            type="text"
+                            class="form-control form-control-sm bank-child-name @error("splitRows.$sid.name") is-invalid @enderror"
+                            wire:model.blur="splitRows.{{ $sid }}.name"
+                            value="{{ $splitRows[$sid]['name'] ?? ($split->name ?? '') }}"
+                            placeholder="Podpozycja {{ $split->position + 1 }}"
+                            maxlength="120"
+                            aria-label="Nazwa podpozycji {{ $split->position + 1 }}"
+                        >
+                        <button
+                            type="button"
+                            class="bank-child-remove"
+                            wire:click="removeChildSplit({{ $sid }})"
+                            wire:confirm="Usunąć tę podpozycję?{{ $transaction->splits->count() <= 2 ? ' Zostanie scalona z powrotem do jednej pozycji.' : '' }}"
+                            wire:loading.attr="disabled"
+                            title="Usuń podpozycję"
+                            aria-label="Usuń podpozycję {{ $split->position + 1 }}"
+                        >
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    @else
+                        <div class="bank-child-label">{{ $split->label() }}</div>
+                    @endif
+                </div>
             </div>
             @error("splitRows.$sid.amount")<span class="cr-inline-error">{{ $message }}</span>@enderror
             @error("splitRows.$sid.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
         </div>
     </td>
 
-    <td class="bank-zone bank-zone--pnl">
+    <td class="bank-zone bank-zone--sys" data-zone="Kontekst">
+        <div class="bank-zone__fade" aria-hidden="true"></div>
+        <div class="bank-zone__body">
+            @include('livewire.partials.bank-transaction-system', [
+                'transaction' => $transaction,
+                'split' => $split,
+                'canUpdate' => $canUpdate,
+            ])
+        </div>
+    </td>
+
+    <td class="bank-zone bank-zone--pnl" data-zone="Klasyfikacja">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
             <div class="bank-pnl-stack">
@@ -133,61 +152,23 @@
                     @endif
                 </div>
 
-                <div class="bank-pnl-meta">
-                    <select
-                        class="form-select form-select-sm bank-period-select @error("splitRows.$sid.period") is-invalid @enderror"
-                        wire:model.live="splitRows.{{ $sid }}.period"
-                        aria-label="Miesiąc rozliczeniowy podpozycji"
-                        @disabled(! $canUpdate)
-                    >
-                        @if(($splitRows[$sid]['period'] ?? '') === '')
-                            <option value="">—</option>
-                        @endif
-                        @foreach($periodOptions as $value => $label)
-                            <option value="{{ $value }}" @selected(($splitRows[$sid]['period'] ?? $split->periodKey()) === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
+                <div class="bank-pnl-period">
+                    @include('livewire.partials.bank-period-card', [
+                        'model' => "splitRows.{$sid}.period",
+                        'value' => $splitRows[$sid]['period'] ?? $split->periodKey(),
+                        'canUpdate' => $canUpdate,
+                    ])
                     @error("splitRows.$sid.period")<span class="cr-inline-error">{{ $message }}</span>@enderror
                 </div>
+                <div class="bank-pnl-flag"></div>
             </div>
         </div>
     </td>
 
-    <td class="bank-zone bank-zone--docs">
+    <td class="bank-zone bank-zone--docs" data-zone="Faktury">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
-            <div class="bank-docs-stack">
-                <div class="bank-docs-files">
-                    @include('livewire.partials.bank-transaction-invoice', [
-                        'transaction' => $transaction,
-                        'split' => $split,
-                        'canUpdate' => $canUpdate,
-                    ])
-                    @include('livewire.partials.bank-transaction-ksef', [
-                        'transaction' => $transaction,
-                        'split' => $split,
-                        'canUpdate' => $canUpdate,
-                    ])
-                </div>
-                <input
-                    type="text"
-                    class="form-control form-control-sm cr-inline bank-note-input @error("splitRows.$sid.notes") is-invalid @enderror"
-                    wire:model.blur="splitRows.{{ $sid }}.notes"
-                    value="{{ $splitRows[$sid]['notes'] ?? ($split->notes ?? '') }}"
-                    placeholder="Uzasadnienie…"
-                    maxlength="500"
-                    aria-label="Uzasadnienie podpozycji"
-                    @disabled(! $canUpdate)
-                >
-                @error("splitRows.$sid.notes")<span class="cr-inline-error">{{ $message }}</span>@enderror
-            </div>
-        </div>
-    </td>
-
-    <td class="bank-zone bank-zone--sys">
-        <div class="bank-zone__fade" aria-hidden="true"></div>
-        <div class="bank-zone__body">
-            @include('livewire.partials.bank-transaction-system', [
+            @include('livewire.partials.bank-doc-icons', [
                 'transaction' => $transaction,
                 'split' => $split,
                 'canUpdate' => $canUpdate,

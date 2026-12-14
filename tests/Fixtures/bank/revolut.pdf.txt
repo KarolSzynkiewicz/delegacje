@@ -1,0 +1,78 @@
+Zgłoś utratę lub kradzież karty
++370 5 214 3608
+Uzyskaj pomoc w aplikacji
+Zeskanuj kod QR
+Revolut Bank UAB to instytucja kredytowa (nr wpisu do rejestru: 304580906) działająca na podstawie litewskiej licencji (nr zezwolenia: LB002119). Siedziba firmy znajduje się pod 
+adresem Konstitucijos ave. 21B, LT-08130 Wilno, Litwa. Revolut Bank UAB posiada licencję oraz podlega regulacjom Banku Litwy i Europejskiego Banku Centralnego. Jeśli masz 
+jakiekolwiek pytania, napisz do nas na czacie w aplikacji Revolut.
+© 2026Revolut Bank UAB
+1/2
+Nazwa konta	Main
+Waluta	EUR
+Rodzaj	Lokalne
+IBAN	LT51 3250 0093 0807 3755
+BIC	REVOLT21
+Rodzaj	Międzynarodowe
+IBAN	LT51 3250 0093 0807 3755
+BIC	REVOLT21
+Kod BIC banku pośredniczącego CHASDEFX
+Wyciąg z konta
+Wygenerowano 11 grudnia 2026
+DUMMY COMPANY OU
+Narva mnt 1
+Tallinn
+10151
+Estonia
+Bilans
+Saldo początkowe	€1 000.00
+Wpływy	€2 500.00
+Wydatki	- €350.50
+Saldo końcowe	€3 149.50
+Twoje pieniądze są przechowywane i chronione przez licencjonowane banki.
+    Transakcjeod1 listopada 2026do30 listopada 2026
+Data (UTC)	Opis	Wydatki Wpływy	Saldo
+28 lis 2026 CAR Dummy Shop * Abc123
+Kurs wymiany 1 EUR = 4.400000 PLN
+€120.00
+528.00 PLN
+€3 149.50
+24 lis 2026 CAR Omb Malaga	€51.76	€3 269.50
+19 lis 2026 MOA Wpłata środków przez: DUMMY CLIENT 
+FRANCE • Facture no 1/10/2026 partie 2
+/2
+€2 500.00 €3 321.26
+14 lis 2026 FEE Opłata Revolut Business • Opłata za plan 
+Basic
+€10.00	€821.26 
+Zgłoś utratę lub kradzież karty
++370 5 214 3608
+Uzyskaj pomoc w aplikacji
+Zeskanuj kod QR
+Revolut Bank UAB to instytucja kredytowa (nr wpisu do rejestru: 304580906) działająca na podstawie litewskiej licencji (nr zezwolenia: LB002119). Siedziba firmy znajduje się pod 
+adresem Konstitucijos ave. 21B, LT-08130 Wilno, Litwa. Revolut Bank UAB posiada licencję oraz podlega regulacjom Banku Litwy i Europejskiego Banku Centralnego. Jeśli masz 
+jakiekolwiek pytania, napisz do nas na czacie w aplikacji Revolut.
+© 2026Revolut Bank UAB
+2/2
+14 lis 2026 CAR Wizzair.com Test
+Kurs wymiany 1 EUR = 4.398919 PLN
+€168.74
+742.00 PLN
+€831.26
+2 lis 2026 CAR Nexa.tax* Nexa Tax	€198.40	€1 000.00
+Rodzaje transakcji
+ Płatności kartą(CAR)
+- €338.90
+ Wysłane środki(MOS)
+€0.00
+ Otrzymane środki(MOR)
+€0.00
+ Wpłacone środki(MOA)
++ €2 500.00
+ Wypłaty z bankomatów(ATM)
+€0.00
+ Wymiana walut (wydatki)(EXO)
+€0.00
+ Wymiana walut (wpływy)(EXI)
+€0.00
+ Opłaty Revolut(FEE)
+- €10.00

@@ -19,14 +19,28 @@ Facture 1
 + 3720.00 EUR
 Dummy Company(FR76 1000 0000 0000 0000 0000 001)
 Du 01/10/2026 au 31/10/2026
-1/2
+1/3
 Date de valeurTransactions	Débit Crédit
 08/10 DUMMY AUTO BASE
 Facture no 01/10/2026
 - 3018.71 EUR
+18/10	DUMMY BKG HOTEL
+Carte **7200
+- 46.80 EUR
+Dummy Company(FR76 1000 0000 0000 0000 0000 001)
+Du 01/10/2026 au 31/10/2026
+2/3
+Toutes les cartes de votre compte Qonto sont compatibles avec Apple Pay et Google Pay.
+Qonto SA, société anonyme au capital de 301 024,39 €, immatriculée au RCS de Paris sous le n° 819 489 626, dont le siège social est situé au
+6 impasse Bonne Nouvelle, 75010 Paris, n° de TVA : FR10819489626, est un établissement de crédit agréé par la Banque Centrale Européenne
+Date de valeurTransactions	Débit Crédit
+20/10 DUMMY VIDANGEUR
+FC204712
+- 310.86 EUR
 31/10	DUMMY SHOP
 Carte **7200
 - 859.00 EUR
 Dummy Company(FR76 1000 0000 0000 0000 0000 001)
 Du 01/10/2026 au 31/10/2026
-2/2
+3/3
+et supervisé par l'Autorité de Contrôle Prudentiel et de Résolution (ACPR) sous le numéro 16958.

@@ -13,13 +13,13 @@
 <x-ui.card label="Klasyfikacja" class="mt-3">
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
         @if($transaction->financially_irrelevant)
-            <x-ui.badge variant="secondary">Poza P&amp;L</x-ui.badge>
+            <x-ui.badge variant="secondary">Nieistotne</x-ui.badge>
         @else
             <x-ui.badge variant="success">Istotny finansowo</x-ui.badge>
         @endif
         @if($canUpdate)
             <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleIrrelevant">
-                {{ $transaction->financially_irrelevant ? 'Oznacz jako istotny' : 'Oznacz poza P&L' }}
+                {{ $transaction->financially_irrelevant ? 'Oznacz jako istotny' : 'Oznacz jako nieistotne' }}
             </button>
         @endif
     </div>

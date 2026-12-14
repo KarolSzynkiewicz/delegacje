@@ -1,12 +1,67 @@
 <div
-    class="cr-root"
+    class="cr-root bank-ops-ux"
     x-data="{
         savedId: null,
         savedTimer: null,
         collapsedSplits: {},
         toggleSplit(id) { this.collapsedSplits[id] = !this.collapsedSplits[id] },
         isSplitCollapsed(id) { return !!this.collapsedSplits[id] },
+        filterOpen: false,
+        filterMode: 'all',
+        filterTop: 0,
+        filterLeft: 0,
+        filterWidth: 420,
+        openBank: true,
+        openCurrency: false,
+        openName: false,
+        openClassification: false,
+        openIrrelevant: false,
+        openDocs: false,
+        openCost: false,
+        filterLabels: {
+            amount: 'Kwota i waluta',
+            currency: 'Kwota i waluta',
+            name: 'Nazwa / rachunek',
+            category: 'Kategoria',
+            irrelevant: 'Istotność',
+            docs: 'Faktury / uzasadnienie',
+            invoice_file: 'Plik FV',
+            ksef: 'KSeF',
+            notes: 'Uzasadnienie',
+            cost: 'Rejestr kosztów',
+        },
+        closeFilters() {
+            this.filterOpen = false;
+            this.filterMode = 'all';
+        },
+        toggleAllFilters(el) {
+            if (this.filterOpen && this.filterMode === 'all') {
+                this.closeFilters();
+                return;
+            }
+            const r = el.getBoundingClientRect();
+            const pw = Math.min(420, window.innerWidth - 24);
+            this.filterTop = r.bottom + 4;
+            this.filterLeft = Math.max(4, Math.min(r.left, window.innerWidth - pw - 4));
+            this.filterWidth = pw;
+            this.filterMode = 'all';
+            this.filterOpen = true;
+        },
+        openColumnFilter(detail) {
+            const wide = detail.key === 'amount' || detail.key === 'currency';
+            const pw = Math.min(wide ? 440 : 360, window.innerWidth - 24);
+            this.filterTop = detail.top;
+            this.filterLeft = Math.max(4, Math.min(detail.left, window.innerWidth - pw - 4));
+            this.filterWidth = pw;
+            this.filterMode = detail.key;
+            this.filterOpen = true;
+        },
+        openColFilter(el, key) {
+            const r = el.getBoundingClientRect();
+            this.openColumnFilter({ key, top: r.bottom + 4, left: r.left });
+        },
     }"
+    @keydown.escape.window="closeFilters()"
     x-on:coverage-account-filtered.window="$nextTick(() => document.getElementById('bank-ops')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))"
     x-on:bank-tx-saved.window="
         savedId = $event.detail.id;
@@ -365,56 +420,6 @@
         </section>
     @endif
 
-    <div class="bank-totals mb-2" data-cl-reveal-items>
-        <div class="bank-total bank-total--count">
-            <span class="bank-total__label">Operacje</span>
-            <span class="bank-total__value font-mono">{{ $transactions->total() }}</span>
-        </div>
-        @forelse($totals as $row)
-            <div class="bank-total {{ $row->debit_credit === 'D' ? 'bank-total--debit' : 'bank-total--credit' }}"
-                 title="{{ $row->debit_credit === 'D' ? 'Obciążenia' : 'Uznania' }} · {{ $row->ops }} szt.">
-                <span class="bank-total__label">{{ $row->debit_credit === 'D' ? 'Obciążenia' : 'Uznania' }} {{ $row->currency }}</span>
-                <span class="bank-total__value font-mono">{{ number_format((float) $row->total, 2, ',', ' ') }}</span>
-            </div>
-        @empty
-            <div class="bank-total">
-                <span class="bank-total__label">Suma</span>
-                <span class="bank-total__value font-mono text-muted">—</span>
-            </div>
-        @endforelse
-
-        <button
-            type="button"
-            class="bank-total bank-total--btn {{ $unclassifiedDebits > 0 ? 'bank-total--warn' : '' }} {{ $classificationFilter === 'missing' ? 'bank-total--active' : '' }}"
-            wire:click="$set('classificationFilter', '{{ $classificationFilter === 'missing' ? '' : 'missing' }}')"
-            title="Obciążenia bez kategorii (istotne finansowo) — kliknij, aby przefiltrować"
-        >
-            <span class="bank-total__label">Bez kategorii</span>
-            <span class="bank-total__value font-mono">{{ $unclassifiedDebits }}</span>
-        </button>
-    </div>
-
-    <div class="bank-sort-bar mb-2" data-cl-reveal-items>
-        <span class="bank-sort-bar__label">Sortuj:</span>
-        <button
-            type="button"
-            class="bank-sort-bar__btn {{ $sortField === 'value_date' ? 'is-active' : '' }}"
-            wire:click="sortBy('value_date')"
-        >
-            Data
-            <span class="bank-sort-bar__dir" aria-hidden="true">{{ $sortField === 'value_date' && $sortDirection === 'asc' ? '▴' : '▾' }}</span>
-        </button>
-        <span class="bank-sort-bar__sep" aria-hidden="true">|</span>
-        <button
-            type="button"
-            class="bank-sort-bar__btn {{ $sortField === 'amount' ? 'is-active' : '' }}"
-            wire:click="sortBy('amount')"
-        >
-            Kwota
-            <span class="bank-sort-bar__dir" aria-hidden="true">{{ $sortField === 'amount' && $sortDirection === 'asc' ? '▴' : '▾' }}</span>
-        </button>
-    </div>
-
     <div id="bank-ops">
     <x-data-table :paginator="$transactions" :has-filters="$hasFilters" class="cr-table bank-ops-table">
         <x-slot:filters>
@@ -425,58 +430,29 @@
                     wide
                 />
 
-                <select wire:model.live="companyFilter" class="form-select form-select-sm" aria-label="Spółka">
-                    <option value="">Spółka</option>
-                    @foreach($companies as $company)
-                        <option value="{{ $company->id }}">{{ $company->name }}</option>
-                    @endforeach
-                </select>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary bank-quiet-btn {{ $activeFilterCount > 0 ? 'is-on' : '' }}"
+                    @click.stop="toggleAllFilters($el)"
+                    :aria-expanded="filterOpen && filterMode === 'all' ? 'true' : 'false'"
+                >
+                    <i class="bi bi-sliders me-1"></i>Filtry
+                    @if($activeFilterCount > 0)
+                        <span class="bank-quiet-count">{{ $activeFilterCount }}</span>
+                    @endif
+                </button>
 
-                <select wire:model.live="accountFilter" class="form-select form-select-sm" aria-label="Rachunek">
-                    <option value="">Rachunek</option>
-                    @foreach($accounts as $account)
-                        <option value="{{ $account->id }}">{{ $account->filterLabel() }}</option>
-                    @endforeach
-                </select>
-
-                <select wire:model.live="sideFilter" class="form-select form-select-sm" aria-label="Strona">
-                    <option value="">Strona</option>
-                    <option value="D">Obciążenie</option>
-                    <option value="C">Uznanie</option>
-                </select>
-
-                <select wire:model.live="categoryGroupFilter" class="form-select form-select-sm" aria-label="Grupa">
-                    <option value="">Grupa</option>
-                    @foreach($categoryGroupOptions as $key => $label)
-                        <option value="{{ $key }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-
-                <select wire:model.live="categoryFilter" class="form-select form-select-sm" aria-label="Kategoria">
-                    <option value="">Kategoria</option>
-                    @foreach($categoryLeafOptions as $key => $label)
-                        <option value="{{ $key }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-
-                <select wire:model.live="irrelevantFilter" class="form-select form-select-sm" aria-label="Istotność">
-                    <option value="">Istotność</option>
-                    <option value="no">Tylko istotne</option>
-                    <option value="yes">Tylko poza P&amp;L</option>
-                </select>
-
-                <select wire:model.live="classificationFilter" class="form-select form-select-sm" aria-label="Klasyfikacja">
-                    <option value="">Klasyfikacja</option>
-                    <option value="missing">Bez kategorii</option>
-                    <option value="done">Sklasyfikowane</option>
-                </select>
-
-                <select wire:model.live="currencyFilter" class="form-select form-select-sm" aria-label="Waluta">
-                    <option value="">Waluta</option>
-                    @foreach($currencies as $currency)
-                        <option value="{{ $currency }}">{{ $currency }}</option>
-                    @endforeach
-                </select>
+                <template x-teleport="body">
+                    <div
+                        x-show="filterOpen"
+                        x-cloak
+                        @click.outside="if (!$event.target.closest('.bank-quiet-btn, .bank-col-filter, .bank-col-sort')) closeFilters()"
+                        :style="`position:fixed;top:${filterTop}px;left:${filterLeft}px;width:${filterWidth}px;z-index:999990;`"
+                        class="rp-filter-panel bank-filter-panel"
+                    >
+                        @include('livewire.partials.bank-filter-panel')
+                    </div>
+                </template>
             </x-data-table-filters>
         </x-slot:filters>
 
@@ -500,6 +476,9 @@
             @if($sideFilter !== '')
                 <x-data-table-filter-chip label="{{ $sideFilter === 'D' ? 'Obciążenie' : 'Uznanie' }}" wire:click="$set('sideFilter', '')" />
             @endif
+            @if($amountMin !== '' || $amountMax !== '')
+                <x-data-table-filter-chip label="Kwota: {{ $amountMin !== '' ? $amountMin : '…' }}–{{ $amountMax !== '' ? $amountMax : '…' }}" wire:click="$set('amountMin', ''); $set('amountMax', '')" />
+            @endif
             @if($categoryGroupFilter !== '')
                 <x-data-table-filter-chip label="Grupa: {{ $categoryGroupOptions[$categoryGroupFilter] ?? $categoryGroupFilter }}" wire:click="$set('categoryGroupFilter', '')" />
             @endif
@@ -507,7 +486,7 @@
                 <x-data-table-filter-chip label="Kategoria: {{ $categoryLeafOptions[$categoryFilter] ?? $categoryFilter }}" wire:click="$set('categoryFilter', '')" />
             @endif
             @if($irrelevantFilter !== '')
-                <x-data-table-filter-chip label="{{ $irrelevantFilter === 'yes' ? 'Poza P&L' : 'Tylko istotne' }}" wire:click="$set('irrelevantFilter', '')" />
+                <x-data-table-filter-chip label="{{ $irrelevantFilter === 'yes' ? 'Nieistotne' : 'Tylko istotne' }}" wire:click="$set('irrelevantFilter', '')" />
             @endif
             @if($classificationFilter !== '')
                 <x-data-table-filter-chip label="{{ $classificationFilter === 'missing' ? 'Bez kategorii' : 'Sklasyfikowane' }}" wire:click="$set('classificationFilter', '')" />
@@ -515,36 +494,183 @@
             @if($currencyFilter !== '')
                 <x-data-table-filter-chip label="Waluta: {{ $currencyFilter }}" wire:click="$set('currencyFilter', '')" />
             @endif
+            @if($invoiceFileFilter !== '')
+                <x-data-table-filter-chip label="Plik FV: {{ $invoiceFileFilter === 'yes' ? 'jest' : 'brak' }}" wire:click="$set('invoiceFileFilter', '')" />
+            @endif
+            @if($ksefFilter !== '')
+                <x-data-table-filter-chip label="KSeF: {{ $ksefFilter === 'yes' ? 'jest' : 'brak' }}" wire:click="$set('ksefFilter', '')" />
+            @endif
+            @if($notesFilter !== '')
+                <x-data-table-filter-chip label="Uzasadnienie: {{ $notesFilter === 'yes' ? 'jest' : 'brak' }}" wire:click="$set('notesFilter', '')" />
+            @endif
+            @if($docsSearch !== '')
+                <x-data-table-filter-chip label="Uzasadnienie: {{ $docsSearch }}" wire:click="$set('docsSearch', '')" />
+            @endif
+            @if($costLinkFilter !== '')
+                <x-data-table-filter-chip label="Rejestr: {{ $costLinkFilter === 'yes' ? 'tak' : 'nie' }}" wire:click="$set('costLinkFilter', '')" />
+            @endif
         </x-slot:activeFilters>
 
         <x-slot:head>
-            <tr class="bank-ops-head">
-                <th class="bank-zone bank-zone--bank bank-zone--head">
+            {{-- Warstwa 1: grupy stref (bez sort/filtr) --}}
+            <tr class="bank-ops-head bank-ops-head--zones">
+                <th class="bank-zone bank-zone--bank bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
                         <span class="bank-zone-head__title">Bank — co się stało</span>
                         <span class="bank-zone-head__hint">tylko odczyt</span>
                     </div>
                 </th>
-                <th class="bank-zone bank-zone--pnl bank-zone--head">
+                <th class="bank-zone bank-zone--sys bank-zone--head bank-zone--group">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <span class="bank-zone-head__title">Kontekst</span>
+                        <span class="bank-zone-head__hint">z systemu</span>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--pnl bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
                         <span class="bank-zone-head__title">Klasyfikacja — dashboard</span>
                         <span class="bank-zone-head__hint">tu edytujesz</span>
                     </div>
                 </th>
-                <th class="bank-zone bank-zone--docs bank-zone--head">
+                <th class="bank-zone bank-zone--docs bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
                         <span class="bank-zone-head__title">Faktury</span>
                         <span class="bank-zone-head__hint">tu edytujesz</span>
                     </div>
                 </th>
-                <th class="bank-zone bank-zone--sys bank-zone--head">
+            </tr>
+            {{-- Warstwa 2: nazwy kolumn + sort/filtr --}}
+            <tr class="bank-ops-head bank-ops-head--cols">
+                <th class="bank-zone bank-zone--bank bank-zone--head bank-zone--cols">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
-                    <div class="bank-zone-head">
-                        <span class="bank-zone-head__title">Kontekst</span>
-                        <span class="bank-zone-head__hint">z systemu</span>
+                    <div class="bank-zone__body bank-zone__body--cols">
+                        <div class="bank-bank-grid bank-col-head-grid">
+                            <div class="bank-col-head">
+                                <button type="button" class="bank-col-sort {{ $sortField === 'value_date' ? 'is-on' : '' }}" wire:click="sortBy('value_date')" title="Sortuj po dacie">
+                                    Data
+                                    @if($sortField === 'value_date')
+                                        <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}" aria-hidden="true"></i>
+                                    @else
+                                        <i class="bi bi-arrow-down-up bank-col-sort__idle" aria-hidden="true"></i>
+                                    @endif
+                                </button>
+                            </div>
+                            <div class="bank-col-head bank-col-head--amount">
+                                <button type="button" class="bank-col-sort {{ $sortField === 'amount' ? 'is-on' : '' }}" wire:click="sortBy('amount')" title="Sortuj po kwocie">
+                                    Kwota
+                                    @if($sortField === 'amount')
+                                        <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}" aria-hidden="true"></i>
+                                    @else
+                                        <i class="bi bi-arrow-down-up bank-col-sort__idle" aria-hidden="true"></i>
+                                    @endif
+                                </button>
+                                <button
+                                    type="button"
+                                    class="bank-col-filter {{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'is-on' : '' }}"
+                                    title="{{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'Filtr kwoty lub waluty aktywny' : 'Filtruj kwotę i walutę' }}"
+                                    aria-label="Filtruj kwotę i walutę"
+                                    @click.stop="openColFilter($el, 'amount')"
+                                >
+                                    <i class="bi bi-funnel{{ ($colFiltered['amount'] || $colFiltered['currency']) ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div class="bank-col-head">
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['name'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['name'] ? 'Filtr spółki / rachunku aktywny' : 'Filtruj spółkę / rachunek' }}"
+                                    aria-label="Filtruj spółkę i rachunek"
+                                    @click.stop="openColFilter($el, 'name')"
+                                >
+                                    Spółka
+                                    <i class="bi bi-funnel{{ $colFiltered['name'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">Rachunek</span>
+                            </div>
+                            <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">Typ</span>
+                            </div>
+                            <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">Kontrahent</span>
+                            </div>
+                            <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">Nazwa</span>
+                            </div>
+                        </div>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--sys bank-zone--head bank-zone--cols">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone__body bank-zone__body--cols">
+                        <div class="bank-col-head">
+                            <button
+                                type="button"
+                                class="bank-col-label bank-col-filter {{ $colFiltered['cost'] ? 'is-on' : '' }}"
+                                title="{{ $colFiltered['cost'] ? 'Filtr rejestru aktywny' : 'Filtruj rekord z systemu' }}"
+                                aria-label="Filtruj rejestr kosztów"
+                                @click.stop="openColFilter($el, 'cost')"
+                            >
+                                Rejestr
+                                <i class="bi bi-funnel{{ $colFiltered['cost'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--pnl bank-zone--head bank-zone--cols">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone__body bank-zone__body--cols">
+                        <div class="bank-pnl-stack bank-col-head-grid">
+                            <div class="bank-col-head">
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['category'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['category'] ? 'Filtr kategorii aktywny' : 'Filtruj kategorię' }}"
+                                    aria-label="Filtruj kategorię"
+                                    @click.stop="openColFilter($el, 'category')"
+                                >
+                                    Kategoria
+                                    <i class="bi bi-funnel{{ $colFiltered['category'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">Okres</span>
+                            </div>
+                            <div class="bank-col-head">
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['irrelevant'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['irrelevant'] ? 'Filtr istotności aktywny' : 'Filtruj istotność' }}"
+                                    aria-label="Filtruj istotność"
+                                    @click.stop="openColFilter($el, 'irrelevant')"
+                                >
+                                    Istotny
+                                    <i class="bi bi-funnel{{ $colFiltered['irrelevant'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--docs bank-zone--head bank-zone--cols">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone__body bank-zone__body--cols">
+                        <div class="bank-col-head bank-col-head--docs">
+                            <button
+                                type="button"
+                                class="bank-col-label bank-col-filter {{ $colFiltered['docs'] ? 'is-on' : '' }}"
+                                title="{{ $colFiltered['docs'] ? 'Filtr dokumentów aktywny' : 'Filtruj FV, KSeF lub uzasadnienie' }}"
+                                aria-label="Filtruj dokumenty"
+                                @click.stop="openColFilter($el, 'docs')"
+                            >
+                                Dokumenty
+                                <i class="bi bi-funnel{{ $colFiltered['docs'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                 </th>
             </tr>
@@ -606,29 +732,11 @@
         }
         .bank-month-nav__value { font-size: 1.05rem; font-weight: 650; line-height: 1.2; }
 
-        .bank-totals { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-        .bank-total {
-            display: flex; flex-direction: column; gap: 0.15rem;
-            min-width: 9rem; padding: 0.6rem 0.9rem;
-            border: 1px solid var(--glass-border); border-radius: 14px;
-            background: rgba(255, 255, 255, 0.03);
-        }
-        .bank-total--btn {
-            cursor: pointer; text-align: left; color: inherit;
-            transition: border-color 0.15s ease, background 0.15s ease;
-        }
-        .bank-total--btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(255, 255, 255, 0.05); }
-        .bank-total--warn { border-color: rgba(245, 158, 11, 0.45); }
-        .bank-total--active { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.12); }
-        .bank-total--debit { border-color: rgba(239, 68, 68, 0.35); }
-        .bank-total--credit { border-color: rgba(34, 197, 94, 0.35); }
-        .bank-total__label {
-            font-size: 0.66rem; font-weight: 650; letter-spacing: 0.06em;
-            text-transform: uppercase; color: var(--text-muted);
-        }
-        .bank-total__value { font-size: 1.15rem; font-weight: 600; }
         .bank-row-link { color: var(--text-main); text-decoration: none; }
         .bank-row-link:hover { color: var(--primary); }
+        button.bank-row-link {
+            border: 0; background: none; padding: 0; text-align: left; cursor: pointer;
+        }
         .bank-amount--debit { color: #f87171; }
         .bank-amount--credit { color: #4ade80; }
         .bank-op-cell { max-width: 16rem; min-width: 10rem; }
@@ -874,27 +982,156 @@
         /* 4-strefowy grid — bez poziomego scrolla */
         .dt-table-card:has(.bank-ops-table) .table-responsive { overflow-x: visible; }
         .bank-ops-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-        .bank-sort-bar {
-            display: inline-flex; align-items: center; gap: 0.45rem;
-            padding: 0.3rem 0.55rem;
-            border: 1px solid var(--glass-border);
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.03);
-            font-size: 0.78rem;
+        .bank-ops-ux .bank-quiet-btn {
+            background: rgba(255, 255, 255, 0.03) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            color: var(--text-muted, #94a3b8) !important;
+            box-shadow: none !important;
         }
-        .bank-sort-bar__label { color: var(--text-muted); font-weight: 650; letter-spacing: 0.03em; }
-        .bank-sort-bar__sep { color: rgba(148, 163, 184, 0.45); }
-        .bank-sort-bar__btn {
+        .bank-ops-ux .bank-quiet-btn:hover {
+            background: rgba(255, 255, 255, 0.07) !important;
+            border-color: rgba(255, 255, 255, 0.14) !important;
+            color: var(--text-main, #f1f5f9) !important;
+        }
+        .bank-ops-ux .bank-quiet-btn.is-on {
+            background: rgba(168, 85, 247, 0.10) !important;
+            border-color: rgba(168, 85, 247, 0.28) !important;
+            color: #e2e8f0 !important;
+        }
+        .bank-quiet-count {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 1.2em; padding: 0 0.3rem; margin-left: 0.3rem;
+            border-radius: 999px; font-size: 0.62rem; font-weight: 600;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            background: rgba(255, 255, 255, 0.08); color: inherit; opacity: 0.85;
+        }
+        .bank-filter-panel .bank-filter-field {
+            display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.55rem;
+        }
+        .bank-filter-panel .bank-filter-field:last-child { margin-bottom: 0; }
+        /* Alpine x-show przegrywa z display:flex !important na nagłówkach sekcji. */
+        .bank-filter-panel [style*="display: none"],
+        .bank-filter-panel [style*="display:none"] {
+            display: none !important;
+        }
+        .bank-amt__label {
+            margin: 0.15rem 0 0.4rem;
+            font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-side { display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.85rem; }
+        .bank-side__all, .bank-side__debit, .bank-side__credit {
+            border: 0; background: transparent; cursor: pointer;
+            font-size: 0.78rem; font-weight: 650; line-height: 1;
+            color: var(--text-muted);
+        }
+        .bank-side__all {
+            border-radius: 10px; padding: 0.45rem 0.85rem;
+        }
+        .bank-side__all.is-on { background: var(--primary); color: #fff; }
+        .bank-side__pair {
+            display: flex; flex: 1; min-width: 0;
+            border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; overflow: hidden;
+        }
+        .bank-side__debit, .bank-side__credit { flex: 1; padding: 0.45rem 0.4rem; }
+        .bank-side__debit { border-right: 1px solid rgba(255,255,255,0.1); }
+        .bank-side__debit.is-on { color: #f87171; background: rgba(248, 113, 113, 0.12); }
+        .bank-side__credit.is-on { color: #4ade80; background: rgba(74, 222, 128, 0.12); }
+        .bank-amt-slider { position: relative; height: 28px; margin: 0 0.15rem; }
+        .bank-amt-slider__track {
+            position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 999px;
+        }
+        .bank-amt-slider input[type="range"] {
+            position: absolute; left: 0; top: 4px; width: 100%; height: 20px; margin: 0;
+            background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
+        }
+        .bank-amt-slider input[type="range"]::-webkit-slider-runnable-track {
+            background: transparent; height: 4px;
+        }
+        .bank-amt-slider input[type="range"]::-moz-range-track {
+            background: transparent; height: 4px; border: 0;
+        }
+        .bank-amt-slider input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; pointer-events: auto; cursor: pointer;
+            width: 16px; height: 16px; border-radius: 50%;
+            background: #e2e8f0; border: 2px solid var(--primary);
+        }
+        .bank-amt-slider input[type="range"]::-moz-range-thumb {
+            pointer-events: auto; cursor: pointer;
+            width: 16px; height: 16px; border-radius: 50%;
+            background: #e2e8f0; border: 2px solid var(--primary);
+        }
+        .bank-amt-slider__scale {
+            display: flex; justify-content: space-between;
+            margin: 0.15rem 0 0.7rem;
+            font-size: 0.68rem; color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .bank-amt-fields {
+            display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 0.45rem;
+            margin-bottom: 0.85rem;
+        }
+        .bank-amt-fields label { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+        .bank-amt-fields label span {
+            font-size: 0.62rem; font-weight: 700; letter-spacing: 0.05em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-amt-fields input, .bank-amt-fields select {
+            width: 100%; min-width: 0; height: 34px;
+            border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+            background-color: #0f172a; color: var(--text-main);
+            padding: 0 0.5rem; font-size: 0.8rem;
+        }
+        .bank-amt-fields select {
+            color-scheme: dark;
+            appearance: none; -webkit-appearance: none;
+            padding-right: 1.5rem;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.45rem center;
+            background-size: 12px;
+        }
+        .bank-amt-fields select option {
+            background-color: #0f172a;
+            color: #f1f5f9;
+        }
+        .bank-amt__foot {
+            display: flex; justify-content: flex-end; align-items: center; gap: 0.85rem;
+            padding-top: 0.35rem; border-top: 1px solid rgba(255,255,255,0.06);
+        }
+        .bank-amt__cancel {
             border: 0; background: transparent; color: var(--text-muted);
-            padding: 0.1rem 0.2rem; font-weight: 600; cursor: pointer;
+            font-size: 0.8rem; font-weight: 650; cursor: pointer;
         }
-        .bank-sort-bar__btn:hover, .bank-sort-bar__btn.is-active { color: var(--text-main); }
-        .bank-sort-bar__dir { font-size: 0.68rem; margin-left: 0.1rem; opacity: 0.85; }
+        .bank-amt__cancel:hover { color: var(--text-main); }
+        .bank-amt__apply {
+            border: 0; border-radius: 999px; cursor: pointer;
+            padding: 0.4rem 0.9rem;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: #fff;
+            font-size: 0.8rem; font-weight: 650;
+            box-shadow: 0 4px 14px rgba(59, 130, 246, 0.28);
+        }
+        .bank-amt__apply:hover { filter: brightness(1.12); }
+        .bank-yn-search {
+            display: flex; align-items: center; gap: 0.4rem;
+            margin: 0 0 0.55rem;
+            padding: 0.28rem 0.55rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .bank-yn-search i { color: var(--text-muted); font-size: 0.78rem; }
+        .bank-yn-search input {
+            flex: 1; min-width: 0; border: 0; background: transparent;
+            color: var(--text-main); font-size: 0.8rem; outline: none;
+        }
+        .bank-yn-search input::placeholder { color: var(--text-muted); }
 
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(11.5rem, 1fr);
+            grid-template-columns: minmax(0, 1.85fr) minmax(8rem, 0.42fr) minmax(0, 0.95fr) minmax(10.5rem, 0.42fr);
             align-items: stretch;
         }
         .bank-ops-table > thead > tr.bank-ops-head > th,
@@ -910,9 +1147,11 @@
         .bank-ops-table > tbody > tr.bank-ops-row {
             border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
-        .bank-ops-table > tbody > tr.bank-ops-row:hover,
-        .bank-ops-table > tbody > tr.bank-ops-row:focus-within {
+        .bank-ops-table > tbody > tr.bank-ops-row:hover {
             z-index: 4;
+        }
+        .bank-ops-table > tbody > tr.bank-ops-row:focus-within {
+            z-index: 8;
         }
         .bank-zone {
             position: relative;
@@ -951,18 +1190,21 @@
         .bank-zone--pnl .bank-zone__fade {
             background: linear-gradient(90deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0));
         }
-        .bank-zone--docs { border-left-color: rgba(148, 163, 184, 0.4); }
+        .bank-zone--docs { border-left-color: rgba(168, 85, 247, 0.65); }
         .bank-zone--docs .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0));
+            background: linear-gradient(90deg, rgba(168, 85, 247, 0.14), rgba(168, 85, 247, 0));
         }
+        .bank-zone--docs .bank-zone-head__title { color: #d8b4fe; }
         .bank-zone--sys { border-left-color: rgba(45, 212, 191, 0.65); }
         .bank-zone--sys .bank-zone__fade {
             background: linear-gradient(90deg, rgba(45, 212, 191, 0.14), rgba(45, 212, 191, 0));
         }
         .bank-zone--head { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+        .bank-ops-head--zones .bank-zone--head { border-bottom: 0 !important; }
+        .bank-ops-head--cols .bank-zone--head { border-top: 1px solid rgba(255, 255, 255, 0.04); }
         .bank-zone-head {
             display: flex; align-items: baseline; justify-content: space-between; gap: 0.55rem;
-            padding: 0.4rem 0.65rem 0.4rem 0.7rem;
+            padding: 0.35rem 0.65rem 0.2rem 0.7rem;
             width: 100%;
         }
         .bank-zone-head__title {
@@ -979,6 +1221,86 @@
         .bank-zone--pnl .bank-zone-head__title { color: #fbbf24; }
         .bank-zone--sys .bank-zone-head__title { color: #5eead4; }
         .bank-zone--head .bank-zone__body { min-height: 0; padding: 0; }
+        .bank-zone__body--cols {
+            padding: 0.15rem 0.55rem 0.4rem 0.7rem !important;
+            min-height: 0 !important;
+        }
+        .bank-col-head-grid { align-items: center; }
+        .bank-col-head {
+            display: inline-flex; align-items: center; gap: 0.15rem; flex-wrap: wrap; min-width: 0;
+        }
+        .bank-col-head--amount {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: 0.2rem;
+            align-items: center;
+            width: 100%;
+        }
+        .bank-col-head--docs {
+            display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem;
+            width: 100%;
+        }
+        .bank-yn {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+            margin-bottom: 0.55rem;
+        }
+        .bank-yn__label {
+            font-size: 0.68rem; font-weight: 650; letter-spacing: 0.04em;
+            text-transform: uppercase; color: var(--text-muted); flex-shrink: 0;
+        }
+        .bank-yn__opts { display: inline-flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
+        .bank-yn__opt {
+            appearance: none; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.03); color: var(--text-muted);
+            border-radius: 999px; padding: 0.12rem 0.5rem;
+            font-size: 0.72rem; font-weight: 650; cursor: pointer; line-height: 1.3;
+        }
+        .bank-yn__opt:hover { color: var(--text-main); border-color: rgba(255,255,255,0.2); }
+        .bank-yn__opt.is-on {
+            color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45);
+            background: rgba(168, 85, 247, 0.16);
+        }
+        .bank-cost-pick { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.65rem; }
+        .bank-cost-pick__range { display: flex; align-items: flex-end; gap: 0.4rem; }
+        .bank-cost-pick__range label { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
+        .bank-cost-pick__range label span {
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.04em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-cost-pick__sources { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+        .bank-cost-list { max-height: 16rem; overflow: auto; }
+        .bank-cost-row { width: 100%; text-align: left; }
+        .bank-cost-row__main { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
+        .bank-cost-row__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .bank-cost-row__amt { flex-shrink: 0; font-size: 0.78rem; }
+        .bank-cost-row__meta {
+            display: flex; gap: 0.45rem; margin-top: 0.1rem;
+            font-size: 0.68rem; color: var(--text-muted);
+        }
+        .bank-cost-row__src {
+            color: #c4b5fd; font-weight: 650; letter-spacing: 0.02em;
+        }
+        .bank-col-sort,
+        .bank-col-label {
+            appearance: none; border: 0; background: transparent;
+            color: var(--text-muted); font-size: 0.62rem; font-weight: 650;
+            padding: 0.12rem 0.28rem; border-radius: 6px; cursor: pointer;
+            letter-spacing: 0.03em; text-transform: uppercase;
+            display: inline-flex; align-items: center; gap: 0.15rem;
+            line-height: 1.2;
+        }
+        .bank-col-sort:hover,
+        .bank-col-label:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.06); }
+        .bank-col-sort.is-on,
+        .bank-col-filter.is-on {
+            color: #e9d5ff; background: rgba(168, 85, 247, 0.14);
+        }
+        .bank-col-sort i,
+        .bank-col-label i { font-size: 0.58rem; opacity: 0.85; }
+        .bank-col-sort__idle { opacity: 0.35 !important; }
+        .bank-col-label--static { cursor: default; }
+        .bank-col-label--static:hover { background: transparent; color: var(--text-muted); }
+        .bank-col-filter i { margin-left: 0.05rem; }
 
         .cr-row { transition: background 0.4s ease; }
         .cr-row--saved .bank-zone__body { outline: 1px solid rgba(34, 197, 94, 0.35); border-radius: 8px; }
@@ -987,12 +1309,38 @@
 
         .bank-bank-grid {
             display: grid;
-            grid-template-columns: 88px 188px minmax(0, 1fr);
-            gap: 12px;
+            grid-template-columns: 4.6rem minmax(8.4rem, 10rem) minmax(4.2rem, 0.42fr) minmax(5.2rem, 0.55fr) minmax(4.6rem, 0.42fr) minmax(7.4rem, 0.85fr) minmax(0, 1fr);
+            gap: 8px;
             align-items: center;
             width: 100%;
             min-width: 0;
         }
+        .bank-bank-co,
+        .bank-bank-acct {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.74rem;
+            line-height: 1.2;
+        }
+        .bank-bank-acct { font-size: 0.68rem; color: var(--text-muted); }
+        .bank-bank-type,
+        .bank-bank-party { min-width: 0; overflow: hidden; }
+        .bank-bank-type {
+            font-size: 0.72rem; font-weight: 650; line-height: 1.15;
+            color: var(--text-main);
+        }
+        .bank-bank-party__name {
+            font-size: 0.74rem; line-height: 1.2;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-bank-party__meta {
+            margin-top: 0.08rem;
+            font-size: 0.64rem; line-height: 1.25; color: var(--text-muted);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-bank-party__dot { margin: 0 0.2rem; }
         .bank-bank-date { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; min-width: 0; }
         .bank-bank-date__val { font-size: 0.74rem; color: var(--text-muted); line-height: 1.2; }
         .bank-bank-amount {
@@ -1025,41 +1373,199 @@
         .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
         .bank-title-input { width: 100%; font-size: 0.84rem; font-weight: 550; }
         .bank-op-type { margin-top: 0.08rem; font-size: 0.68rem; line-height: 1.2; }
-        .bank-account-hover {
-            position: absolute;
-            left: 0;
-            top: calc(100% + 0.15rem);
-            z-index: 8;
-            min-width: 11rem;
-            max-width: min(22rem, 70vw);
-            padding: 0.4rem 0.55rem;
+        .bank-doc-checks {
+            display: flex; flex-direction: column; gap: 0.4rem;
+            margin-bottom: 0.55rem;
+        }
+        .bank-doc-check {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+            align-items: center; gap: 0.65rem;
+            font-size: 0.78rem; color: var(--text-main);
+        }
+        .bank-doc-check__name { min-width: 0; }
+        .bank-doc-check__opt {
+            display: inline-flex; align-items: center; gap: 0.28rem;
+            margin: 0; cursor: pointer;
+            font-size: 0.72rem; color: var(--text-muted);
+        }
+        .bank-doc-check__opt input {
+            width: 15px; height: 15px; margin: 0;
+            accent-color: #a855f7; cursor: pointer;
+        }
+        .bank-doc-icons {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.28rem;
+            flex-wrap: wrap;
+        }
+        .bank-doc-ico-wrap { position: relative; display: inline-flex; }
+        .bank-doc-ico {
+            display: inline-flex; align-items: center; justify-content: center; gap: 0.18rem;
+            height: 28px; padding: 0 0.42rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-muted);
+            font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em;
+            text-decoration: none; cursor: pointer; line-height: 1;
+        }
+        .bank-doc-ico i { font-size: 0.78rem; }
+        .bank-doc-ico--note { width: 28px; padding: 0; }
+        .bank-doc-ico.is-on {
+            color: #e9d5ff;
+            border-color: rgba(168, 85, 247, 0.55);
+            background: rgba(168, 85, 247, 0.2);
+        }
+        .bank-doc-ico:hover { color: var(--text-main); }
+        .bank-doc-ico:disabled { cursor: default; opacity: 0.55; }
+        .bank-doc-ico__count {
+            font-size: 0.58rem; line-height: 1;
+            padding: 0.05rem 0.22rem; border-radius: 999px;
+            background: rgba(168, 85, 247, 0.35);
+        }
+        .bank-doc-ico__x {
+            position: absolute; top: -5px; right: -5px;
+            width: 14px; height: 14px; padding: 0;
+            border: 0; border-radius: 999px;
+            background: #1e293b; color: #fda4af;
+            font-size: 0.68rem; line-height: 14px; text-align: center;
+            opacity: 0; cursor: pointer;
+        }
+        .bank-doc-ico-wrap:hover .bank-doc-ico__x,
+        .bank-doc-ico-wrap:focus-within .bank-doc-ico__x { opacity: 1; }
+        .bank-note-pop {
+            position: absolute; top: calc(100% + 0.35rem); right: 0; z-index: 12;
+            width: min(18rem, 70vw);
+            padding: 0.5rem 0.55rem;
             border: 1px solid var(--glass-border);
             border-radius: 10px;
-            background: rgba(13, 18, 30, 0.96);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            transform: translateY(-2px);
-            transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+            background: rgba(13, 18, 30, 0.98);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
         }
-        .bank-ops-row:hover .bank-account-hover,
-        .bank-ops-row:focus-within .bank-account-hover {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(0);
+        .bank-note-pop__label {
+            margin-bottom: 0.3rem;
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.05em;
+            text-transform: uppercase; color: var(--text-muted);
         }
-        .bank-account-hover__company {
-            font-size: 0.72rem; font-weight: 600; color: var(--text-main); line-height: 1.25;
+        .bank-note-pop__input {
+            width: 100%; min-height: 4.2rem; resize: vertical;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-main);
+            border-radius: 8px;
+            padding: 0.35rem 0.45rem;
+            font-size: 0.78rem;
+        }
+        .bank-detail-modal {
+            position: fixed; inset: 0; z-index: 1060;
+            display: flex; align-items: center; justify-content: center;
+            padding: 1.25rem;
+        }
+        body:has(.bank-detail-modal) { overflow: hidden; }
+        .bank-detail-modal__backdrop {
+            position: absolute; inset: 0;
+            background: rgba(2, 6, 16, 0.62);
+        }
+        .bank-detail-modal__card {
+            position: relative; z-index: 1;
+            width: min(72rem, 100%);
+            max-height: min(90vh, 100%);
+            display: flex; flex-direction: column;
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            background: rgba(13, 18, 30, 0.98);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .bank-detail-modal__head {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+            padding: 0.85rem 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .bank-detail-modal__title {
+            font-size: 1rem; font-weight: 650; line-height: 1.3;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        .bank-account-hover__label {
-            margin-top: 0.15rem;
-            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.05em;
-            text-transform: uppercase; color: var(--text-muted); line-height: 1.2;
+        .bank-detail-modal__actions { display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0; }
+        .bank-detail-modal__match {
+            color: #fff; text-decoration: none; font-size: 0.78rem; font-weight: 650;
+            padding: 0.28rem 0.65rem; border-radius: 999px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
         }
-        .bank-account-hover__iban {
-            font-size: 0.74rem; color: var(--text-muted); line-height: 1.2;
+        .bank-detail-modal__close {
+            border: 0; background: transparent; color: var(--text-muted);
+            font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0 0.15rem;
+        }
+        .bank-detail-modal__close:hover { color: var(--text-main); }
+        .bank-detail-modal__body {
+            overflow: auto;
+            padding: 1rem 1rem 1.15rem;
+        }
+        /* Karty show mają .cl-reveal (opacity: 0 do scrolla). W modalu są od razu widoczne. */
+        .bank-detail-modal .cl-reveal {
+            opacity: 1;
+            transform: none;
+        }
+        .bank-note-modal {
+            position: fixed; inset: 0; z-index: 1200;
+            display: flex; align-items: center; justify-content: center;
+            padding: 1.25rem;
+        }
+        .bank-note-modal__backdrop {
+            position: absolute; inset: 0;
+            background: rgba(2, 6, 16, 0.62);
+        }
+        .bank-note-modal__card {
+            position: relative; z-index: 1;
+            width: min(36rem, 100%);
+            padding: 1rem 1.05rem 0.85rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            background: rgba(13, 18, 30, 0.98);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .bank-note-modal__head {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 0.65rem;
+            font-size: 0.95rem; font-weight: 650;
+        }
+        .bank-note-modal__close {
+            border: 0; background: transparent; color: var(--text-muted);
+            font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 0 0.2rem;
+        }
+        .bank-note-modal__close:hover { color: var(--text-main); }
+        .bank-note-modal__input {
+            width: 100%; min-height: 11rem; resize: vertical;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-main);
+            border-radius: 12px;
+            padding: 0.75rem 0.85rem;
+            font-size: 0.95rem; line-height: 1.45;
+        }
+        .bank-note-modal__input:focus {
+            outline: none;
+            border-color: rgba(168, 85, 247, 0.55);
+        }
+        .bank-note-modal__foot {
+            display: flex; justify-content: flex-end; margin-top: 0.7rem;
+        }
+        .bank-note-modal__done {
+            border: 0; border-radius: 999px; cursor: pointer;
+            padding: 0.4rem 0.9rem;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: #fff; font-size: 0.8rem; font-weight: 650;
+        }
+        .bank-doc-pop { display: flex; flex-direction: column; gap: 0.25rem; width: min(16rem, 70vw); }
+        .bank-doc-pop__row { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; min-width: 0; }
+        .bank-doc-pop__link {
+            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            color: var(--text-main); font-size: 0.75rem; text-decoration: none;
+        }
+        .bank-doc-pop__add {
+            align-self: flex-start;
+            border: 0; background: transparent; color: #d8b4fe;
+            font-size: 0.72rem; padding: 0.15rem 0; cursor: pointer;
         }
 
         .bank-split-fork {
@@ -1094,7 +1600,7 @@
 
         .bank-pnl-stack {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 160px;
+            grid-template-columns: minmax(0, 1fr) 52px minmax(4.6rem, auto);
             gap: 12px;
             align-items: center;
             width: 100%;
@@ -1131,25 +1637,84 @@
         }
         .bank-concern-line:hover { color: #93c5fd; }
         .bank-concern-line--readonly { cursor: default; }
-        .bank-pnl-meta {
-            display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem;
-            width: 160px;
+        .bank-pnl-period, .bank-pnl-flag {
+            display: flex; align-items: center; justify-content: flex-start; min-width: 0;
         }
-        .bank-period-select {
-            width: 160px; min-width: 160px; max-width: 100%;
-            height: 32px;
-            min-height: 32px;
-            font-size: 0.74rem;
-            /* 10px lewy padding; prawy zapas na chevron Bootstrap — inaczej tekst wygląda jak „---” */
-            padding: 0 1.75rem 0 10px !important;
-            line-height: 30px;
-            border: 1px solid var(--glass-border);
-            background-color: rgba(255, 255, 255, 0.03);
-            color: var(--text-main);
-            border-radius: 8px;
-            background-position: right 0.45rem center !important;
-            background-size: 12px 10px !important;
+        .bank-cal { position: relative; }
+        .bank-cal__leaf {
+            width: 46px; height: 52px; padding: 0; border: 0; border-radius: 8px;
+            overflow: hidden; cursor: pointer;
+            display: flex; flex-direction: column;
+            background: #f8fafc;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
         }
+        .bank-cal__leaf:disabled { cursor: default; }
+        .bank-cal__leaf:hover:not(:disabled) { transform: translateY(-1px); }
+        .bank-cal__year {
+            height: 16px; line-height: 16px;
+            background: #e11d48; color: #fff;
+            font-size: 0.58rem; font-weight: 700; letter-spacing: 0.03em;
+        }
+        .bank-cal__month {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            color: #0f172a; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.01em;
+        }
+        .bank-cal-modal {
+            position: fixed; inset: 0; z-index: 1200;
+            display: flex; align-items: center; justify-content: center;
+            padding: 1.25rem;
+        }
+        .bank-cal-modal__backdrop {
+            position: absolute; inset: 0;
+            background: rgba(2, 6, 16, 0.62);
+        }
+        .bank-cal-modal__card {
+            position: relative; z-index: 1;
+            width: min(22rem, 100%);
+            padding: 1.05rem 1.1rem 0.85rem;
+            border: 1px solid var(--glass-border); border-radius: 16px;
+            background: rgba(13, 18, 30, 0.98);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .bank-cal__title {
+            font-size: 0.95rem; font-weight: 650; color: var(--text-main);
+            margin-bottom: 0.75rem;
+        }
+        .bank-cal__yearbar {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 0.45rem;
+        }
+        .bank-cal__yearval { font-size: 1.05rem; font-weight: 650; }
+        .bank-cal__nav {
+            width: 32px; height: 32px; border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: transparent; color: var(--text-main);
+            cursor: pointer; line-height: 1; font-size: 1rem;
+        }
+        .bank-cal__nav:hover { background: rgba(255, 255, 255, 0.06); }
+        .bank-cal__months {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem;
+        }
+        .bank-cal__m {
+            border: 0; background: transparent; color: var(--text-main);
+            border-radius: 10px; padding: 0.55rem 0;
+            font-size: 0.84rem; font-weight: 650; cursor: pointer;
+        }
+        .bank-cal__m:hover { background: rgba(255, 255, 255, 0.06); }
+        .bank-cal__m.is-on { background: var(--primary); color: #fff; }
+        .bank-cal__m.is-on:hover { background: #2563eb; }
+        .bank-cal__foot {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-top: 0.55rem; gap: 0.5rem;
+        }
+        .bank-cal__ghost, .bank-cal__apply {
+            border: 0; background: transparent; cursor: pointer;
+            font-size: 0.72rem; font-weight: 650; padding: 0.2rem 0;
+        }
+        .bank-cal__ghost { color: var(--text-muted); }
+        .bank-cal__ghost:hover { color: var(--text-main); }
+        .bank-cal__apply { color: #93c5fd; }
+        .bank-cal__apply:hover { color: #bfdbfe; }
         .bank-istotny {
             display: inline-flex; align-items: center; gap: 0.35rem;
             border: 0; background: transparent; padding: 0; color: var(--text-muted);
@@ -1449,11 +2014,8 @@
             padding: 0.15rem 0.3rem; line-height: 1; border-radius: 4px; margin-left: auto;
         }
         .bank-child-remove:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
-        .bank-child-bank {
-            display: grid;
-            grid-template-columns: auto minmax(5.5rem, 7rem) minmax(0, 1fr) auto;
-            gap: 0.45rem 0.55rem;
-            align-items: center;
+        .bank-child-title {
+            display: flex; align-items: center; gap: 0.35rem; min-width: 0;
         }
         .bank-child-tree {
             color: rgba(148, 163, 184, 0.75);
@@ -1540,7 +2102,7 @@
                 margin-bottom: 0.65rem;
                 border: 1px solid rgba(255, 255, 255, 0.08);
                 border-radius: 12px;
-                overflow: hidden;
+                overflow: visible;
             }
             .bank-ops-table > thead { display: none; }
             .bank-ops-row > .bank-zone[data-zone]::before {
@@ -1550,12 +2112,27 @@
                 font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
                 text-transform: uppercase; color: var(--text-muted);
             }
-            .bank-docs-stack { grid-template-columns: 96px minmax(0, 1fr); }
             .bank-bank-grid {
-                grid-template-columns: 88px minmax(160px, 188px) minmax(0, 1fr);
+                grid-template-columns: 4.6rem minmax(0, 1fr);
+                grid-template-areas:
+                    "date amount"
+                    "type party"
+                    "co acct"
+                    "title title";
             }
+            .bank-bank-date { grid-area: date; }
+            .bank-bank-amount, .bank-child-amount { grid-area: amount; }
+            .bank-bank-type { grid-area: type; }
+            .bank-bank-party { grid-area: party; }
+            .bank-bank-co { grid-area: co; }
+            .bank-bank-acct { grid-area: acct; }
+            .bank-bank-title { grid-area: title; }
+            .bank-bank-co:empty,
+            .bank-bank-acct:empty,
+            .bank-bank-type:empty,
+            .bank-bank-party:empty { display: none; }
             .bank-pnl-stack {
-                grid-template-columns: minmax(0, 1fr) 160px;
+                grid-template-columns: minmax(0, 1fr) 52px minmax(4.6rem, auto);
             }
         }
     </style>
@@ -1563,4 +2140,39 @@
     @include('livewire.partials.bank-category-picker')
     @include('livewire.partials.bank-concernable-picker')
     @include('livewire.partials.bank-link-picker')
+
+    @if($detailTransaction)
+        @teleport('body')
+            <div
+                class="bank-detail-modal"
+                wire:key="bank-detail-modal-{{ $detailTransaction->id }}"
+                x-data
+                x-on:keydown.escape.window="if (!document.querySelector('.cr-cat-picker-backdrop')) $wire.closeDetail()"
+            >
+                <div class="bank-detail-modal__backdrop" wire:click="closeDetail"></div>
+                <div class="bank-detail-modal__card" role="dialog" aria-modal="true" aria-label="Szczegóły transakcji">
+                    <div class="bank-detail-modal__head">
+                        <div class="min-w-0">
+                            <div class="bank-detail-modal__title" title="{{ $detailTransaction->displayTitle() }}">{{ $detailTransaction->displayTitle() }}</div>
+                        </div>
+                        <div class="bank-detail-modal__actions">
+                            <x-ui.badge variant="{{ $detailTransaction->sideBadgeVariant() }}">{{ $detailTransaction->sideLabel() }}</x-ui.badge>
+                            @if($detailTransaction->isDebit())
+                                <a class="bank-detail-modal__match" href="{{ route('cost-matching.index', ['tx' => $detailTransaction->id, 'company' => $detailTransaction->company_id]) }}">
+                                    <i class="bi bi-link-45deg"></i> Dopasuj
+                                </a>
+                            @endif
+                            <button type="button" class="bank-detail-modal__close" wire:click="closeDetail" aria-label="Zamknij">×</button>
+                        </div>
+                    </div>
+                    <div class="bank-detail-modal__body">
+                        @include('bank-transactions.partials.detail', [
+                            'transaction' => $detailTransaction,
+                            'matching' => $detailMatching,
+                        ])
+                    </div>
+                </div>
+            </div>
+        @endteleport
+    @endif
 </div>
