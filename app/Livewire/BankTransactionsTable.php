@@ -108,7 +108,7 @@ class BankTransactionsTable extends Component
     #[Url(as: 'party', except: '')]
     public string $counterpartyFilter = '';
 
-    /** Krótki typ z wyciągu: card, sepa, sepa_instant, fx, transfer. */
+    /** Krótki typ z wyciągu: card, transfer (SEPA, Instant i przelew), fx, other. */
     #[Url(as: 'type', except: '')]
     public string $typeFilter = '';
 
@@ -174,7 +174,7 @@ class BankTransactionsTable extends Component
 
     public string $linkPickerSearch = '';
 
-    /** Zakres kwoty w pickerze „koszt z rejestru”. */
+    /** Zakres kwoty w pickerze kosztu i faktury KSeF. */
     public string $linkAmountMin = '';
 
     public string $linkAmountMax = '';
@@ -206,6 +206,9 @@ class BankTransactionsTable extends Component
         }
 
         $this->normalizePeriod();
+        if (in_array($this->typeFilter, ['sepa', 'sepa_instant'], true)) {
+            $this->typeFilter = 'transfer';
+        }
     }
 
     public function updatedRows(mixed $value, string $key): void
@@ -744,20 +747,15 @@ class BankTransactionsTable extends Component
         $this->linkPickerSearch = '';
         $this->linkSource = '';
         $this->linkOnlyFree = true;
-        if ($kind === 'cost') {
-            $target = $this->resolvePickerTarget($for, false);
-            $amount = $target === null
-                ? null
-                : ($target['kind'] === 'split'
-                    ? (float) $target['split']->amount
-                    : (float) $target['transaction']->amount);
-            $formatted = $amount !== null ? number_format($amount, 2, ',', '') : '';
-            $this->linkAmountMin = $formatted;
-            $this->linkAmountMax = $formatted;
-        } else {
-            $this->linkAmountMin = '';
-            $this->linkAmountMax = '';
-        }
+        $target = $this->resolvePickerTarget($for, false);
+        $amount = $target === null
+            ? null
+            : ($target['kind'] === 'split'
+                ? (float) $target['split']->amount
+                : (float) $target['transaction']->amount);
+        $formatted = $amount !== null ? number_format($amount, 2, ',', '') : '';
+        $this->linkAmountMin = $formatted;
+        $this->linkAmountMax = $formatted;
         $this->resetErrorBag('link');
     }
 
@@ -1236,7 +1234,7 @@ class BankTransactionsTable extends Component
             'allCategoryLeafOptions' => CostTaxonomy::leafOptions(),
             'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
             'concernableOptions' => $this->concernableOptions(),
-            'linkPickerOptions' => $this->linkPickerOptions(app(CostMatchingService::class)),
+            'linkPickerOptions' => $this->linkPickerOptions(),
             'linkPickerHubTxId' => $this->linkPickerHubTransactionId(),
             'hasFilters' => $this->hasActiveFilters(),
             'activeFilterCount' => $this->activeFilterCount(),
@@ -1577,9 +1575,9 @@ class BankTransactionsTable extends Component
     /**
      * Propozycje do pickera CostLink (koszt / KSeF) w wierszu wyciągu.
      *
-     * @return Collection<int, array{id: int, label: string, meta?: string}>
+     * @return Collection<int, array{id: int, label: string, amount?: string, source?: string, meta?: string}>
      */
-    protected function linkPickerOptions(CostMatchingService $matching): Collection
+    protected function linkPickerOptions(): Collection
     {
         if ($this->linkPickerFor === null) {
             return collect();
@@ -1594,40 +1592,80 @@ class BankTransactionsTable extends Component
         $term = trim($this->linkPickerSearch);
 
         if ($this->linkPickerKind === 'ksef') {
-            if ($term !== '') {
-                return KsefInvoice::query()
-                    ->where('company_id', $tx->company_id)
-                    ->where(function (Builder $q) use ($term) {
-                        $q->where('invoice_number', 'like', '%'.$term.'%')
-                            ->orWhere('seller_name', 'like', '%'.$term.'%')
-                            ->orWhere('seller_nip', 'like', '%'.$term.'%')
-                            ->orWhere('ksef_number', 'like', '%'.$term.'%');
-                        AmountSearch::apply($q, 'gross_amount', $term);
-                    })
-                    ->orderByDesc('issue_date')
-                    ->limit(40)
-                    ->get()
-                    ->map(fn (KsefInvoice $invoice) => [
-                        'id' => $invoice->id,
-                        'label' => $invoice->invoice_number
-                            .($invoice->seller_name ? ' · '.$invoice->seller_name : ''),
-                        'meta' => number_format((float) $invoice->gross_amount, 2, ',', ' ')
-                            .' '.($invoice->currency ?: '')
-                            .($invoice->issue_date ? ' · '.$invoice->issue_date->format('Y-m-d') : ''),
-                    ]);
-            }
-
-            return $matching->suggestInvoices($tx, 12)->map(fn (KsefInvoice $invoice) => [
-                'id' => $invoice->id,
-                'label' => $invoice->invoice_number
-                    .($invoice->seller_name ? ' · '.$invoice->seller_name : ''),
-                'meta' => number_format((float) $invoice->gross_amount, 2, ',', ' ')
-                    .' '.($invoice->currency ?: '')
-                    .($invoice->issue_date ? ' · '.$invoice->issue_date->format('Y-m-d') : ''),
-            ]);
+            return $this->ksefPickerOptions($tx, $term);
         }
 
         return $this->costPickerOptions($tx, $term);
+    }
+
+    /**
+     * Kompaktowa lista FV KSeF: zakres kwoty brutto, tylko niepokryte, kontrahent.
+     *
+     * @return Collection<int, array{id: int, label: string, amount: string, source: string, meta: string}>
+     */
+    private function ksefPickerOptions(BankTransaction $tx, string $term): Collection
+    {
+        $min = $this->parsePickerAmount($this->linkAmountMin);
+        $max = $this->parsePickerAmount($this->linkAmountMax);
+
+        $query = KsefInvoice::query()
+            ->where('company_id', $tx->company_id)
+            ->when($min !== null, fn (Builder $q) => $q->where('gross_amount', '>=', $min))
+            ->when($max !== null, fn (Builder $q) => $q->where('gross_amount', '<=', $max))
+            ->when($term !== '', function (Builder $q) use ($term) {
+                $nip = preg_replace('/\D/', '', $term) ?? '';
+                $q->where(function (Builder $inner) use ($term, $nip) {
+                    $inner->where('invoice_number', 'like', '%'.$term.'%')
+                        ->orWhere('ksef_number', 'like', '%'.$term.'%')
+                        ->orWhere('seller_name', 'like', '%'.$term.'%')
+                        ->orWhere('buyer_name', 'like', '%'.$term.'%')
+                        ->orWhere('seller_nip', 'like', '%'.$term.'%')
+                        ->orWhere('buyer_identifier', 'like', '%'.$term.'%');
+                    if ($nip !== '' && $nip !== $term) {
+                        $inner->orWhere('seller_nip', 'like', '%'.$nip.'%')
+                            ->orWhere('buyer_identifier', 'like', '%'.$nip.'%');
+                    }
+                });
+            })
+            ->withSum(['costLinks as linked_sum' => function (Builder $q) {
+                $q->where('status', '!=', CostLink::STATUS_REJECTED);
+            }], 'amount')
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id')
+            ->limit(60);
+
+        return $query->get()
+            ->filter(function (KsefInvoice $invoice) {
+                if (! $this->linkOnlyFree) {
+                    return true;
+                }
+                $gross = (float) $invoice->gross_amount;
+                $linked = (float) ($invoice->linked_sum ?? 0);
+
+                return $gross - $linked > 0.009;
+            })
+            ->take(30)
+            ->values()
+            ->map(function (KsefInvoice $invoice) {
+                $gross = (float) $invoice->gross_amount;
+                $linked = (float) ($invoice->linked_sum ?? 0);
+                $free = round(max(0, $gross - $linked), 2);
+                $ccy = $invoice->currency ?: '';
+
+                return [
+                    'id' => $invoice->id,
+                    'label' => (string) $invoice->invoice_number,
+                    'amount' => number_format($gross, 2, ',', ' ').($ccy !== '' ? ' '.$ccy : ''),
+                    'source' => (string) ($invoice->counterpartyName() ?: '—'),
+                    'meta' => collect([
+                        $invoice->issue_date?->format('Y-m-d'),
+                        $invoice->counterpartyNip(),
+                        $linked > 0.009
+                            ? 'wolne '.number_format($free, 2, ',', ' ')
+                            : 'nieprzypisana',
+                    ])->filter()->implode(' · '),
+                ];
+            });
     }
 
     /**
@@ -1908,10 +1946,9 @@ class BankTransactionsTable extends Component
     {
         return [
             'card' => 'Karta',
-            'sepa' => 'SEPA',
-            'sepa_instant' => 'SEPA Instant',
-            'fx' => 'FX',
             'transfer' => 'Przelew',
+            'fx' => 'FX',
+            'other' => 'Inne',
         ];
     }
 
@@ -1989,56 +2026,87 @@ class BankTransactionsTable extends Component
 
     private function applyTypeFilter(Builder $q, string $type): void
     {
-        $q->where(function (Builder $inner) use ($type) {
-            $text = function (Builder $w, string $needle): void {
-                $like = '%'.$needle.'%';
-                $w->orWhere('information', 'like', $like)
-                    ->orWhere('raw_86', 'like', $like)
-                    ->orWhere('transaction_type', 'like', $like);
-            };
+        $known = ['card', 'sepa', 'sepa_instant', 'fx', 'wire'];
 
-            match ($type) {
-                'card' => $inner->where(function (Builder $w) use ($text) {
-                    $w->where('transaction_type', 'like', '%052%')
-                        ->orWhere('transaction_type', 'like', '%VISA%')
-                        ->orWhere('transaction_type', 'like', '%MAESTRO%')
-                        ->orWhere('transaction_type', 'like', '%MASTERCARD%');
-                    $text($w, 'KART');
-                }),
-                'sepa_instant' => $inner->where(function (Builder $w) use ($text) {
-                    $w->where('transaction_type', 'like', '%T78%')
-                        ->orWhere('transaction_type', 'like', '%078%');
-                    $text($w, 'SEPA INST');
-                }),
-                'sepa' => $inner->where(function (Builder $w) use ($text) {
-                    $w->where('transaction_type', 'like', '%S53%')
-                        ->orWhere('transaction_type', 'like', '%T53%')
-                        ->orWhere('transaction_type', 'like', '%053%');
-                    $text($w, 'SEPA');
-                })->where(function (Builder $w) {
-                    $w->where(function (Builder $n) {
-                        $n->whereNull('information')->orWhere('information', 'not like', '%SEPA INST%');
-                    })->where(function (Builder $n) {
-                        $n->whereNull('raw_86')->orWhere('raw_86', 'not like', '%SEPA INST%');
-                    })->where(function (Builder $n) {
-                        $n->whereNull('transaction_type')
-                            ->orWhere(function (Builder $t) {
-                                $t->where('transaction_type', 'not like', '%T78%')
-                                    ->where('transaction_type', 'not like', '%SEPA INST%');
-                            });
-                    });
-                }),
-                'fx' => $inner->where(function (Builder $w) use ($text) {
-                    $w->where('transaction_type', 'like', '%140%');
-                    $text($w, 'FX');
-                }),
-                'transfer' => $inner->where(function (Builder $w) {
-                    $w->where('transaction_type', 'like', '%TRF%')
-                        ->orWhere('transaction_type', 'like', '%NTRF%');
-                }),
-                default => $inner->whereRaw('0 = 1'),
-            };
+        if ($type === 'other') {
+            $q->whereNot(function (Builder $knownGroup) use ($known) {
+                $knownGroup->where(function (Builder $any) use ($known) {
+                    foreach ($known as $part) {
+                        $any->orWhere(function (Builder $one) use ($part) {
+                            $this->constrainType($one, $part);
+                        });
+                    }
+                });
+            });
+
+            return;
+        }
+
+        $parts = $type === 'transfer' ? ['sepa', 'sepa_instant', 'wire'] : [$type];
+        $q->where(function (Builder $any) use ($parts) {
+            foreach ($parts as $part) {
+                $any->orWhere(function (Builder $one) use ($part) {
+                    $this->constrainType($one, $part);
+                });
+            }
         });
+    }
+
+    /**
+     * Jedna gałąź typu. „wire” to sam przelew; filtr „Przelew” dokłada do niego SEPA i Instant.
+     */
+    private function constrainType(Builder $inner, string $type): void
+    {
+        $text = function (Builder $w, string $needle): void {
+            $like = '%'.$needle.'%';
+            $w->orWhere('information', 'like', $like)
+                ->orWhere('raw_86', 'like', $like)
+                ->orWhere('transaction_type', 'like', $like);
+        };
+
+        match ($type) {
+            'card' => $inner->where(function (Builder $w) use ($text) {
+                $w->where('transaction_type', 'like', '%052%')
+                    ->orWhere('transaction_type', 'like', '%VISA%')
+                    ->orWhere('transaction_type', 'like', '%MAESTRO%')
+                    ->orWhere('transaction_type', 'like', '%MASTERCARD%');
+                $text($w, 'KART');
+            }),
+            'sepa_instant' => $inner->where(function (Builder $w) use ($text) {
+                $w->where('transaction_type', 'like', '%T78%')
+                    ->orWhere('transaction_type', 'like', '%078%');
+                $text($w, 'SEPA INST');
+            }),
+            'sepa' => $inner->where(function (Builder $w) use ($text) {
+                $w->where('transaction_type', 'like', '%S53%')
+                    ->orWhere('transaction_type', 'like', '%T53%')
+                    ->orWhere('transaction_type', 'like', '%053%');
+                $text($w, 'SEPA');
+            })->where(function (Builder $w) {
+                $w->where(function (Builder $n) {
+                    $n->whereNull('information')->orWhere('information', 'not like', '%SEPA INST%');
+                })->where(function (Builder $n) {
+                    $n->whereNull('raw_86')->orWhere('raw_86', 'not like', '%SEPA INST%');
+                })->where(function (Builder $n) {
+                    $n->whereNull('transaction_type')
+                        ->orWhere(function (Builder $t) {
+                            $t->where('transaction_type', 'not like', '%T78%')
+                                ->where('transaction_type', 'not like', '%SEPA INST%');
+                        });
+                });
+            }),
+            'fx' => $inner->where(function (Builder $w) use ($text) {
+                $w->where('transaction_type', 'like', '%140%');
+                $text($w, 'FX');
+            }),
+            'wire' => $inner->where(function (Builder $w) use ($text) {
+                $w->where('transaction_type', 'like', '%TRF%')
+                    ->orWhere('transaction_type', 'like', '%NTRF%');
+                $text($w, 'PRZELEW');
+                $text($w, 'VIREMENT');
+            }),
+            default => $inner->whereRaw('0 = 1'),
+        };
     }
 
     private function whereHasInvoiceFile(Builder $q, bool $present): void

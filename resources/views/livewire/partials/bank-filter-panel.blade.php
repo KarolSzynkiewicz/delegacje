@@ -214,7 +214,12 @@
                 <div class="bank-yn__opts bank-yn__opts--start">
                     <button type="button" class="bank-yn__opt {{ $typeFilter === '' ? 'is-on' : '' }}" wire:click="$set('typeFilter', '')">Wszystkie</button>
                     @foreach($typeFilterOptions as $key => $label)
-                        <button type="button" class="bank-yn__opt {{ $typeFilter === $key ? 'is-on' : '' }}" wire:click="$set('typeFilter', @js($key))">{{ $label }}</button>
+                        <button
+                            type="button"
+                            class="bank-yn__opt {{ $typeFilter === $key ? 'is-on' : '' }}"
+                            wire:click="$set('typeFilter', @js($key))"
+                            @if($key === 'transfer') title="SEPA, SEPA Instant i przelew" @endif
+                        >{{ $label }}</button>
                     @endforeach
                 </div>
             </div>
