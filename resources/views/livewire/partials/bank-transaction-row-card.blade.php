@@ -44,7 +44,10 @@
                     @click="closeFilters()"
                 >{{ $primary }}</a>
             @endif
-            <div class="bank-op-type mt-1" title="{{ $transaction->displayTypeLabel() }}">{{ $transaction->listTypeLabel() }}</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                @include('livewire.partials.bank-type-cell', ['transaction' => $transaction])
+                @include('livewire.partials.bank-source-cell', ['transaction' => $transaction])
+            </div>
             @include('livewire.partials.bank-party-cell', ['transaction' => $transaction, 'showEmpty' => false])
             <div class="font-mono small text-muted mt-1" title="Kiedy operacja przeszła na koncie (data z wyciągu)">
                 {{ $transaction->value_date->format('Y-m-d') }}

@@ -107,14 +107,24 @@ MT;
         ]);
         $this->assertSame('Przelew SEPA wysłany', $tx->displayTypeLabel());
         $this->assertSame('SEPA', $tx->listTypeLabel());
+        $this->assertSame('sepa', $tx->listTypeKey());
         $this->assertSame('FR7615589297050868490744038', $tx->displayCounterpartyIban());
     }
 
     public function test_list_type_label_shortens_statement_codes(): void
     {
         $this->assertSame('Karta', (new \App\Models\BankTransaction(['transaction_type' => '052']))->listTypeLabel());
-        $this->assertSame('SEPA Instant', (new \App\Models\BankTransaction(['transaction_type' => 'T78']))->listTypeLabel());
+        $this->assertSame('Instant', (new \App\Models\BankTransaction(['transaction_type' => 'T78']))->listTypeLabel());
         $this->assertSame('FX', (new \App\Models\BankTransaction(['transaction_type' => '140']))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction([
+            'transaction_type' => 'VBE - płatność kartą - zagranica',
+        ]))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction([
+            'transaction_type' => 'Opłata za użytkowanie karty debetowej Visa Business',
+        ]))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction([
+            'transaction_type' => 'Płatność kartą',
+        ]))->listTypeLabel());
     }
 
     public function test_interprets_caret_subfields_like_gt_dialect(): void

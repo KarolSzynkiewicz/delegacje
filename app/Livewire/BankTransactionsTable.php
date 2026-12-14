@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Accommodation;
 use App\Models\BankAccount;
 use App\Models\BankImportAttempt;
+use App\Models\BankStatementImport;
 use App\Models\BankTransaction;
 use App\Models\BankTransactionSplit;
 use App\Models\Company;
@@ -110,6 +111,14 @@ class BankTransactionsTable extends Component
     /** Krótki typ z wyciągu: card, sepa, sepa_instant, fx, transfer. */
     #[Url(as: 'type', except: '')]
     public string $typeFilter = '';
+
+    /** Rodzaj pliku źródłowego: mt940, pdf, csv. */
+    #[Url(as: 'src', except: '')]
+    public string $sourceKindFilter = '';
+
+    /** Bank źródła: kod z rachunku albo z formatu importu. */
+    #[Url(as: 'bank', except: '')]
+    public string $sourceBankFilter = '';
 
     #[Url(except: '')]
     public string $categoryGroupFilter = '';
@@ -431,6 +440,8 @@ class BankTransactionsTable extends Component
             'titleFilter',
             'counterpartyFilter',
             'typeFilter',
+            'sourceKindFilter',
+            'sourceBankFilter',
             'categoryGroupFilter',
             'categoryFilter',
             'irrelevantFilter',
@@ -466,6 +477,7 @@ class BankTransactionsTable extends Component
             'title' => ['titleFilter'],
             'counterparty' => ['counterpartyFilter'],
             'type' => ['typeFilter'],
+            'source' => ['sourceKindFilter', 'sourceBankFilter'],
             'category' => ['categoryGroupFilter', 'categoryFilter', 'classificationFilter'],
             'irrelevant' => ['irrelevantFilter'],
             'invoice_file' => ['invoiceFileFilter'],
@@ -533,6 +545,12 @@ class BankTransactionsTable extends Component
         if ($this->typeFilter !== '') {
             $keys[] = 'type';
         }
+        if ($this->sourceKindFilter !== '') {
+            $keys[] = 'source_kind';
+        }
+        if ($this->sourceBankFilter !== '') {
+            $keys[] = 'source_bank';
+        }
         if ($this->categoryGroupFilter !== '') {
             $keys[] = 'category_group';
         }
@@ -577,6 +595,7 @@ class BankTransactionsTable extends Component
             'title' => ['title'],
             'counterparty' => ['counterparty'],
             'type' => ['type'],
+            'source' => ['source_kind', 'source_bank'],
             'category' => ['category_group', 'category', 'classification'],
             'irrelevant' => ['irrelevant'],
             'invoice_file' => ['invoice_file'],
@@ -1111,6 +1130,7 @@ class BankTransactionsTable extends Component
             ->with([
                 'company:id,name',
                 'bankAccount:id,name,iban,account_identification,bank_code,currency',
+                'import:id,format,original_filename',
                 'concernable',
                 'splits.concernable',
                 'splits.activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
@@ -1227,6 +1247,7 @@ class BankTransactionsTable extends Component
                 'title' => $this->columnHasActiveFilters('title'),
                 'counterparty' => $this->columnHasActiveFilters('counterparty'),
                 'type' => $this->columnHasActiveFilters('type'),
+                'source' => $this->columnHasActiveFilters('source'),
                 'category' => $this->columnHasActiveFilters('category'),
                 'irrelevant' => $this->columnHasActiveFilters('irrelevant'),
                 'docs' => $this->columnHasActiveFilters('docs'),
@@ -1237,6 +1258,8 @@ class BankTransactionsTable extends Component
             ],
             'canUpdate' => $canUpdate,
             'typeFilterOptions' => $this->typeFilterOptions(),
+            'sourceKindOptions' => $this->sourceKindOptions(),
+            'sourceBankOptions' => BankAccount::bankCodeOptions(),
             'pickerSelectedCategory' => $this->pickerSelectedCategory(),
             'pickerSelectedConcernableId' => $this->pickerSelectedConcernableId(),
             'pickerSelectedConcernableType' => $this->pickerSelectedConcernableType(),
@@ -1817,6 +1840,13 @@ class BankTransactionsTable extends Component
             ->when(array_key_exists($this->typeFilter, $this->typeFilterOptions()), function (Builder $q) {
                 $this->applyTypeFilter($q, $this->typeFilter);
             })
+            ->when(array_key_exists($this->sourceKindFilter, $this->sourceKindOptions()), function (Builder $q) {
+                $formats = $this->formatsForKind($this->sourceKindFilter);
+                $q->whereHas('import', fn (Builder $import) => $import->whereIn('format', $formats));
+            })
+            ->when(array_key_exists($this->sourceBankFilter, BankAccount::bankCodeOptions()), function (Builder $q) {
+                $this->applySourceBankFilter($q, $this->sourceBankFilter);
+            })
             ->when($this->categoryGroupFilter !== '', function (Builder $q) {
                 $leaves = array_keys(CostTaxonomy::leavesForGroup($this->categoryGroupFilter));
                 $q->whereIn('category', $leaves);
@@ -1885,18 +1915,94 @@ class BankTransactionsTable extends Component
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function sourceKindOptions(): array
+    {
+        return [
+            'mt940' => 'MT940',
+            'pdf' => 'PDF',
+            'csv' => 'CSV',
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function formatsForKind(string $kind): array
+    {
+        return match ($kind) {
+            'mt940' => [BankStatementImport::FORMAT_MT940],
+            'pdf' => [
+                BankStatementImport::FORMAT_CA_PDF,
+                BankStatementImport::FORMAT_QONTO_PDF,
+                BankStatementImport::FORMAT_MBANK_PDF,
+                BankStatementImport::FORMAT_BPN_PDF,
+                BankStatementImport::FORMAT_SG_PDF,
+                BankStatementImport::FORMAT_WISE_PDF,
+                BankStatementImport::FORMAT_BNP_PDF,
+                BankStatementImport::FORMAT_REVOLUT_PDF,
+            ],
+            'csv' => [
+                BankStatementImport::FORMAT_BPN_CSV,
+                BankStatementImport::FORMAT_QONTO_CSV,
+                BankStatementImport::FORMAT_SG_CSV,
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * Formaty, w których bank jest w nazwie pliku. MT940 dokłada rachunek o tym kodzie.
+     *
+     * @return list<string>
+     */
+    private function formatsForBank(string $code): array
+    {
+        return match ($code) {
+            'mbank' => [BankStatementImport::FORMAT_MBANK_PDF],
+            'qonto' => [BankStatementImport::FORMAT_QONTO_PDF, BankStatementImport::FORMAT_QONTO_CSV],
+            'sg' => [BankStatementImport::FORMAT_SG_PDF, BankStatementImport::FORMAT_SG_CSV],
+            'bpn' => [BankStatementImport::FORMAT_BPN_PDF, BankStatementImport::FORMAT_BPN_CSV],
+            'ca' => [BankStatementImport::FORMAT_CA_PDF],
+            'wise' => [BankStatementImport::FORMAT_WISE_PDF],
+            'paribas' => [BankStatementImport::FORMAT_BNP_PDF],
+            'revolut' => [BankStatementImport::FORMAT_REVOLUT_PDF],
+            default => [],
+        };
+    }
+
+    private function applySourceBankFilter(Builder $q, string $code): void
+    {
+        $formats = $this->formatsForBank($code);
+        $q->where(function (Builder $inner) use ($formats, $code) {
+            if ($formats !== []) {
+                $inner->whereHas('import', fn (Builder $import) => $import->whereIn('format', $formats));
+            }
+            $inner->orWhere(function (Builder $mt) use ($code) {
+                $mt->whereHas('import', fn (Builder $import) => $import->where('format', BankStatementImport::FORMAT_MT940))
+                    ->whereHas('bankAccount', fn (Builder $account) => $account->where('bank_code', $code));
+            });
+        });
+    }
+
     private function applyTypeFilter(Builder $q, string $type): void
     {
         $q->where(function (Builder $inner) use ($type) {
             $text = function (Builder $w, string $needle): void {
                 $like = '%'.$needle.'%';
                 $w->orWhere('information', 'like', $like)
-                    ->orWhere('raw_86', 'like', $like);
+                    ->orWhere('raw_86', 'like', $like)
+                    ->orWhere('transaction_type', 'like', $like);
             };
 
             match ($type) {
                 'card' => $inner->where(function (Builder $w) use ($text) {
-                    $w->where('transaction_type', 'like', '%052%');
+                    $w->where('transaction_type', 'like', '%052%')
+                        ->orWhere('transaction_type', 'like', '%VISA%')
+                        ->orWhere('transaction_type', 'like', '%MAESTRO%')
+                        ->orWhere('transaction_type', 'like', '%MASTERCARD%');
                     $text($w, 'KART');
                 }),
                 'sepa_instant' => $inner->where(function (Builder $w) use ($text) {
@@ -1915,7 +2021,11 @@ class BankTransactionsTable extends Component
                     })->where(function (Builder $n) {
                         $n->whereNull('raw_86')->orWhere('raw_86', 'not like', '%SEPA INST%');
                     })->where(function (Builder $n) {
-                        $n->whereNull('transaction_type')->orWhere('transaction_type', 'not like', '%T78%');
+                        $n->whereNull('transaction_type')
+                            ->orWhere(function (Builder $t) {
+                                $t->where('transaction_type', 'not like', '%T78%')
+                                    ->where('transaction_type', 'not like', '%SEPA INST%');
+                            });
                     });
                 }),
                 'fx' => $inner->where(function (Builder $w) use ($text) {

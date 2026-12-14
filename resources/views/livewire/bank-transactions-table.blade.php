@@ -17,6 +17,7 @@
         openTitle: false,
         openParty: false,
         openType: true,
+        openSource: false,
         openClassification: false,
         openIrrelevant: false,
         openDocs: false,
@@ -28,6 +29,7 @@
             title: 'Nazwa',
             counterparty: 'Kontrahent',
             type: 'Typ operacji',
+            source: 'Źródło',
             category: 'Kategoria',
             irrelevant: 'Istotność',
             docs: 'Faktury / uzasadnienie',
@@ -509,6 +511,12 @@
             @if($titleFilter !== '')
                 <x-data-table-filter-chip label="Nazwa: {{ $titleFilter }}" wire:click="$set('titleFilter', '')" />
             @endif
+            @if($sourceKindFilter !== '')
+                <x-data-table-filter-chip label="Źródło: {{ $sourceKindOptions[$sourceKindFilter] ?? $sourceKindFilter }}" wire:click="$set('sourceKindFilter', '')" />
+            @endif
+            @if($sourceBankFilter !== '')
+                <x-data-table-filter-chip label="Bank: {{ $sourceBankOptions[$sourceBankFilter] ?? $sourceBankFilter }}" wire:click="$set('sourceBankFilter', '')" />
+            @endif
             @if($invoiceFileFilter !== '')
                 <x-data-table-filter-chip label="Plik FV: {{ $invoiceFileFilter === 'yes' ? 'jest' : 'brak' }}" wire:click="$set('invoiceFileFilter', '')" />
             @endif
@@ -607,6 +615,18 @@
                             </div>
                             <div class="bank-col-head">
                                 <span class="bank-col-label bank-col-label--static">Rachunek</span>
+                            </div>
+                            <div class="bank-col-head">
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['source'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['source'] ? 'Filtr źródła aktywny' : 'Filtruj źródło' }}"
+                                    aria-label="Filtruj źródło"
+                                    @click.stop="openColFilter($el, 'source')"
+                                >
+                                    Źródło
+                                    <i class="bi bi-funnel{{ $colFiltered['source'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
                             </div>
                             <div class="bank-col-head">
                                 <button
@@ -1352,7 +1372,7 @@
 
         .bank-bank-grid {
             display: grid;
-            grid-template-columns: 4.6rem minmax(8.4rem, 10rem) minmax(4.2rem, 0.42fr) minmax(5.2rem, 0.55fr) minmax(4.6rem, 0.42fr) minmax(7.4rem, 0.85fr) minmax(0, 1fr);
+            grid-template-columns: 4.6rem minmax(8.2rem, 9.6rem) minmax(3.8rem, 0.38fr) minmax(4.8rem, 0.48fr) minmax(4.4rem, 0.4fr) minmax(4.4rem, 0.38fr) minmax(6.6rem, 0.75fr) minmax(0, 1fr);
             gap: 8px;
             align-items: center;
             width: 100%;
@@ -1369,10 +1389,29 @@
         }
         .bank-bank-acct { font-size: 0.68rem; color: var(--text-muted); }
         .bank-bank-type,
-        .bank-bank-party { min-width: 0; overflow: hidden; }
+        .bank-bank-party,
+        .bank-bank-source { min-width: 0; overflow: hidden; }
         .bank-bank-type {
+            display: inline-flex; align-items: center; gap: 0.28rem;
+            max-width: 100%;
             font-size: 0.72rem; font-weight: 650; line-height: 1.15;
             color: var(--text-main);
+        }
+        .bank-bank-type i { font-size: 0.82rem; color: var(--text-muted); flex-shrink: 0; }
+        .bank-bank-type span {
+            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .bank-bank-source__bank,
+        .bank-bank-source__kind {
+            display: block;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            line-height: 1.2;
+        }
+        .bank-bank-source__bank { font-size: 0.72rem; }
+        .bank-bank-source__kind {
+            margin-top: 0.06rem;
+            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.04em;
+            text-transform: uppercase; color: var(--text-muted);
         }
         .bank-bank-party__name {
             font-size: 0.74rem; line-height: 1.2;
@@ -2159,13 +2198,15 @@
                 grid-template-columns: 4.6rem minmax(0, 1fr);
                 grid-template-areas:
                     "date amount"
-                    "type party"
+                    "type source"
+                    "party party"
                     "co acct"
                     "title title";
             }
             .bank-bank-date { grid-area: date; }
             .bank-bank-amount, .bank-child-amount { grid-area: amount; }
             .bank-bank-type { grid-area: type; }
+            .bank-bank-source { grid-area: source; }
             .bank-bank-party { grid-area: party; }
             .bank-bank-co { grid-area: co; }
             .bank-bank-acct { grid-area: acct; }
@@ -2173,6 +2214,7 @@
             .bank-bank-co:empty,
             .bank-bank-acct:empty,
             .bank-bank-type:empty,
+            .bank-bank-source:empty,
             .bank-bank-party:empty { display: none; }
             .bank-pnl-stack {
                 grid-template-columns: minmax(0, 1fr) 52px minmax(4.6rem, auto);

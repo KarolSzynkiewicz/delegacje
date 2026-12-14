@@ -649,18 +649,75 @@ class BankTransaction extends Model
     }
 
     /**
-     * Krótka etykieta na liście: Karta, SEPA, SEPA Instant, FX.
+     * Klucz typu na liście. PDF-y trzymają zdanie banku w transaction_type,
+     * więc „płatność kartą” i opłata za kartę schodzą do card, nie do surowego tekstu.
+     */
+    public function listTypeKey(): string
+    {
+        return match ($this->displayTypeLabel()) {
+            'Transakcja kartą' => 'card',
+            'Przelew SEPA wysłany', 'Przelew SEPA otrzymany' => 'sepa',
+            'Przelew SEPA Instant' => 'sepa_instant',
+            'Transakcja FX' => 'fx',
+            'Przelew' => 'transfer',
+            default => $this->listTypeKeyFromText((string) $this->transaction_type),
+        };
+    }
+
+    /**
+     * Krótka etykieta na liście: Karta, SEPA, Instant, FX, Przelew.
      */
     public function listTypeLabel(): string
     {
-        return match ($this->displayTypeLabel()) {
-            'Transakcja kartą' => 'Karta',
-            'Przelew SEPA wysłany', 'Przelew SEPA otrzymany' => 'SEPA',
-            'Przelew SEPA Instant' => 'SEPA Instant',
-            'Transakcja FX' => 'FX',
-            'Przelew' => 'Przelew',
-            default => $this->displayTypeLabel(),
+        return match ($this->listTypeKey()) {
+            'card' => 'Karta',
+            'sepa' => 'SEPA',
+            'sepa_instant' => 'Instant',
+            'fx' => 'FX',
+            'transfer' => 'Przelew',
+            default => trim((string) $this->transaction_type) !== ''
+                ? trim((string) $this->transaction_type)
+                : 'Inna',
         };
+    }
+
+    /**
+     * Pełny opis typu z pliku, do dymka.
+     */
+    public function listTypeTitle(): string
+    {
+        $raw = trim((string) $this->transaction_type);
+        $full = $this->displayTypeLabel();
+        if ($raw === '' || $raw === $full || str_ends_with($full, $raw)) {
+            return $full;
+        }
+
+        return $full."\n".$raw;
+    }
+
+    private function listTypeKeyFromText(string $text): string
+    {
+        $blob = mb_strtoupper(trim($text));
+        if ($blob === '') {
+            return 'other';
+        }
+        if (str_contains($blob, 'SEPA INST')) {
+            return 'sepa_instant';
+        }
+        if (str_contains($blob, 'SEPA')) {
+            return 'sepa';
+        }
+        if (preg_match('/KART|VISA|MASTERCARD|MAESTRO/u', $blob) === 1) {
+            return 'card';
+        }
+        if (preg_match('/\bFX\b|WYMIANA WALUT/u', $blob) === 1) {
+            return 'fx';
+        }
+        if (preg_match('/PRZELEW|VIREMENT|\bTRF\b/u', $blob) === 1) {
+            return 'transfer';
+        }
+
+        return 'other';
     }
 
     public function displayCounterpartyIban(): ?string

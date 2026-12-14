@@ -116,4 +116,20 @@ class BankTransactionsFiltersUxTest extends TestCase
         $this->assertSame('', $table->typeFilter);
         $this->assertSame('PL12', $table->counterpartyFilter);
     }
+
+    public function test_source_filter_is_column_scoped(): void
+    {
+        $table = new BankTransactionsTable;
+        $table->sourceKindFilter = 'pdf';
+        $table->sourceBankFilter = 'mbank';
+        $table->typeFilter = 'card';
+
+        $this->assertTrue($table->columnHasActiveFilters('source'));
+        $this->assertSame(['source_kind', 'source_bank'], $table->columnFilterChipKeys('source'));
+
+        $table->clearColumnFilter('source');
+        $this->assertSame('', $table->sourceKindFilter);
+        $this->assertSame('', $table->sourceBankFilter);
+        $this->assertSame('card', $table->typeFilter);
+    }
 }

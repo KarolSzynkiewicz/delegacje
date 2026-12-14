@@ -82,9 +82,8 @@
                 <div class="bank-bank-acct font-mono" title="{{ $accountFull }}">
                     {{ $accountPretty ?: '—' }}
                 </div>
-                <div class="bank-bank-type" title="{{ $transaction->displayTypeLabel() }}">
-                    {{ $transaction->listTypeLabel() }}
-                </div>
+                @include('livewire.partials.bank-source-cell', ['transaction' => $transaction])
+                @include('livewire.partials.bank-type-cell', ['transaction' => $transaction])
                 @include('livewire.partials.bank-party-cell', ['transaction' => $transaction])
                 <div class="bank-bank-title">
                     @if($canUpdate)

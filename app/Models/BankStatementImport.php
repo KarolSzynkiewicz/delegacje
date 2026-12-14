@@ -111,7 +111,41 @@ class BankStatementImport extends Model
             self::FORMAT_SG_PDF => 'Société Générale PDF',
             self::FORMAT_WISE_PDF => 'Wise PDF',
             self::FORMAT_BNP_PDF => 'BNP Paribas PDF',
+            self::FORMAT_REVOLUT_PDF => 'Revolut PDF',
             default => (string) ($this->format ?: '—'),
+        };
+    }
+
+    /**
+     * Rodzaj pliku na liście operacji: MT940, PDF albo CSV.
+     */
+    public function fileKindLabel(): string
+    {
+        $format = (string) $this->format;
+
+        return match (true) {
+            $format === self::FORMAT_MT940 => 'MT940',
+            str_ends_with($format, '_csv') => 'CSV',
+            str_ends_with($format, '_pdf') => 'PDF',
+            default => $format !== '' ? strtoupper($format) : '—',
+        };
+    }
+
+    /**
+     * Bank zaszyty w formacie importu. MT940 bierze bank z rachunku.
+     */
+    public function sourceBankName(): ?string
+    {
+        return match ($this->format) {
+            self::FORMAT_BPN_CSV, self::FORMAT_BPN_PDF => 'Banque Populaire',
+            self::FORMAT_QONTO_CSV, self::FORMAT_QONTO_PDF => 'Qonto',
+            self::FORMAT_SG_CSV, self::FORMAT_SG_PDF => 'Société Générale',
+            self::FORMAT_CA_PDF => 'Credit Agricole',
+            self::FORMAT_MBANK_PDF => 'mBank',
+            self::FORMAT_WISE_PDF => 'Wise',
+            self::FORMAT_BNP_PDF => 'BNP Paribas',
+            self::FORMAT_REVOLUT_PDF => 'Revolut',
+            default => null,
         };
     }
 

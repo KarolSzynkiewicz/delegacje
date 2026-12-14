@@ -176,6 +176,33 @@
         </div>
     </div>
 
+    {{-- Źródło: rodzaj pliku i bank --}}
+    <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'source'" data-bank-col-filter="source">
+        <button type="button" x-show="filterMode === 'all'" @click="openSource = !openSource" class="rp-filter-section__head">
+            <span><i class="bi bi-file-earmark-arrow-down me-1 opacity-75"></i>Źródło</span>
+            <i class="bi" :class="openSource ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+        <div class="rp-filter-section__body" x-show="filterMode === 'source' || (filterMode === 'all' && openSource)">
+            <div class="bank-yn" role="group" aria-label="Rodzaj pliku">
+                <div class="bank-yn__opts bank-yn__opts--start">
+                    <button type="button" class="bank-yn__opt {{ $sourceKindFilter === '' ? 'is-on' : '' }}" wire:click="$set('sourceKindFilter', '')">Wszystkie</button>
+                    @foreach($sourceKindOptions as $key => $label)
+                        <button type="button" class="bank-yn__opt {{ $sourceKindFilter === $key ? 'is-on' : '' }}" wire:click="$set('sourceKindFilter', @js($key))">{{ $label }}</button>
+                    @endforeach
+                </div>
+            </div>
+            <label class="bank-filter-field">
+                <span class="rp-filter-hint">Bank</span>
+                <select wire:model.live="sourceBankFilter" class="form-select form-select-sm" aria-label="Bank źródła">
+                    <option value="">Wszystkie</option>
+                    @foreach($sourceBankOptions as $code => $label)
+                        <option value="{{ $code }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </div>
+    </div>
+
     {{-- Typ operacji z wyciągu --}}
     <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'type'" data-bank-col-filter="type">
         <button type="button" x-show="filterMode === 'all'" @click="openType = !openType" class="rp-filter-section__head">
