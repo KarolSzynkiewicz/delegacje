@@ -55,6 +55,7 @@
                     type="button"
                     class="bank-doc-ico__x"
                     wire:click="{{ $removeAction }}"
+                    wire:confirm="Usunąć plik FV z tej transakcji?"
                     wire:loading.attr="disabled"
                     wire:target="{{ $removeAction }}"
                     title="Usuń fakturę"

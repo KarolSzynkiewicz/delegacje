@@ -20,6 +20,7 @@
                 type="button"
                 class="cr-invoice__remove"
                 wire:click="removeInvoice({{ $id }})"
+                wire:confirm="Usunąć plik FV?"
                 wire:loading.attr="disabled"
                 wire:target="removeInvoice({{ $id }})"
                 title="Usuń fakturę"
