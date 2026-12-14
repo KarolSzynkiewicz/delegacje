@@ -99,6 +99,18 @@ class BankTransactionsTable extends Component
     #[Url(except: '')]
     public string $currencyFilter = '';
 
+    /** Fraza w tytule operacji (kolumna Nazwa). */
+    #[Url(as: 'title', except: '')]
+    public string $titleFilter = '';
+
+    /** Fraza w nazwie, IBAN albo BIC drugiej strony. */
+    #[Url(as: 'party', except: '')]
+    public string $counterpartyFilter = '';
+
+    /** Krótki typ z wyciągu: card, sepa, sepa_instant, fx, transfer. */
+    #[Url(as: 'type', except: '')]
+    public string $typeFilter = '';
+
     #[Url(except: '')]
     public string $categoryGroupFilter = '';
 
@@ -416,6 +428,9 @@ class BankTransactionsTable extends Component
             'amountMin',
             'amountMax',
             'currencyFilter',
+            'titleFilter',
+            'counterpartyFilter',
+            'typeFilter',
             'categoryGroupFilter',
             'categoryFilter',
             'irrelevantFilter',
@@ -448,6 +463,9 @@ class BankTransactionsTable extends Component
         $fields = match ($mode) {
             'amount', 'side', 'currency' => ['sideFilter', 'amountMin', 'amountMax', 'currencyFilter'],
             'name', 'account' => ['companyFilter', 'accountFilter'],
+            'title' => ['titleFilter'],
+            'counterparty' => ['counterpartyFilter'],
+            'type' => ['typeFilter'],
             'category' => ['categoryGroupFilter', 'categoryFilter', 'classificationFilter'],
             'irrelevant' => ['irrelevantFilter'],
             'invoice_file' => ['invoiceFileFilter'],
@@ -506,6 +524,15 @@ class BankTransactionsTable extends Component
         if ($this->currencyFilter !== '') {
             $keys[] = 'currency';
         }
+        if ($this->titleFilter !== '') {
+            $keys[] = 'title';
+        }
+        if ($this->counterpartyFilter !== '') {
+            $keys[] = 'counterparty';
+        }
+        if ($this->typeFilter !== '') {
+            $keys[] = 'type';
+        }
         if ($this->categoryGroupFilter !== '') {
             $keys[] = 'category_group';
         }
@@ -547,6 +574,9 @@ class BankTransactionsTable extends Component
         return match ($column) {
             'amount', 'side', 'currency' => ['side', 'amount_min', 'amount_max', 'currency'],
             'name', 'account' => ['company', 'account'],
+            'title' => ['title'],
+            'counterparty' => ['counterparty'],
+            'type' => ['type'],
             'category' => ['category_group', 'category', 'classification'],
             'irrelevant' => ['irrelevant'],
             'invoice_file' => ['invoice_file'],
@@ -1194,6 +1224,9 @@ class BankTransactionsTable extends Component
                 'amount' => $this->columnHasActiveFilters('amount'),
                 'currency' => $this->columnHasActiveFilters('currency'),
                 'name' => $this->columnHasActiveFilters('name'),
+                'title' => $this->columnHasActiveFilters('title'),
+                'counterparty' => $this->columnHasActiveFilters('counterparty'),
+                'type' => $this->columnHasActiveFilters('type'),
                 'category' => $this->columnHasActiveFilters('category'),
                 'irrelevant' => $this->columnHasActiveFilters('irrelevant'),
                 'docs' => $this->columnHasActiveFilters('docs'),
@@ -1203,6 +1236,7 @@ class BankTransactionsTable extends Component
                 'cost' => $this->columnHasActiveFilters('cost'),
             ],
             'canUpdate' => $canUpdate,
+            'typeFilterOptions' => $this->typeFilterOptions(),
             'pickerSelectedCategory' => $this->pickerSelectedCategory(),
             'pickerSelectedConcernableId' => $this->pickerSelectedConcernableId(),
             'pickerSelectedConcernableType' => $this->pickerSelectedConcernableType(),
@@ -1759,6 +1793,30 @@ class BankTransactionsTable extends Component
                 $q->whereYear('value_date', $year)->whereMonth('value_date', $month);
             })
             ->when($this->currencyFilter !== '', fn (Builder $q) => $q->where('currency', $this->currencyFilter))
+            ->when($this->titleFilter !== '', function (Builder $q) {
+                $term = '%'.trim($this->titleFilter).'%';
+                $q->where(function (Builder $inner) use ($term) {
+                    $inner->where('title', 'like', $term)
+                        ->orWhere('information', 'like', $term)
+                        ->orWhere('raw_86', 'like', $term)
+                        ->orWhereHas('splits', fn (Builder $s) => $s->where('name', 'like', $term));
+                });
+            })
+            ->when($this->counterpartyFilter !== '', function (Builder $q) {
+                $raw = trim($this->counterpartyFilter);
+                $term = '%'.$raw.'%';
+                $compact = '%'.preg_replace('/\s+/', '', $raw).'%';
+                $q->where(function (Builder $inner) use ($term, $compact) {
+                    $inner->where('counterparty_name', 'like', $term)
+                        ->orWhere('counterparty_iban', 'like', $compact)
+                        ->orWhere('counterparty_bic', 'like', $term)
+                        ->orWhere('information', 'like', $term)
+                        ->orWhere('raw_86', 'like', $term);
+                });
+            })
+            ->when(array_key_exists($this->typeFilter, $this->typeFilterOptions()), function (Builder $q) {
+                $this->applyTypeFilter($q, $this->typeFilter);
+            })
             ->when($this->categoryGroupFilter !== '', function (Builder $q) {
                 $leaves = array_keys(CostTaxonomy::leavesForGroup($this->categoryGroupFilter));
                 $q->whereIn('category', $leaves);
@@ -1811,6 +1869,66 @@ class BankTransactionsTable extends Component
                         ->orWhereHas('splits', fn (Builder $s) => $s->where('notes', 'like', $term));
                 });
             });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function typeFilterOptions(): array
+    {
+        return [
+            'card' => 'Karta',
+            'sepa' => 'SEPA',
+            'sepa_instant' => 'SEPA Instant',
+            'fx' => 'FX',
+            'transfer' => 'Przelew',
+        ];
+    }
+
+    private function applyTypeFilter(Builder $q, string $type): void
+    {
+        $q->where(function (Builder $inner) use ($type) {
+            $text = function (Builder $w, string $needle): void {
+                $like = '%'.$needle.'%';
+                $w->orWhere('information', 'like', $like)
+                    ->orWhere('raw_86', 'like', $like);
+            };
+
+            match ($type) {
+                'card' => $inner->where(function (Builder $w) use ($text) {
+                    $w->where('transaction_type', 'like', '%052%');
+                    $text($w, 'KART');
+                }),
+                'sepa_instant' => $inner->where(function (Builder $w) use ($text) {
+                    $w->where('transaction_type', 'like', '%T78%')
+                        ->orWhere('transaction_type', 'like', '%078%');
+                    $text($w, 'SEPA INST');
+                }),
+                'sepa' => $inner->where(function (Builder $w) use ($text) {
+                    $w->where('transaction_type', 'like', '%S53%')
+                        ->orWhere('transaction_type', 'like', '%T53%')
+                        ->orWhere('transaction_type', 'like', '%053%');
+                    $text($w, 'SEPA');
+                })->where(function (Builder $w) {
+                    $w->where(function (Builder $n) {
+                        $n->whereNull('information')->orWhere('information', 'not like', '%SEPA INST%');
+                    })->where(function (Builder $n) {
+                        $n->whereNull('raw_86')->orWhere('raw_86', 'not like', '%SEPA INST%');
+                    })->where(function (Builder $n) {
+                        $n->whereNull('transaction_type')->orWhere('transaction_type', 'not like', '%T78%');
+                    });
+                }),
+                'fx' => $inner->where(function (Builder $w) use ($text) {
+                    $w->where('transaction_type', 'like', '%140%');
+                    $text($w, 'FX');
+                }),
+                'transfer' => $inner->where(function (Builder $w) {
+                    $w->where('transaction_type', 'like', '%TRF%')
+                        ->orWhere('transaction_type', 'like', '%NTRF%');
+                }),
+                default => $inner->whereRaw('0 = 1'),
+            };
+        });
     }
 
     private function whereHasInvoiceFile(Builder $q, bool $present): void

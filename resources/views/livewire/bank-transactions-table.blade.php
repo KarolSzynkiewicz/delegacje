@@ -14,6 +14,9 @@
         openBank: true,
         openCurrency: false,
         openName: false,
+        openTitle: false,
+        openParty: false,
+        openType: true,
         openClassification: false,
         openIrrelevant: false,
         openDocs: false,
@@ -22,6 +25,9 @@
             amount: 'Kwota i waluta',
             currency: 'Kwota i waluta',
             name: 'Nazwa / rachunek',
+            title: 'Nazwa',
+            counterparty: 'Kontrahent',
+            type: 'Typ operacji',
             category: 'Kategoria',
             irrelevant: 'Istotność',
             docs: 'Faktury / uzasadnienie',
@@ -494,6 +500,15 @@
             @if($currencyFilter !== '')
                 <x-data-table-filter-chip label="Waluta: {{ $currencyFilter }}" wire:click="$set('currencyFilter', '')" />
             @endif
+            @if($typeFilter !== '')
+                <x-data-table-filter-chip label="Typ: {{ $typeFilterOptions[$typeFilter] ?? $typeFilter }}" wire:click="$set('typeFilter', '')" />
+            @endif
+            @if($counterpartyFilter !== '')
+                <x-data-table-filter-chip label="Kontrahent: {{ $counterpartyFilter }}" wire:click="$set('counterpartyFilter', '')" />
+            @endif
+            @if($titleFilter !== '')
+                <x-data-table-filter-chip label="Nazwa: {{ $titleFilter }}" wire:click="$set('titleFilter', '')" />
+            @endif
             @if($invoiceFileFilter !== '')
                 <x-data-table-filter-chip label="Plik FV: {{ $invoiceFileFilter === 'yes' ? 'jest' : 'brak' }}" wire:click="$set('invoiceFileFilter', '')" />
             @endif
@@ -594,13 +609,40 @@
                                 <span class="bank-col-label bank-col-label--static">Rachunek</span>
                             </div>
                             <div class="bank-col-head">
-                                <span class="bank-col-label bank-col-label--static">Typ</span>
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['type'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['type'] ? 'Filtr typu aktywny' : 'Filtruj typ operacji' }}"
+                                    aria-label="Filtruj typ operacji"
+                                    @click.stop="openColFilter($el, 'type')"
+                                >
+                                    Typ
+                                    <i class="bi bi-funnel{{ $colFiltered['type'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
                             </div>
                             <div class="bank-col-head">
-                                <span class="bank-col-label bank-col-label--static">Kontrahent</span>
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['counterparty'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['counterparty'] ? 'Filtr kontrahenta aktywny' : 'Filtruj kontrahenta' }}"
+                                    aria-label="Filtruj kontrahenta"
+                                    @click.stop="openColFilter($el, 'counterparty')"
+                                >
+                                    Kontrahent
+                                    <i class="bi bi-funnel{{ $colFiltered['counterparty'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
                             </div>
                             <div class="bank-col-head">
-                                <span class="bank-col-label bank-col-label--static">Nazwa</span>
+                                <button
+                                    type="button"
+                                    class="bank-col-label bank-col-filter {{ $colFiltered['title'] ? 'is-on' : '' }}"
+                                    title="{{ $colFiltered['title'] ? 'Filtr nazwy aktywny' : 'Filtruj nazwę' }}"
+                                    aria-label="Filtruj nazwę"
+                                    @click.stop="openColFilter($el, 'title')"
+                                >
+                                    Nazwa
+                                    <i class="bi bi-funnel{{ $colFiltered['title'] ? '-fill' : '' }}" aria-hidden="true"></i>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1249,6 +1291,7 @@
             text-transform: uppercase; color: var(--text-muted); flex-shrink: 0;
         }
         .bank-yn__opts { display: inline-flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
+        .bank-yn__opts--start { display: flex; width: 100%; justify-content: flex-start; }
         .bank-yn__opt {
             appearance: none; border: 1px solid rgba(255,255,255,0.1);
             background: rgba(255,255,255,0.03); color: var(--text-muted);

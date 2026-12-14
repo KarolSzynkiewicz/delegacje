@@ -92,4 +92,28 @@ class BankTransactionsFiltersUxTest extends TestCase
         $this->assertNull($table->detailId);
         $this->assertSame('D', $table->sideFilter);
     }
+
+    public function test_title_party_and_type_filters_are_column_scoped(): void
+    {
+        $table = new BankTransactionsTable;
+        $table->titleFilter = 'faktura';
+        $table->counterpartyFilter = 'PL12';
+        $table->typeFilter = 'card';
+        $table->companyFilter = '4';
+
+        $this->assertTrue($table->columnHasActiveFilters('title'));
+        $this->assertTrue($table->columnHasActiveFilters('counterparty'));
+        $this->assertTrue($table->columnHasActiveFilters('type'));
+        $this->assertSame(['title'], $table->columnFilterChipKeys('title'));
+
+        $table->clearColumnFilter('title');
+        $this->assertSame('', $table->titleFilter);
+        $this->assertSame('PL12', $table->counterpartyFilter);
+        $this->assertSame('card', $table->typeFilter);
+        $this->assertSame('4', $table->companyFilter);
+
+        $table->clearColumnFilter('type');
+        $this->assertSame('', $table->typeFilter);
+        $this->assertSame('PL12', $table->counterpartyFilter);
+    }
 }

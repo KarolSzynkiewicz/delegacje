@@ -176,6 +176,62 @@
         </div>
     </div>
 
+    {{-- Typ operacji z wyciągu --}}
+    <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'type'" data-bank-col-filter="type">
+        <button type="button" x-show="filterMode === 'all'" @click="openType = !openType" class="rp-filter-section__head">
+            <span><i class="bi bi-signpost-split me-1 opacity-75"></i>Typ operacji</span>
+            <i class="bi" :class="openType ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+        <div class="rp-filter-section__body" x-show="filterMode === 'type' || (filterMode === 'all' && openType)">
+            <div class="bank-yn" role="group" aria-label="Typ operacji">
+                <div class="bank-yn__opts bank-yn__opts--start">
+                    <button type="button" class="bank-yn__opt {{ $typeFilter === '' ? 'is-on' : '' }}" wire:click="$set('typeFilter', '')">Wszystkie</button>
+                    @foreach($typeFilterOptions as $key => $label)
+                        <button type="button" class="bank-yn__opt {{ $typeFilter === $key ? 'is-on' : '' }}" wire:click="$set('typeFilter', @js($key))">{{ $label }}</button>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Kontrahent z wyciągu --}}
+    <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'counterparty'" data-bank-col-filter="counterparty">
+        <button type="button" x-show="filterMode === 'all'" @click="openParty = !openParty" class="rp-filter-section__head">
+            <span><i class="bi bi-person me-1 opacity-75"></i>Kontrahent</span>
+            <i class="bi" :class="openParty ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+        <div class="rp-filter-section__body" x-show="filterMode === 'counterparty' || (filterMode === 'all' && openParty)">
+            <label class="bank-yn-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="counterpartyFilter"
+                    placeholder="Nazwa, IBAN albo BIC…"
+                    aria-label="Szukaj kontrahenta"
+                >
+            </label>
+        </div>
+    </div>
+
+    {{-- Nazwa operacji --}}
+    <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'title'" data-bank-col-filter="title">
+        <button type="button" x-show="filterMode === 'all'" @click="openTitle = !openTitle" class="rp-filter-section__head">
+            <span><i class="bi bi-card-text me-1 opacity-75"></i>Nazwa</span>
+            <i class="bi" :class="openTitle ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+        <div class="rp-filter-section__body" x-show="filterMode === 'title' || (filterMode === 'all' && openTitle)">
+            <label class="bank-yn-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="titleFilter"
+                    placeholder="Tytuł z wyciągu…"
+                    aria-label="Szukaj nazwy operacji"
+                >
+            </label>
+        </div>
+    </div>
+
     {{-- Kategoria --}}
     <div class="rp-filter-section" x-show="filterMode === 'all' || filterMode === 'category'" data-bank-col-filter="category">
         <button type="button" x-show="filterMode === 'all'" @click="openClassification = !openClassification" class="rp-filter-section__head">
