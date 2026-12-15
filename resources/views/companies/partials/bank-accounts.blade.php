@@ -77,7 +77,7 @@
                     </div>
                     <div class="font-mono small mt-1">{{ $account->iban ?: $account->account_identification }}</div>
                     <div class="small text-muted mt-1">
-                        {{ $account->bankLabel() ?: 'Bank?' }}
+                        {{ $account->resolvedBankLabel() ?: 'Bank?' }}
                         · {{ $account->currency }}
                         @if($account->bic) · BIC {{ $account->bic }}@endif
                     </div>
@@ -103,7 +103,7 @@
                                 <select name="bank_code" class="form-select form-select-sm">
                                     <option value="">— auto z IBAN —</option>
                                     @foreach($bankCodeOptions as $code => $label)
-                                        <option value="{{ $code }}" @selected(($editingThis ? old('bank_code') : $account->bank_code) === $code)>{{ $label }}</option>
+                                        <option value="{{ $code }}" @selected(($editingThis ? old('bank_code') : ($account->bank_code ?: $account->resolvedBankCode())) === $code)>{{ $label }}</option>
                                     @endforeach
                                 </select>
                             </div>

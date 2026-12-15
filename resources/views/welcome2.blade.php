@@ -6,6 +6,30 @@
 
     <div class="container-fluid">
 
+        <div class="mb-5 pb-4 border-bottom border-secondary border-opacity-25" id="banki">
+            <h3 class="mb-1">Znaki banków</h3>
+            <p class="text-muted small mb-4">
+                Te same ikony co w kolumnie Źródło na liście operacji. Duży podgląd i rozmiar wiersza.
+            </p>
+            <div class="row g-3">
+                @foreach(\App\Models\BankAccount::bankCodeOptions() as $bankCode => $bankLabel)
+                    @if($bankCode === 'other')
+                        @continue
+                    @endif
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <x-ui.card class="h-100 text-center px-2">
+                            <div class="d-flex justify-content-center align-items-end gap-3 mb-2" style="min-height:64px">
+                                <x-bank-mark :code="$bankCode" :size="48" />
+                                <x-bank-mark :code="$bankCode" />
+                            </div>
+                            <div class="fw-semibold small">{{ $bankLabel }}</div>
+                            <code class="text-muted" style="font-size: .75rem">{{ $bankCode }}</code>
+                        </x-ui.card>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
         {{-- ══════════════════════════════════════════════════════════════
              ⏱ Logo systemu — warianty do wyboru + ekran inicjalizacji
              ══════════════════════════════════════════════════════════════ --}}

@@ -2,7 +2,7 @@
     $isSplitDoc = isset($split);
     $doc = $isSplitDoc ? $split : $transaction;
     $docId = $doc->id;
-    $showNote = $showNote ?? true;
+    $onParent = ! $isSplitDoc && $transaction->isSplit();
     $canEdit = $canUpdate ?? false;
     $noteValue = $isSplitDoc
         ? (string) ($splitRows[$docId]['notes'] ?? ($split->notes ?? ''))
@@ -34,8 +34,15 @@
 
 <div
     class="bank-doc-icons"
-    wire:key="bank-doc-icons-{{ $isSplitDoc ? 's' : 't' }}{{ $docId }}-{{ $doc->invoice_path ? '1' : '0' }}-{{ $ksefLinks->count() }}"
-    x-data="{ noteOpen: false, ksefOpen: false }"
+    wire:key="bank-doc-icons-{{ $layout ?? 'table' }}-{{ $isSplitDoc ? 's' : 't' }}{{ $docId }}-{{ $doc->invoice_path ? '1' : '0' }}-{{ $ksefLinks->count() }}"
+    x-data="{
+        noteOpen: false, ksefOpen: false,
+        openNote() {
+            this.ksefOpen = false;
+            this.noteOpen = true;
+            this.$nextTick(() => this.$refs.note?.focus());
+        }
+    }"
     @click.outside="ksefOpen = false"
 >
     <span class="bank-doc-ico-wrap">
@@ -62,6 +69,10 @@
                     aria-label="Usuń fakturę"
                 >×</button>
             @endif
+        @elseif($onParent)
+            <span class="bank-doc-ico is-inherited" title="Pliki FV dodajesz na podpozycjach">
+                <i class="bi bi-diagram-2" aria-hidden="true"></i> FV
+            </span>
         @elseif($canEdit)
             <label class="bank-doc-ico" title="Dodaj plik FV">
                 <input
@@ -160,18 +171,23 @@
         </span>
     @endif
 
-    @if($showNote)
+    @if($canEdit || $hasNote)
         <button
             type="button"
             @class(['bank-doc-ico', 'bank-doc-ico--note', 'is-on' => $hasNote])
             title="{{ $hasNote ? $noteValue : 'Uzasadnienie' }}"
-            @click="ksefOpen = false; noteOpen = true; $nextTick(() => $refs.note?.focus())"
+            @click="openNote()"
             :aria-expanded="noteOpen.toString()"
             aria-label="{{ $hasNote ? 'Pokaż uzasadnienie' : 'Dodaj uzasadnienie' }}"
-            @disabled(! $canEdit && ! $hasNote)
         >
             <i class="bi bi-chat-left-text{{ $hasNote ? '-fill' : '' }}" aria-hidden="true"></i>
         </button>
+        @if($hasNote)
+            <button type="button" class="bank-note-preview" @click="openNote()"
+                    title="{{ $noteValue }}" aria-haspopup="dialog">
+                {{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish($noteValue), 120, '…') }}
+            </button>
+        @endif
         <template x-teleport="body">
             <div x-show="noteOpen" x-cloak @keydown.escape.window="noteOpen = false">
                 <div class="bank-note-modal">

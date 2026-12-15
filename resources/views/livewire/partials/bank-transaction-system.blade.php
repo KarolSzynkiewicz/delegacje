@@ -14,7 +14,7 @@
     $canEdit = $canUpdate ?? false;
 @endphp
 
-<div class="bank-ctx" wire:key="{{ $wireKey }}">
+<div class="bank-ctx" wire:key="{{ $layout ?? 'table' }}-{{ $wireKey }}">
     @foreach($sysLinks as $link)
         @php
             $entry = $link->costEntry;

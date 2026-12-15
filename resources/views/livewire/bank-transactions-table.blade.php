@@ -540,29 +540,26 @@
                 <th class="bank-zone bank-zone--bank bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
-                        <span class="bank-zone-head__title">Bank — co się stało</span>
-                        <span class="bank-zone-head__hint">tylko odczyt</span>
+                        <i class="bi bi-bank" aria-hidden="true"></i> Bank
                     </div>
                 </th>
                 <th class="bank-zone bank-zone--sys bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
-                        <span class="bank-zone-head__title">Kontekst</span>
-                        <span class="bank-zone-head__hint">z systemu</span>
+                        <i class="bi bi-link-45deg" aria-hidden="true"></i> Kontekst
                     </div>
                 </th>
                 <th class="bank-zone bank-zone--pnl bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
-                        <span class="bank-zone-head__title">Klasyfikacja — dashboard</span>
-                        <span class="bank-zone-head__hint">tu edytujesz</span>
+                        <i class="bi bi-tags" aria-hidden="true"></i> Klasyfikacja
+                        <span class="bank-zone-head__hint">P&amp;L</span>
                     </div>
                 </th>
                 <th class="bank-zone bank-zone--docs bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
-                        <span class="bank-zone-head__title">Faktury</span>
-                        <span class="bank-zone-head__hint">tu edytujesz</span>
+                        <i class="bi bi-receipt" aria-hidden="true"></i> Faktury
                     </div>
                 </th>
             </tr>
@@ -593,7 +590,7 @@
                                 </button>
                                 <button
                                     type="button"
-                                    class="bank-col-filter {{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'is-on' : '' }}"
+                                    class="bank-col-label bank-col-filter {{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'is-on' : '' }}"
                                     title="{{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'Filtr kwoty lub waluty aktywny' : 'Filtruj kwotę i walutę' }}"
                                     aria-label="Filtruj kwotę i walutę"
                                     @click.stop="openColFilter($el, 'amount')"
@@ -609,12 +606,9 @@
                                     aria-label="Filtruj spółkę i rachunek"
                                     @click.stop="openColFilter($el, 'name')"
                                 >
-                                    Spółka
+                                    Spółka<span class="bank-account-header"> / rachunek</span>
                                     <i class="bi bi-funnel{{ $colFiltered['name'] ? '-fill' : '' }}" aria-hidden="true"></i>
                                 </button>
-                            </div>
-                            <div class="bank-col-head">
-                                <span class="bank-col-label bank-col-label--static">Rachunek</span>
                             </div>
                             <div class="bank-col-head">
                                 <button
@@ -678,7 +672,7 @@
                                 aria-label="Filtruj rejestr kosztów"
                                 @click.stop="openColFilter($el, 'cost')"
                             >
-                                Rejestr
+                                Rejestr kosztów
                                 <i class="bi bi-funnel{{ $colFiltered['cost'] ? '-fill' : '' }}" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -729,7 +723,7 @@
                                 aria-label="Filtruj dokumenty"
                                 @click.stop="openColFilter($el, 'docs')"
                             >
-                                Dokumenty
+                                FV, KSeF i notatki
                                 <i class="bi bi-funnel{{ $colFiltered['docs'] ? '-fill' : '' }}" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -752,6 +746,7 @@
         <x-slot:cards>
             @foreach($transactions as $transaction)
                 @include('livewire.partials.bank-transaction-row-card', [
+                    'layout' => 'card',
                     'transaction' => $transaction,
                     'canUpdate' => $canUpdate,
                     'categoryGroupOptions' => $categoryGroupOptions,
@@ -1042,8 +1037,17 @@
         }
 
         /* 4-strefowy grid — bez poziomego scrolla */
-        .dt-table-card:has(.bank-ops-table) .table-responsive { overflow-x: visible; }
-        .bank-ops-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+        .dt-table-card:has(.bank-ops-table) { padding: 0.55rem !important; }
+        .dt-table-card:has(.bank-ops-table) .table-responsive {
+            overflow: visible;
+            container: operations / inline-size;
+        }
+        .bank-ops-table, .bank-ops-table > thead, .bank-ops-table > tbody { display: block; width: 100%; }
+        .bank-ops-table {
+            --bank-date-width: 46px;
+            --bank-amount-width: clamp(8.6rem, 10.8cqi, 11.25rem);
+            --bank-gutter: clamp(5px, .6cqi, 12px);
+        }
         .bank-ops-ux .bank-quiet-btn {
             background: rgba(255, 255, 255, 0.03) !important;
             border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -1193,7 +1197,7 @@
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1.85fr) minmax(8rem, 0.42fr) minmax(0, 0.95fr) minmax(10.5rem, 0.42fr);
+            grid-template-columns: minmax(0, 1fr) clamp(8.25rem, 12cqi, 14rem) clamp(16rem, 21cqi, 23rem) clamp(11rem, 13cqi, 16rem);
             align-items: stretch;
         }
         .bank-ops-table > thead > tr.bank-ops-head > th,
@@ -1215,88 +1219,53 @@
         .bank-ops-table > tbody > tr.bank-ops-row:focus-within {
             z-index: 8;
         }
-        .bank-zone {
-            position: relative;
-            min-height: 100%;
-            border-left: 2px solid transparent;
-        }
+        .bank-zone--bank { --zone: 96, 165, 250; --zone-ink: #bfdbfe; }
+        .bank-zone--sys { --zone: 129, 140, 248; --zone-ink: #c7d2fe; }
+        .bank-zone--pnl { --zone: 245, 158, 11; --zone-ink: #fcd88a; }
+        .bank-zone--docs { --zone: 168, 85, 247; --zone-ink: #e9d5ff; }
         .bank-zone__fade {
             position: absolute; inset: 0; pointer-events: none;
-            opacity: 0.9;
+            background: linear-gradient(90deg, rgba(var(--zone), .075), rgba(var(--zone), .015));
+            border-left: 1px solid rgba(var(--zone), .17);
         }
         .bank-zone__body {
             position: relative; z-index: 1;
-            padding: 0.35rem 0.55rem 0.35rem 0.6rem;
+            padding: .42rem .55rem;
             min-width: 0;
-            min-height: 0;
-            max-height: none;
+            height: 100%;
             display: flex;
             align-items: center;
         }
-        .bank-ops-table > tbody > tr.bank-ops-row:not(.bank-ops-row--child):not(.bank-ops-row--split-foot) {
-            min-height: 0;
+        .bank-zone--group .bank-zone__fade {
+            background: linear-gradient(105deg, rgba(var(--zone), .21), rgba(var(--zone), .08));
+            border-top: 2px solid rgba(var(--zone), .85);
+            border-bottom: 1px solid rgba(var(--zone), .22);
         }
-        .bank-ops-table > tbody > tr.bank-ops-row:not(.bank-ops-row--parent):not(.bank-ops-row--child):not(.bank-ops-row--split-foot) .bank-zone__body {
-            min-height: 64px;
-        }
-        .bank-zone--sys .bank-zone__body {
-            align-items: flex-start;
-            padding-top: 0.45rem;
-            padding-bottom: 0.45rem;
-        }
-        .bank-zone--bank { border-left-color: rgba(148, 163, 184, 0.55); }
-        .bank-zone--bank .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0));
-        }
-        .bank-zone--pnl { border-left-color: rgba(245, 158, 11, 0.7); }
-        .bank-zone--pnl .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0));
-        }
-        .bank-zone--docs { border-left-color: rgba(168, 85, 247, 0.65); }
-        .bank-zone--docs .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(168, 85, 247, 0.14), rgba(168, 85, 247, 0));
-        }
-        .bank-zone--docs .bank-zone-head__title { color: #d8b4fe; }
-        .bank-zone--sys { border-left-color: rgba(45, 212, 191, 0.65); }
-        .bank-zone--sys .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(45, 212, 191, 0.14), rgba(45, 212, 191, 0));
-        }
-        .bank-zone--head { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
-        .bank-ops-head--zones .bank-zone--head { border-bottom: 0 !important; }
-        .bank-ops-head--cols .bank-zone--head { border-top: 1px solid rgba(255, 255, 255, 0.04); }
+        .bank-zone--group:first-child .bank-zone__fade { border-top-left-radius: 12px; }
+        .bank-zone--group:last-child .bank-zone__fade { border-top-right-radius: 12px; }
         .bank-zone-head {
-            display: flex; align-items: baseline; justify-content: space-between; gap: 0.55rem;
-            padding: 0.35rem 0.65rem 0.2rem 0.7rem;
-            width: 100%;
+            position: relative;
+            display: flex; align-items: center; gap: .5rem;
+            min-height: 42px; padding: .55rem .75rem;
+            font-size: .92rem; font-weight: 700; letter-spacing: -.015em;
+            text-transform: none; color: var(--zone-ink);
         }
-        .bank-zone-head__title {
-            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em;
-            text-transform: uppercase; color: var(--text-main);
-            min-width: 0;
-        }
+        .bank-zone-head i { font-size: 1rem; }
         .bank-zone-head__hint {
-            flex-shrink: 0;
-            font-size: 0.6rem; font-weight: 600; letter-spacing: 0.05em;
-            text-transform: uppercase; color: var(--text-muted);
-            white-space: nowrap;
+            font-size: .64rem; letter-spacing: .04em; margin-left: auto;
+            border: 1px solid rgba(var(--zone), .35); padding: .05rem .35rem; border-radius: 5px;
         }
-        .bank-zone--pnl .bank-zone-head__title { color: #fbbf24; }
-        .bank-zone--sys .bank-zone-head__title { color: #5eead4; }
-        .bank-zone--head .bank-zone__body { min-height: 0; padding: 0; }
+        .bank-ops-head--cols { border-bottom: 1px solid var(--glass-border); }
         .bank-zone__body--cols {
-            padding: 0.15rem 0.55rem 0.4rem 0.7rem !important;
-            min-height: 0 !important;
+            min-height: 34px;
+            padding-block: .25rem;
         }
         .bank-col-head-grid { align-items: center; }
         .bank-col-head {
             display: inline-flex; align-items: center; gap: 0.15rem; flex-wrap: wrap; min-width: 0;
         }
         .bank-col-head--amount {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            column-gap: 0.2rem;
-            align-items: center;
-            width: 100%;
+            justify-content: center;
         }
         .bank-col-head--docs {
             display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem;
@@ -1346,9 +1315,9 @@
         .bank-col-sort,
         .bank-col-label {
             appearance: none; border: 0; background: transparent;
-            color: var(--text-muted); font-size: 0.62rem; font-weight: 650;
-            padding: 0.12rem 0.28rem; border-radius: 6px; cursor: pointer;
-            letter-spacing: 0.03em; text-transform: uppercase;
+            color: #a9b6cb; font-size: .68rem; font-weight: 600;
+            padding: .3rem .15rem; border-radius: 5px; cursor: pointer;
+            letter-spacing: .005em; text-transform: none; white-space: nowrap;
             display: inline-flex; align-items: center; gap: 0.15rem;
             line-height: 1.2;
         }
@@ -1372,12 +1341,13 @@
 
         .bank-bank-grid {
             display: grid;
-            grid-template-columns: 4.6rem minmax(8.2rem, 9.6rem) minmax(3.8rem, 0.38fr) minmax(4.8rem, 0.48fr) minmax(4.4rem, 0.4fr) minmax(4.4rem, 0.38fr) minmax(6.6rem, 0.75fr) minmax(0, 1fr);
-            gap: 8px;
+            grid-template-columns: var(--bank-date-width) var(--bank-amount-width) minmax(56px, 1fr) 54px minmax(44px, .55fr) minmax(80px, 1.12fr) minmax(0, 1.4fr);
+            gap: var(--bank-gutter);
             align-items: center;
             width: 100%;
             min-width: 0;
         }
+        .bank-account-info { min-width: 0; }
         .bank-bank-co,
         .bank-bank-acct {
             min-width: 0;
@@ -1387,10 +1357,15 @@
             font-size: 0.74rem;
             line-height: 1.2;
         }
-        .bank-bank-acct { font-size: 0.68rem; color: var(--text-muted); }
+        .bank-bank-acct { margin-top: .15rem; font-size: 0.65rem; color: var(--text-muted); }
         .bank-bank-type,
         .bank-bank-party,
-        .bank-bank-source { min-width: 0; overflow: hidden; }
+        .bank-bank-source {
+            min-width: 0; overflow: hidden;
+            display: flex; align-items: center;
+        }
+        .bank-bank-grid .bank-bank-source { justify-content: center; }
+        .bank-bank-party { flex-direction: column; align-items: stretch; }
         .bank-bank-type {
             display: inline-flex; align-items: center; gap: 0.28rem;
             max-width: 100%;
@@ -1401,17 +1376,11 @@
         .bank-bank-type span {
             min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        .bank-bank-source__bank,
-        .bank-bank-source__kind {
+        .bank-bank-source__bank {
             display: block;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
             line-height: 1.2;
-        }
-        .bank-bank-source__bank { font-size: 0.72rem; }
-        .bank-bank-source__kind {
-            margin-top: 0.06rem;
-            font-size: 0.62rem; font-weight: 650; letter-spacing: 0.04em;
-            text-transform: uppercase; color: var(--text-muted);
+            font-size: 0.72rem;
         }
         .bank-bank-party__name {
             font-size: 0.74rem; line-height: 1.2;
@@ -1423,18 +1392,16 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .bank-bank-party__dot { margin: 0 0.2rem; }
-        .bank-bank-date { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; min-width: 0; }
-        .bank-bank-date__val { font-size: 0.74rem; color: var(--text-muted); line-height: 1.2; }
         .bank-bank-amount {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 2.75rem 28px;
+            grid-template-columns: minmax(0, 1fr) 36px;
             column-gap: 0.35rem;
             align-items: center;
             width: 100%;
             min-width: 0;
         }
         .bank-bank-amount__val {
-            font-size: 0.88rem; line-height: 1.15; white-space: nowrap;
+            font-size: .84rem; line-height: 1.25; overflow-wrap: anywhere;
             text-align: right;
             font-variant-numeric: tabular-nums;
             min-width: 0;
@@ -1442,18 +1409,25 @@
         .bank-bank-amount__ccy {
             font-size: 0.68rem; color: var(--text-muted); font-weight: 500;
             letter-spacing: 0.02em;
-            width: 2.75rem;
-            text-align: left;
+            text-align: right;
             white-space: nowrap;
         }
         .bank-bank-amount__action {
-            width: 28px; height: 28px;
+            grid-column: 2; grid-row: 1 / 3;
+            height: 32px;
             display: inline-flex; align-items: center; justify-content: center;
             flex: 0 0 28px;
         }
         .bank-bank-title { position: relative; min-width: 0; }
         .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
-        .bank-title-input { width: 100%; font-size: 0.84rem; font-weight: 550; }
+        .bank-ops-ux .bank-title-input {
+            width: 100%; font-size: .77rem !important; font-weight: 550;
+            padding: .22rem .3rem !important; text-overflow: ellipsis;
+        }
+        .bank-ops-ux .bank-title-input:not(:hover, :focus, .is-invalid) {
+            border-color: transparent !important; background: transparent !important;
+        }
+        .bank-bank-title .bank-op-type { padding-left: .35rem; }
         .bank-op-type { margin-top: 0.08rem; font-size: 0.68rem; line-height: 1.2; }
         .bank-doc-checks {
             display: flex; flex-direction: column; gap: 0.4rem;
@@ -1476,15 +1450,27 @@
         }
         .bank-doc-icons {
             position: relative;
-            display: inline-flex;
+            display: flex;
+            width: 100%; min-width: 0;
             align-items: center;
             gap: 0.28rem;
             flex-wrap: wrap;
         }
+        .bank-note-preview {
+            flex: 0 0 100%; min-width: 0;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+            overflow: hidden; overflow-wrap: anywhere; white-space: normal;
+            text-align: left; padding: 0 0 0 .45rem;
+            border: 0; border-left: 2px solid rgba(192, 132, 252, .6);
+            background: none; color: #d6cee8; font-size: .72rem; line-height: 1.3;
+        }
+        .bank-note-preview:hover, .bank-note-preview:focus-visible {
+            color: #fff; border-color: #d8b4fe;
+        }
         .bank-doc-ico-wrap { position: relative; display: inline-flex; }
         .bank-doc-ico {
             display: inline-flex; align-items: center; justify-content: center; gap: 0.18rem;
-            height: 28px; padding: 0 0.42rem;
+            height: 28px; padding: 0 .32rem;
             border-radius: 8px;
             border: 1px solid rgba(255, 255, 255, 0.1);
             background: rgba(255, 255, 255, 0.03);
@@ -1494,6 +1480,7 @@
         }
         .bank-doc-ico i { font-size: 0.78rem; }
         .bank-doc-ico--note { width: 28px; padding: 0; }
+        .bank-doc-ico.is-inherited { cursor: help; border-style: dashed; }
         .bank-doc-ico.is-on {
             color: #e9d5ff;
             border-color: rgba(168, 85, 247, 0.55);
@@ -1651,29 +1638,29 @@
         }
 
         .bank-split-fork {
-            width: 26px; height: 26px; flex: 0 0 26px;
+            width: 28px; height: 28px;
             display: inline-flex; align-items: center; justify-content: center;
-            border: 1px solid #2dd4bf55;
+            border: 1px solid rgba(96, 165, 250, .3);
             border-radius: 8px;
             background: transparent;
-            color: #5eead4;
-            opacity: 0.45;
+            color: #93c5fd;
+            opacity: .8;
             padding: 0; line-height: 1;
             cursor: pointer;
             transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
         }
-        .bank-ops-row:hover .bank-split-fork {
+        .bank-ops-row:hover .bank-split-fork, .bank-split-fork:focus-visible {
             opacity: 1;
-            background: rgba(45, 212, 191, 0.1);
-            border-color: rgba(45, 212, 191, 0.55);
+            background: rgba(59, 130, 246, .16);
+            border-color: rgba(96, 165, 250, .55);
         }
         .bank-split-badge {
             display: inline-flex; align-items: center; gap: 0.15rem;
-            border: 1px solid rgba(45, 212, 191, 0.45);
-            background: rgba(45, 212, 191, 0.14);
-            color: #5eead4; border-radius: 999px;
+            border: 1px solid rgba(96, 165, 250, .45);
+            background: rgba(59, 130, 246, .16);
+            color: #bfdbfe; border-radius: 8px;
             font-size: 0.68rem; font-weight: 700;
-            padding: 0.15rem 0.35rem; line-height: 1.2;
+            padding: .2rem; min-height: 28px; line-height: 1.2;
             cursor: pointer; white-space: nowrap;
             max-width: 100%;
         }
@@ -1682,8 +1669,8 @@
 
         .bank-pnl-stack {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 52px minmax(4.6rem, auto);
-            gap: 12px;
+            grid-template-columns: minmax(0, 1fr) 46px 56px;
+            gap: 8px;
             align-items: center;
             width: 100%;
             min-width: 0;
@@ -1720,8 +1707,11 @@
         .bank-concern-line:hover { color: #93c5fd; }
         .bank-concern-line--readonly { cursor: default; }
         .bank-pnl-period, .bank-pnl-flag {
-            display: flex; align-items: center; justify-content: flex-start; min-width: 0;
+            display: flex; align-items: center; justify-content: center; min-width: 0;
         }
+        .bank-pnl-stack .bank-col-head:not(:first-child) { justify-content: center; }
+        .bank-ops-row--parent .bank-pnl-cat { grid-column: span 2; }
+        .bank-ops-row--parent .bank-pnl-period { display: none; }
         .bank-cal { position: relative; }
         .bank-cal__leaf {
             width: 46px; height: 52px; padding: 0; border: 0; border-radius: 8px;
@@ -1731,16 +1721,23 @@
             box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
         }
         .bank-cal__leaf:disabled { cursor: default; }
-        .bank-cal__leaf:hover:not(:disabled) { transform: translateY(-1px); }
+        button.bank-cal__leaf:hover:not(:disabled) { transform: translateY(-1px); }
         .bank-cal__year {
             height: 16px; line-height: 16px;
             background: #e11d48; color: #fff;
+            text-align: center;
             font-size: 0.58rem; font-weight: 700; letter-spacing: 0.03em;
         }
         .bank-cal__month {
             flex: 1; display: flex; align-items: center; justify-content: center;
             color: #0f172a; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.01em;
         }
+        .bank-operation-date.bank-cal__leaf {
+            width: 40px; height: 46px; flex-shrink: 0; cursor: default;
+            justify-self: center; background: #edf4ff;
+        }
+        .bank-operation-date .bank-cal__year { background: #2563ce; text-transform: uppercase; letter-spacing: .08em; }
+        .bank-operation-date .bank-cal__month { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
         .bank-cal-modal {
             position: fixed; inset: 0; z-index: 1200;
             display: flex; align-items: center; justify-content: center;
@@ -1868,15 +1865,15 @@
         .bank-ctx-card {
             padding: 0.35rem 0.55rem;
             border-radius: 10px;
-            border: 1px solid rgba(45, 212, 191, 0.28);
-            background: rgba(45, 212, 191, 0.08);
+            border: 1px solid rgba(129, 140, 248, .28);
+            background: rgba(129, 140, 248, .08);
             min-width: 0;
             width: 100%;
         }
         .bank-ctx-card__tag {
             min-width: 0; flex: 1 1 auto;
             font-size: 0.58rem; font-weight: 700; letter-spacing: 0.06em;
-            text-transform: uppercase; color: #5eead4;
+            text-transform: uppercase; color: #c7d2fe;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .bank-ctx-card__title {
@@ -1884,7 +1881,7 @@
             font-size: 0.8rem; font-weight: 600; color: var(--text-main);
             text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        a.bank-ctx-card__title:hover { color: #99f6e4; }
+        a.bank-ctx-card__title:hover { color: #e0e7ff; }
         .bank-ctx-card__meta {
             margin-top: 0.12rem; font-size: 0.68rem; color: var(--text-muted);
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1901,11 +1898,13 @@
             text-transform: uppercase; color: #fbbf24; margin-bottom: 0.35rem;
         }
         .bank-sys-band {
-            border: 1px solid rgba(45, 212, 191, 0.28);
-            background: rgba(45, 212, 191, 0.06);
+            border: 1px solid rgba(129, 140, 248, .28);
+            background: rgba(129, 140, 248, .06);
             border-radius: 12px;
             padding: 0.55rem 0.65rem;
         }
+        .bank-pnl-band__label--sys { color: #c7d2fe; }
+        .bank-pnl-band__label--docs { color: #e9d5ff; }
 
         .cr-toggle {
             width: 1.85rem; height: 1.05rem;
@@ -2070,155 +2069,139 @@
         .cr-inline-error { display: block; color: #f87171; font-size: 0.7rem; margin-top: 0.15rem; }
 
         .bank-parent-pnl {
-            border: 0; background: transparent; padding: 0; text-align: left;
-            color: inherit; cursor: pointer;
+            display: inline-flex; align-items: center; gap: .35rem;
+            border: 0; background: transparent; padding: .25rem 0;
+            color: #bfdbfe; font-size: .76rem; font-weight: 600;
         }
-        .bank-parent-pnl:disabled { cursor: default; opacity: 0.85; }
-        .bank-parent-pnl__hint {
-            font-size: 0.78rem; font-style: italic; color: var(--text-muted);
+        .bank-parent-pnl:hover { color: #fff; }
+        .bank-ops-row--parent .bank-zone--bank .bank-zone__fade,
+        .bank-ops-row--child .bank-zone--bank .bank-zone__fade,
+        .bank-zone--foot {
+            box-shadow: inset 3px 0 0 rgba(96, 165, 250, .8);
         }
-        .bank-parent-pnl:hover:not(:disabled) .bank-parent-pnl__hint { color: #93c5fd; }
-
-        .bank-ops-row--parent .bank-zone { border-bottom: 0; }
-        .bank-ops-row--split-group .bank-zone__body,
-        .bank-ops-row--child .bank-zone__body,
-        .bank-ops-row--split-foot .bank-zone__body {
-            background: rgba(8, 12, 22, 0.35);
-        }
-        .bank-ops-row--child .bank-zone--bank {
-            box-shadow: inset 3px 0 0 rgba(59, 130, 246, 0.75);
+        .bank-ops-row--child .bank-zone__fade {
+            background: rgba(6, 12, 30, .38);
         }
         .bank-ops-row--child .bank-zone--bank .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(59, 130, 246, 0.16), rgba(59, 130, 246, 0));
+            background: linear-gradient(90deg, rgba(59, 130, 246, .12), rgba(6, 12, 30, .38));
         }
+        .bank-ops-row--child .bank-zone--bank .bank-zone__fade::after {
+            content: ''; position: absolute; top: 0; bottom: 0;
+            left: calc(.55rem + var(--bank-date-width) / 2);
+            border-left: 1px solid rgba(96, 165, 250, .4);
+        }
+        .bank-ops-row--child-last .bank-zone--bank .bank-zone__fade::after { bottom: 50%; }
+        .bank-child-fields {
+            display: grid; align-items: center; width: 100%; min-width: 0;
+            grid-template-columns: var(--bank-date-width) var(--bank-amount-width) 3.6rem minmax(0, 1fr) 30px;
+            gap: var(--bank-gutter);
+        }
+        .bank-child-index {
+            display: grid; place-items: center; justify-self: center;
+            min-width: 24px; height: 24px; border-radius: 50%;
+            border: 1px solid #416aa1; background: #172a48; color: #bfdbfe;
+            font-size: .7rem; font-weight: 600;
+        }
+        .bank-child-share { color: #a5b9da; font-size: .69rem; text-align: center; }
+        .bank-child-fields .cr-inline-error { grid-column: 2 / -1; }
+        .bank-child-amount {
+            display: flex; align-items: center; justify-content: flex-end; min-width: 0;
+            gap: .25rem; font-size: .8rem; font-weight: 600;
+        }
+        .bank-child-amount__ccy { font-size: .68rem; color: var(--text-muted); }
+        .bank-child-label { font-size: .8rem; color: var(--text-main); overflow-wrap: anywhere; }
+        .bank-child-fields .form-control {
+            min-width: 0; padding: .35rem .4rem !important;
+            font-size: .78rem !important; border-radius: 8px;
+        }
+        .bank-child-fields .bank-child-amount__input { text-align: right; font-weight: 600; }
+        .bank-child-fields .form-control:hover { border-color: rgba(96, 165, 250, .52) !important; }
+        .bank-child-fields .form-control.is-invalid { border-color: #f87171 !important; }
         .bank-child-remove {
-            border: 0; background: transparent; color: var(--text-muted);
-            padding: 0.15rem 0.3rem; line-height: 1; border-radius: 4px; margin-left: auto;
+            border: 0; background: transparent; color: var(--text-muted); font-size: .8rem;
+            width: 30px; height: 30px; line-height: 1; border-radius: 8px;
         }
         .bank-child-remove:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
-        .bank-child-title {
-            display: flex; align-items: center; gap: 0.35rem; min-width: 0;
-        }
-        .bank-child-tree {
-            color: rgba(148, 163, 184, 0.75);
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
-            font-size: 0.78rem; line-height: 1; user-select: none;
-        }
-        .bank-child-amount { display: inline-flex; align-items: center; gap: 0.2rem; min-width: 0; }
-        .bank-child-amount__sign { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.84rem; font-weight: 600; line-height: 1; }
-        .bank-child-amount__input {
-            width: 5.5rem; padding: 0.22rem 0.35rem; text-align: right;
-            color: inherit;
-            border: 1px solid var(--glass-border);
-            background: rgba(255, 255, 255, 0.03); border-radius: 8px;
-        }
-        .bank-child-amount__ccy { font-size: 0.68rem; color: var(--text-muted); }
-        .bank-child-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 550; }
-        .bank-child-name {
-            min-width: 0; width: 100%;
-            padding: 0.22rem 0.4rem; font-size: 0.78rem; font-weight: 550;
-            border: 1px solid transparent; background: transparent; border-radius: 8px;
-            color: var(--text-main);
-        }
-        .bank-child-name::placeholder { color: var(--text-muted); opacity: 0.85; }
-        .bank-child-name:hover, .bank-child-name:focus {
-            border-color: var(--glass-border);
-            background: rgba(255, 255, 255, 0.03);
-        }
-
+        .bank-zone--foot { grid-column: 1 / -1; }
         .bank-split-foot {
-            display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem;
-            padding: 0.1rem 0 0.15rem 1.1rem;
+            display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
+            padding: .5rem .75rem .5rem calc(.55rem + var(--bank-date-width) + var(--bank-gutter));
+            color: #b5c1d4; font-size: .74rem;
+            background: rgba(59, 130, 246, .07); border-bottom: 1px solid rgba(96, 165, 250, .3);
         }
-        .bank-split-foot__remain { font-size: 0.74rem; color: var(--text-muted); }
-        .bank-split-foot__remain.is-ok strong { color: #4ade80; }
-        .bank-split-foot__remain.is-warn strong { color: #fbbf24; }
-        .bank-split-foot__check { color: #4ade80; margin-left: 0.2rem; font-weight: 700; }
-        .bank-split-foot__add,
-        .bank-split-foot__merge {
-            font-size: 0.74rem; color: #93c5fd !important; text-decoration: none !important;
+        .bank-split-foot__total strong { color: var(--text-main); white-space: nowrap; }
+        .bank-split-foot__status, .bank-split-foot__add {
+            display: inline-flex; align-items: center; gap: .35rem;
+            font-weight: 600; padding: .3rem .55rem; border-radius: 8px;
         }
-        .bank-split-foot__add:hover,
-        .bank-split-foot__merge:hover { color: #bfdbfe !important; }
-        .bank-split-foot__merge { color: var(--text-muted) !important; }
-        .bank-ops-row--split-foot .bank-zone {
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        .bank-split-foot__status.is-ok { color: #86efac; background: rgba(34, 197, 94, .1); }
+        .bank-split-foot__status.is-warn { color: #fcd34d; background: rgba(245, 158, 11, .12); }
+        .bank-split-foot__add {
+            background: rgba(59, 130, 246, .1); border: 1px dashed rgba(96, 165, 250, .45); color: #bfdbfe;
         }
-        .bank-zone--foot .bank-zone__body { min-height: 0; padding-top: 0.3rem; padding-bottom: 0.4rem; }
-        .bank-ops-row--child .bank-zone__body { min-height: 64px; }
-
-        .bank-split-panel { width: min(760px, calc(100vw - 1.7rem)); }
-        .bank-split-lines { display: flex; flex-direction: column; gap: 0.75rem; }
-        .bank-split-line {
-            padding: 0.75rem;
-            border: 1px solid var(--glass-border);
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.03);
-        }
-        .bank-split-line__head {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 0.55rem;
-        }
-        .bank-split-line__idx {
-            font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em;
-            text-transform: uppercase; color: var(--text-muted);
-        }
+        .bank-split-foot__add:hover { background: rgba(59, 130, 246, .22); color: #fff; }
         .bank-card-children { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.65rem; }
         .bank-card-child {
             padding: 0.65rem 0.75rem;
-            border: 1px solid rgba(45, 212, 191, 0.25);
+            border: 1px solid rgba(96, 165, 250, .28);
             border-radius: 12px;
             background: rgba(15, 23, 42, 0.45);
         }
-        .bank-card-child__head {
-            display: flex; justify-content: space-between; align-items: center;
-            gap: 0.5rem; margin-bottom: 0.45rem;
+        .bank-card-child .bank-child-fields {
+            grid-template-columns: 24px minmax(0, 1fr) auto 30px;
+            gap: .4rem; margin-bottom: .65rem;
         }
-
-        @media (max-width: 1100px) {
-            .bank-ops-table > thead > tr.bank-ops-head,
+        .bank-card-child .bank-child-remove { grid-area: 1 / 4; }
+        .bank-card-child .bank-child-name, .bank-card-child .bank-child-label { grid-column: 1 / -1; }
+        .bank-card-children .bank-split-foot { padding: .6rem; border-radius: 10px; }
+        .bank-ops-ux .cr-card {
+            min-width: 0; padding: .75rem; border-radius: 14px;
+            background: var(--bg-card); border: 1px solid var(--glass-border);
+        }
+        .bank-ops-ux .cr-card .min-w-0 { min-width: 0; }
+        .bank-card-pnl {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+            align-items: center; gap: .2rem .4rem;
+        }
+        .bank-card-pnl .cr-cat-trigger, .bank-card-pnl .small { grid-column: 1; padding: .15rem .25rem; }
+        .bank-card-pnl .bank-cal { grid-column: 2; grid-row: 1 / 3; }
+        .bank-card-pnl .cr-toggle { grid-column: 3; grid-row: 1 / 3; }
+        .bank-card-pnl .bank-split-cta { grid-column: 1 / -1; justify-self: start; color: #93c5fd; }
+        @media (max-width: 420px) {
+            .bank-card-child .bank-child-fields { grid-template-columns: 24px minmax(0, 1fr) 30px; }
+            .bank-card-child .bank-child-remove { grid-column: 3; }
+            .bank-card-child .bank-child-share { grid-row: 2; grid-column: 3; justify-self: end; }
+            .bank-card-child .bank-child-name, .bank-card-child .bank-child-label { grid-area: 2 / 1 / 3 / 3; width: calc(100% - 1rem); }
+        }
+        @container operations (max-width: 1500px) {
+            .bank-account-header { display: none; }
+        }
+        @container operations (max-width: 1600px) {
+            .bank-bank-type { flex-direction: column; align-items: flex-start; font-size: .64rem; }
+        }
+        @container operations (max-width: 1110px) {
             .bank-ops-table > tbody > tr.bank-ops-row {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr) minmax(16rem, 1.4fr) minmax(11rem, 1fr);
             }
-            .bank-ops-row {
-                margin-bottom: 0.65rem;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 12px;
-                overflow: visible;
-            }
+            .bank-ops-row > .bank-zone--bank { grid-column: 1 / -1; }
+            .bank-ops-row:not(.bank-ops-row--child, .bank-ops-row--split-foot) { margin-top: .75rem; }
             .bank-ops-table > thead { display: none; }
+            .bank-ops-row .bank-zone__body { height: auto; }
             .bank-ops-row > .bank-zone[data-zone]::before {
                 content: attr(data-zone);
                 display: block;
-                padding: 0.35rem 0.85rem 0;
+                padding: .35rem .6rem;
                 font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
-                text-transform: uppercase; color: var(--text-muted);
+                text-transform: uppercase; color: var(--zone-ink);
+                background: rgba(var(--zone), .1);
             }
-            .bank-bank-grid {
-                grid-template-columns: 4.6rem minmax(0, 1fr);
-                grid-template-areas:
-                    "date amount"
-                    "type source"
-                    "party party"
-                    "co acct"
-                    "title title";
-            }
-            .bank-bank-date { grid-area: date; }
-            .bank-bank-amount, .bank-child-amount { grid-area: amount; }
-            .bank-bank-type { grid-area: type; }
-            .bank-bank-source { grid-area: source; }
-            .bank-bank-party { grid-area: party; }
-            .bank-bank-co { grid-area: co; }
-            .bank-bank-acct { grid-area: acct; }
-            .bank-bank-title { grid-area: title; }
-            .bank-bank-co:empty,
-            .bank-bank-acct:empty,
-            .bank-bank-type:empty,
-            .bank-bank-source:empty,
-            .bank-bank-party:empty { display: none; }
-            .bank-pnl-stack {
-                grid-template-columns: minmax(0, 1fr) 52px minmax(4.6rem, auto);
-            }
+            .bank-ops-row--child > .bank-zone--bank[data-zone]::before { display: none; }
+        }
+        @container operations (max-width: 610px) {
+            .bank-ops-table > tbody > tr.bank-ops-row { grid-template-columns: 1fr; }
+            .bank-bank-grid { grid-template-columns: 46px 1fr 1fr 40px 46px; }
+            .bank-bank-party { grid-column: 1 / 4; }
+            .bank-bank-title { grid-column: 4 / -1; }
         }
     </style>
 

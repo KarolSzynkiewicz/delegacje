@@ -14,20 +14,6 @@
     $context = $split->concernableLabel();
     $irrelevant = (bool) $transaction->financially_irrelevant;
     $isLastChild = $isLastChild ?? false;
-    $amountRaw = $splitRows[$sid]['amount'] ?? null;
-    if ($amountRaw === null) {
-        $amountDisplay = (float) $split->amount == 0.0
-            ? ''
-            : number_format((float) $split->amount, 2, ',', ' ');
-    } else {
-        $normalized = str_replace([' ', ','], ['', '.'], (string) $amountRaw);
-        $amountDisplay = $normalized === '' || ! is_numeric($normalized) || (float) $normalized == 0.0
-            ? (string) $amountRaw
-            : number_format((float) $normalized, 2, ',', ' ');
-        if ($amountRaw === '') {
-            $amountDisplay = '';
-        }
-    }
 @endphp
 <tr
     wire:key="bank-split-{{ $sid }}"
@@ -45,58 +31,7 @@
     <td class="bank-zone bank-zone--bank" data-zone="Bank">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
-            <div class="bank-bank-grid bank-child-bank">
-                <div class="bank-bank-date">
-                    <span class="bank-child-tree" aria-hidden="true">{{ $isLastChild ? '└' : '├' }}─</span>
-                </div>
-                <div class="bank-child-amount {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
-                    <span class="bank-child-amount__sign" aria-hidden="true">{{ $transaction->isDebit() ? '−' : '+' }}</span>
-                    <input
-                        type="text"
-                        inputmode="decimal"
-                        class="form-control form-control-sm font-mono bank-child-amount__input @error("splitRows.$sid.amount") is-invalid @enderror"
-                        wire:model.blur="splitRows.{{ $sid }}.amount"
-                        value="{{ $amountDisplay }}"
-                        placeholder="0,00"
-                        aria-label="Kwota podpozycji {{ $split->position + 1 }}"
-                        @disabled(! $canUpdate)
-                    >
-                    <span class="bank-child-amount__ccy font-mono">{{ $transaction->currency }}</span>
-                </div>
-                <div class="bank-bank-co"></div>
-                <div class="bank-bank-acct"></div>
-                <div class="bank-bank-source"></div>
-                <div class="bank-bank-type"></div>
-                <div class="bank-bank-party"></div>
-                <div class="bank-bank-title bank-child-title">
-                    @if($canUpdate)
-                        <input
-                            type="text"
-                            class="form-control form-control-sm bank-child-name @error("splitRows.$sid.name") is-invalid @enderror"
-                            wire:model.blur="splitRows.{{ $sid }}.name"
-                            value="{{ $splitRows[$sid]['name'] ?? ($split->name ?? '') }}"
-                            placeholder="Podpozycja {{ $split->position + 1 }}"
-                            maxlength="120"
-                            aria-label="Nazwa podpozycji {{ $split->position + 1 }}"
-                        >
-                        <button
-                            type="button"
-                            class="bank-child-remove"
-                            wire:click="removeChildSplit({{ $sid }})"
-                            wire:confirm="Usunąć tę podpozycję?{{ $transaction->splits->count() <= 2 ? ' Zostanie scalona z powrotem do jednej pozycji.' : '' }}"
-                            wire:loading.attr="disabled"
-                            title="Usuń podpozycję"
-                            aria-label="Usuń podpozycję {{ $split->position + 1 }}"
-                        >
-                            <i class="bi bi-x-lg"></i>
-                        </button>
-                    @else
-                        <div class="bank-child-label">{{ $split->label() }}</div>
-                    @endif
-                </div>
-            </div>
-            @error("splitRows.$sid.amount")<span class="cr-inline-error">{{ $message }}</span>@enderror
-            @error("splitRows.$sid.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
+            @include('livewire.partials.bank-split-fields')
         </div>
     </td>
 

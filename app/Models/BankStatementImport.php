@@ -149,6 +149,24 @@ class BankStatementImport extends Model
         };
     }
 
+    /**
+     * Kod banku z formatu pliku. MT940 nie niesie banku — wtedy liczy się rachunek.
+     */
+    public function sourceBankCode(): ?string
+    {
+        return match ($this->format) {
+            self::FORMAT_MBANK_PDF => 'mbank',
+            self::FORMAT_QONTO_PDF, self::FORMAT_QONTO_CSV => 'qonto',
+            self::FORMAT_SG_PDF, self::FORMAT_SG_CSV => 'sg',
+            self::FORMAT_BPN_PDF, self::FORMAT_BPN_CSV => 'bpn',
+            self::FORMAT_CA_PDF => 'ca',
+            self::FORMAT_WISE_PDF => 'wise',
+            self::FORMAT_BNP_PDF => 'paribas',
+            self::FORMAT_REVOLUT_PDF => 'revolut',
+            default => null,
+        };
+    }
+
     public function mappingLabel(): string
     {
         $from = $this->opening_balance_date?->format('Y-m-d');

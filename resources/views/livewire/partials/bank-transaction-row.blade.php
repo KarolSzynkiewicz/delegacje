@@ -14,7 +14,7 @@
     $context = $transaction->concernableLabel();
     $account = $transaction->bankAccount;
     $companyLabel = $transaction->company?->name ?: null;
-    $rawAccount = preg_replace('/\s+/', '', (string) ($account?->iban ?: $account?->account_identification ?: ''));
+    $rawAccount = ltrim(preg_replace('/\s+/', '', (string) ($account?->iban ?: $account?->account_identification ?: '')) ?? '', '/');
     $accountFull = $rawAccount !== '' ? trim(chunk_split($rawAccount, 4, ' ')) : null;
     $accountPretty = $rawAccount === ''
         ? null
@@ -23,9 +23,6 @@
             : $accountFull);
     $isSplit = $transaction->splits->count() >= 2;
     $splitCount = $transaction->splits->count();
-    $splitSum = $isSplit ? (float) $transaction->splits->sum(fn ($s) => (float) $s->amount) : 0.0;
-    $splitRemaining = $isSplit ? round((float) $transaction->amount - $splitSum, 2) : 0.0;
-    $splitOk = abs($splitRemaining) < 0.005;
 @endphp
 <tr
     wire:key="bank-tx-{{ $id }}"
@@ -43,11 +40,7 @@
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
             <div class="bank-bank-grid">
-                <div class="bank-bank-date">
-                    <div class="font-mono bank-bank-date__val" title="Data operacji z wyciągu">
-                        {{ $transaction->value_date->format('Y-m-d') }}
-                    </div>
-                </div>
+                @include('livewire.partials.bank-operation-date')
                 <div class="bank-bank-amount">
                     <span class="font-mono fw-semibold bank-bank-amount__val {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
                         {{ $transaction->isDebit() ? '−' : '+' }}{{ number_format((float) $transaction->amount, 2, ',', ' ') }}
@@ -60,27 +53,28 @@
                                 class="bank-split-badge"
                                 @click="toggleSplit({{ $id }})"
                                 :aria-expanded="(!isSplitCollapsed({{ $id }})).toString()"
-                                title="{{ $splitCount }} podpozycje — kliknij, aby zwinąć/rozwinąć"
+                                title="Pokaż lub ukryj podpozycje ({{ $splitCount }})"
+                                aria-label="Pokaż lub ukryj podpozycje ({{ $splitCount }})"
                             >
                                 ÷ {{ $splitCount }}
                                 <span class="bank-split-badge__caret" x-text="isSplitCollapsed({{ $id }}) ? '▾' : '▴'" aria-hidden="true"></span>
                             </button>
-                        @elseif($canUpdate && $transaction->isDebit())
+                        @elseif($canUpdate && $transaction->isDebit() && (float) $transaction->amount >= 0.02)
                             <button
                                 type="button"
                                 class="bank-split-fork"
                                 wire:click="splitTransaction({{ $id }})"
-                                title="Podziel operację"
+                                wire:loading.attr="disabled"
+                                wire:target="splitTransaction({{ $id }})"
+                                title="Podziel na dwie równe części i edytuj kwoty"
                                 aria-label="Podziel operację"
                             >@include('livewire.partials.bank-split-fork-icon')</button>
                         @endif
                     </span>
                 </div>
-                <div class="bank-bank-co" title="{{ $companyLabel }}">
-                    {{ $companyLabel ?: '—' }}
-                </div>
-                <div class="bank-bank-acct font-mono" title="{{ $accountFull }}">
-                    {{ $accountPretty ?: '—' }}
+                <div class="bank-account-info" title="{{ $companyLabel }}{{ $accountFull ? "\n".$accountFull : '' }}">
+                    <div class="bank-bank-co">{{ $companyLabel ?: '—' }}</div>
+                    <div class="bank-bank-acct font-mono">{{ $accountPretty ?: '—' }}</div>
                 </div>
                 @include('livewire.partials.bank-source-cell', ['transaction' => $transaction])
                 @include('livewire.partials.bank-type-cell', ['transaction' => $transaction])
@@ -95,6 +89,7 @@
                             value="{{ $rows[$id]['title'] ?? ($transaction->customTitle() ?? ($statementInfo !== '—' ? $statementInfo : '')) }}"
                             maxlength="255"
                             aria-label="Tytuł operacji"
+                            title="{{ $rows[$id]['title'] ?? $primaryFull }}"
                             placeholder="Tytuł z wyciągu"
                         >
                         @error("rows.$id.title")<span class="cr-inline-error">{{ $message }}</span>@enderror
@@ -134,7 +129,11 @@
             <div class="bank-pnl-stack">
                 <div class="bank-pnl-cat">
                     @if($isSplit)
-                        <span class="bank-parent-pnl__hint">Na podpozycjach</span>
+                        <button type="button" class="bank-parent-pnl" @click="toggleSplit({{ $id }})"
+                                :aria-expanded="(!isSplitCollapsed({{ $id }})).toString()">
+                            @include('livewire.partials.bank-split-fork-icon')
+                            Na podpozycjach
+                        </button>
                     @else
                         @if($canUpdate)
                             <button
@@ -211,7 +210,6 @@
             @include('livewire.partials.bank-doc-icons', [
                 'transaction' => $transaction,
                 'canUpdate' => $canUpdate,
-                'showNote' => ! $isSplit,
             ])
         </div>
     </td>
@@ -233,30 +231,8 @@
         x-show="!isSplitCollapsed({{ $id }})"
         x-cloak
     >
-        <td class="bank-zone bank-zone--bank bank-zone--foot" colspan="1">
-            <div class="bank-zone__body">
-                <div class="bank-split-foot">
-                    <span class="bank-split-foot__remain {{ $splitOk ? 'is-ok' : 'is-warn' }}">
-                        Rozdzielono
-                        <strong class="font-mono">{{ number_format($splitSum, 2, ',', ' ') }}</strong>
-                        /
-                        <strong class="font-mono">{{ number_format((float) $transaction->amount, 2, ',', ' ') }} {{ $transaction->currency }}</strong>
-                        · pozostało
-                        <strong class="font-mono">{{ number_format($splitRemaining, 2, ',', ' ') }}</strong>
-                        @if($splitOk)<span class="bank-split-foot__check" aria-hidden="true">✓</span>@endif
-                    </span>
-                    @if($canUpdate)
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-link bank-split-foot__add p-0"
-                            wire:click="addChildSplit({{ $id }})"
-                        >+ Dodaj podpozycję</button>
-                    @endif
-                </div>
-            </div>
+        <td class="bank-zone bank-zone--foot" colspan="4">
+            @include('livewire.partials.bank-split-foot')
         </td>
-        <td class="bank-zone bank-zone--sys bank-zone--foot"></td>
-        <td class="bank-zone bank-zone--pnl bank-zone--foot"></td>
-        <td class="bank-zone bank-zone--docs bank-zone--foot"></td>
     </tr>
 @endif

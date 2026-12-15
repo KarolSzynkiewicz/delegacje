@@ -142,12 +142,20 @@ class BankAccount extends Model
 
     public static function guessBankCodeFromIban(?string $iban): ?string
     {
-        $id = self::normalizeAccountId((string) $iban);
-        if (! preg_match('/^PL\d{2}(\d{4})/', $id, $m)) {
-            return null;
+        $id = ltrim(self::normalizeAccountId((string) $iban), '/');
+        if (preg_match('/PL\d{2}(\d{4})/', $id, $m)) {
+            $code = self::bankDirectory()[$m[1]]['code'] ?? null;
+            if ($code !== null) {
+                return $code;
+            }
         }
 
-        return self::bankDirectory()[$m[1]]['code'] ?? null;
+        $digits = preg_replace('/\D/', '', $id) ?? '';
+        if (strlen($digits) >= 26 && preg_match('/^\d{2}(\d{4})/', $digits, $m)) {
+            return self::bankDirectory()[$m[1]]['code'] ?? null;
+        }
+
+        return null;
     }
 
     public static function bankNameForCode(?string $code): ?string
@@ -185,6 +193,23 @@ class BankAccount extends Model
     public function bankLabel(): ?string
     {
         return self::bankNameForCode($this->bank_code);
+    }
+
+    /**
+     * Kod z rachunku, a gdy pusty — z polskiego IBAN-u (także z ukośnikiem z MT940, np. /PL63…).
+     */
+    public function resolvedBankCode(): ?string
+    {
+        if (filled($this->bank_code) && $this->bank_code !== 'other') {
+            return $this->bank_code;
+        }
+
+        return self::guessBankCodeFromIban($this->iban ?: $this->account_identification);
+    }
+
+    public function resolvedBankLabel(): ?string
+    {
+        return self::bankNameForCode($this->resolvedBankCode()) ?: $this->bankLabel();
     }
 
     public function ibanLast4(): ?string
