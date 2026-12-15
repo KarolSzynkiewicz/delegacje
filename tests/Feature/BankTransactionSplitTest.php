@@ -125,6 +125,29 @@ class BankTransactionSplitTest extends TestCase
         $this->assertNull($tx->fresh()->category);
     }
 
+    public function test_can_set_shared_category_on_all_splits(): void
+    {
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Split Co', 'nip' => '5265877635']);
+        $tx = $this->debit($company, '1000.00', 'split-test-fp-all-cat');
+        $tx->replaceSplits([
+            ['amount' => '400.00', 'period' => '2026-11'],
+            ['amount' => '600.00', 'period' => '2026-12'],
+        ]);
+        $leaf = array_key_first(\App\Support\CostTaxonomy::leafOptions());
+
+        Livewire::actingAs($admin)
+            ->test(\App\Livewire\BankTransactionsTable::class)
+            ->call('openCategoryPicker', 'all:'.$tx->id)
+            ->assertSet('categoryPickerFor', 'all:'.$tx->id)
+            ->call('pickCategory', $leaf)
+            ->assertSet('categoryPickerFor', null);
+
+        $tx->refresh()->load('splits');
+        $this->assertSame([$leaf, $leaf], $tx->splits->pluck('category')->all());
+        $this->assertNull($tx->category);
+    }
+
     public function test_list_renders_parent_and_child_rows(): void
     {
         $admin = $this->admin();

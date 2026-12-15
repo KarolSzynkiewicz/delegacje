@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Bank\Mt940Parser;
 use App\Support\CostTaxonomy;
+use App\Support\Mt940TypeCodes;
 use App\Support\StoredInvoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -678,6 +679,11 @@ class BankTransaction extends Model
             return $fromCode;
         }
 
+        $mt940 = Mt940TypeCodes::resolve((string) $this->transaction_type);
+        if ($mt940 !== null && $mt940['known']) {
+            return $mt940['label'];
+        }
+
         $fromText = $this->humanizeTypeDescription((string) $this->transaction_type);
         if (in_array($fromText, [
             'Transakcja kartą',
@@ -688,6 +694,10 @@ class BankTransaction extends Model
             'Przelew',
         ], true)) {
             return $fromText;
+        }
+
+        if ($mt940 !== null) {
+            return $mt940['label'];
         }
 
         return $this->transaction_type ? 'Operacja '.$this->transaction_type : 'Operacja bankowa';
@@ -701,18 +711,28 @@ class BankTransaction extends Model
     {
         $label = $this->displayTypeLabel();
 
-        return match ($label) {
+        $fromLabel = match ($label) {
             'Transakcja kartą' => 'card',
             'Przelew SEPA wysłany', 'Przelew SEPA otrzymany' => 'sepa',
             'Przelew SEPA Instant' => 'sepa_instant',
             'Transakcja FX' => 'fx',
             'Przelew' => 'transfer',
-            default => $this->listTypeKeyFromText(trim($label.' '.(string) $this->transaction_type)),
+            default => null,
         };
+        if ($fromLabel !== null) {
+            return $fromLabel;
+        }
+
+        $mt940 = Mt940TypeCodes::resolve((string) $this->transaction_type);
+        if ($mt940 !== null && in_array($mt940['key'], ['transfer', 'fx', 'fee', 'misc'], true)) {
+            return $mt940['key'];
+        }
+
+        return $this->listTypeKeyFromText(trim($label.' '.(string) $this->transaction_type));
     }
 
     /**
-     * Krótka etykieta na liście: Karta, SEPA, Instant, FX, Przelew.
+     * Krótka etykieta na liście: Karta, SEPA, Instant, FX, Przelew, Opłata, Różne…
      */
     public function listTypeLabel(): string
     {
@@ -722,18 +742,27 @@ class BankTransaction extends Model
             'sepa_instant' => 'Instant',
             'fx' => 'FX',
             'transfer' => 'Przelew',
-            default => trim((string) $this->transaction_type) !== ''
-                ? trim((string) $this->transaction_type)
-                : 'Inna',
+            'fee' => 'Opłata',
+            'misc' => 'Różne',
+            default => ($mt940 = Mt940TypeCodes::resolve((string) $this->transaction_type))
+                ? $mt940['short']
+                : (trim((string) $this->transaction_type) !== ''
+                    ? trim((string) $this->transaction_type)
+                    : 'Inna'),
         };
     }
 
     /**
-     * Pełny opis typu z pliku, do dymka.
+     * Pełny opis typu (słownik MT940 + surowy kod) do dymka.
      */
     public function listTypeTitle(): string
     {
         $raw = trim((string) $this->transaction_type);
+        $mt940 = Mt940TypeCodes::resolve($raw);
+        if ($mt940 !== null) {
+            return $mt940['title'];
+        }
+
         $full = $this->displayTypeLabel();
         if ($raw === '' || $raw === $full || str_ends_with($full, $raw)) {
             return $full;

@@ -23,6 +23,18 @@
             : $accountFull);
     $isSplit = $transaction->splits->count() >= 2;
     $splitCount = $transaction->splits->count();
+    $sharedSplitCategory = null;
+    $sharedSplitGroupLabel = null;
+    $sharedSplitLeafLabel = null;
+    if ($isSplit) {
+        $sharedCats = $transaction->splits->pluck('category')->unique()->values();
+        if ($sharedCats->count() === 1 && filled($sharedCats->first())) {
+            $sharedSplitCategory = (string) $sharedCats->first();
+            $sharedSplitGroupKey = \App\Support\CostTaxonomy::groupOf($sharedSplitCategory) ?? 'other';
+            $sharedSplitGroupLabel = $categoryGroupOptions[$sharedSplitGroupKey] ?? $sharedSplitGroupKey;
+            $sharedSplitLeafLabel = \App\Support\CostTaxonomy::shortLabel($sharedSplitCategory);
+        }
+    }
 @endphp
 <tr
     wire:key="bank-tx-{{ $id }}"
@@ -112,6 +124,26 @@
                             @include('livewire.partials.bank-split-fork-icon')
                             Na podpozycjach
                         </button>
+                        @if($canUpdate)
+                            <button
+                                type="button"
+                                @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $sharedSplitCategory, 'bank-cat-chip--shared' => true])
+                                wire:click="openCategoryPicker(@js('all:'.$id))"
+                                data-tip="{{ $sharedSplitCategory ? ($sharedSplitGroupLabel.' · '.$sharedSplitLeafLabel) : 'Ustaw wspólną kategorię na wszystkich podpozycjach' }}"
+                            >
+                                @if($sharedSplitCategory)
+                                    <span class="bank-cat-chip__group">{{ $sharedSplitGroupLabel }}</span>
+                                    <span class="bank-cat-chip__leaf">{{ $sharedSplitLeafLabel }}</span>
+                                @else
+                                    Wspólna kategoria…
+                                @endif
+                            </button>
+                        @elseif($sharedSplitCategory)
+                            <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $sharedSplitGroupLabel }} · {{ $sharedSplitLeafLabel }}">
+                                <span class="bank-cat-chip__group">{{ $sharedSplitGroupLabel }}</span>
+                                <span class="bank-cat-chip__leaf">{{ $sharedSplitLeafLabel }}</span>
+                            </span>
+                        @endif
                     @else
                         @if($canUpdate)
                             <button

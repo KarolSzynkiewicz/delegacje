@@ -681,7 +681,11 @@ class BankTransactionsTable extends Component
     {
         $this->assertCanUpdate();
         $target = $this->resolvePickerTarget($for);
+        // Kategorie P&L są na podpozycjach — na rodzicu po podziale tylko tryb „wszystkie”.
         if ($target['kind'] === 'tx' && $target['transaction']->isSplit()) {
+            return;
+        }
+        if ($target['kind'] === 'all_splits' && ! $target['transaction']->isSplit()) {
             return;
         }
         $this->concernablePickerFor = null;
@@ -701,7 +705,12 @@ class BankTransactionsTable extends Component
         abort_unless($this->categoryPickerFor !== null, 400);
 
         $target = $this->resolvePickerTarget($this->categoryPickerFor);
-        if ($target['kind'] === 'split') {
+        if ($target['kind'] === 'all_splits') {
+            $parentId = (int) $target['transaction']->id;
+            BankTransactionSplit::query()
+                ->where('bank_transaction_id', $parentId)
+                ->update(['category' => $leaf]);
+        } elseif ($target['kind'] === 'split') {
             $target['split']->update(['category' => $leaf]);
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
@@ -748,14 +757,21 @@ class BankTransactionsTable extends Component
         $this->linkSource = '';
         $this->linkOnlyFree = true;
         $target = $this->resolvePickerTarget($for, false);
-        $amount = $target === null
-            ? null
-            : ($target['kind'] === 'split'
+        // Koszt: zawęż do kwoty pozycji. KSeF: bez sztywnego od=do (FV rzadko = przelew co do grosza).
+        if ($kind === 'cost' && $target !== null) {
+            $amount = $target['kind'] === 'split'
                 ? (float) $target['split']->amount
-                : (float) $target['transaction']->amount);
-        $formatted = $amount !== null ? number_format($amount, 2, ',', '') : '';
-        $this->linkAmountMin = $formatted;
-        $this->linkAmountMax = $formatted;
+                : (float) $target['transaction']->amount;
+            if ($amount <= 0.009 && $target['kind'] === 'split') {
+                $amount = (float) $target['transaction']->amount;
+            }
+            $formatted = number_format(max(0, $amount), 2, ',', '');
+            $this->linkAmountMin = $formatted;
+            $this->linkAmountMax = $formatted;
+        } else {
+            $this->linkAmountMin = '';
+            $this->linkAmountMax = '';
+        }
         $this->resetErrorBag('link');
     }
 
@@ -812,7 +828,11 @@ class BankTransactionsTable extends Component
         abort_unless($this->linkPickerFor !== null && $this->linkPickerKind === 'ksef', 400);
         $invoice = KsefInvoice::query()->findOrFail($invoiceId);
         $target = $this->resolvePickerTarget($this->linkPickerFor);
+        // Na podpozycji z kwotą 0 linkuj na całej operacji — inaczej kwota linku wychodzi 0.
         $split = $target['kind'] === 'split' ? $target['split'] : null;
+        if ($split !== null && (float) $split->amount <= 0.009) {
+            $split = null;
+        }
 
         try {
             $incomplete = $this->incompleteLinkFor($target['transaction'], $split, needsCost: false);
@@ -1469,9 +1489,21 @@ class BankTransactionsTable extends Component
             return null;
         }
 
-        return $target['kind'] === 'split'
-            ? $target['split']->category
-            : $target['transaction']->category;
+        if ($target['kind'] === 'split') {
+            return $target['split']->category;
+        }
+
+        if ($target['kind'] === 'all_splits') {
+            $cats = $target['transaction']->splits()
+                ->orderBy('position')
+                ->pluck('category')
+                ->unique()
+                ->values();
+
+            return $cats->count() === 1 ? $cats->first() : null;
+        }
+
+        return $target['transaction']->category;
     }
 
     private function pickerSelectedConcernableId(): ?int
@@ -1509,9 +1541,9 @@ class BankTransactionsTable extends Component
     }
 
     /**
-     * Klucz pickera: "123" = rodzic, "s:456" = podpozycja.
+     * Klucz pickera: "123" = rodzic, "s:456" = podpozycja, "all:123" = wszystkie podpozycje rodzica.
      *
-     * @return ($abort is true ? array{kind: 'tx', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction} : array{kind: 'tx', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction}|null)
+     * @return ($abort is true ? array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction} : array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction}|null)
      */
     private function resolvePickerTarget(string $for, bool $abort = true): ?array
     {
@@ -1533,6 +1565,26 @@ class BankTransactionsTable extends Component
                 'kind' => 'split',
                 'split' => $split,
                 'transaction' => $split->bankTransaction,
+            ];
+        }
+
+        if (str_starts_with($for, 'all:')) {
+            $id = substr($for, 4);
+            if (! ctype_digit($id)) {
+                abort_if($abort, 404);
+
+                return null;
+            }
+            $tx = BankTransaction::query()->with(['splits' => fn ($q) => $q->orderBy('position')->orderBy('id')])->find((int) $id);
+            if (! $tx) {
+                abort_if($abort, 404);
+
+                return null;
+            }
+
+            return [
+                'kind' => 'all_splits',
+                'transaction' => $tx,
             ];
         }
 

@@ -73,6 +73,12 @@
                     <i class="bi" :class="isSplitCollapsed({{ $id }}) ? 'bi-chevron-right' : 'bi-chevron-down'" aria-hidden="true"></i>
                     Podpozycje ({{ $transaction->splits->count() }})
                 </button>
+                @if($canUpdate)
+                    <button type="button" class="cr-cat-trigger" wire:click="openCategoryPicker(@js('all:'.$id))">
+                        <span class="cr-cat-trigger__group">Wspólna</span>
+                        <span class="cr-cat-trigger__sub">Kategoria dla wszystkich…</span>
+                    </button>
+                @endif
                 <button
                     type="button"
                     class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"

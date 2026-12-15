@@ -2186,24 +2186,76 @@
             color: #bfdbfe; font-size: .76rem; font-weight: 600;
         }
         .bank-parent-pnl:hover { color: #fff; }
+        .bank-ops-row--parent .bank-pnl-cat {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 0.28rem;
+        }
+        .bank-cat-chip--shared {
+            border-style: dashed;
+            border-color: rgba(96, 165, 250, 0.42);
+        }
         .bank-ops-row--parent .bank-zone--bank .bank-zone__fade,
-        .bank-ops-row--child .bank-zone--bank .bank-zone__fade,
         .bank-zone--foot {
             box-shadow: inset 3px 0 0 rgba(96, 165, 250, .8);
         }
+        /* Podpozycje domyślnie wyciszone — pełny akcent tylko na hover / edycji. */
+        .bank-ops-row--child {
+            transition: opacity 0.16s ease, filter 0.16s ease;
+        }
         .bank-ops-row--child .bank-zone__fade {
-            background: rgba(6, 12, 30, .38);
+            background: rgba(6, 12, 30, .22);
         }
         .bank-ops-row--child .bank-zone__body { padding-block: .75rem; }
         .bank-ops-row--child .bank-zone--bank .bank-zone__fade {
-            background: linear-gradient(90deg, rgba(59, 130, 246, .12), rgba(6, 12, 30, .38));
+            background: linear-gradient(90deg, rgba(59, 130, 246, .05), rgba(6, 12, 30, .22));
+            box-shadow: inset 3px 0 0 rgba(96, 165, 250, .32);
         }
         .bank-ops-row--child .bank-zone--bank .bank-zone__fade::after {
             content: ''; position: absolute; top: 0; bottom: 0;
             left: calc(var(--bank-zone-pad) + var(--bank-date-width) / 2 - 1px);
-            border-left: 1px solid rgba(96, 165, 250, .4);
+            border-left: 1px solid rgba(96, 165, 250, .22);
         }
         .bank-ops-row--child-last .bank-zone--bank .bank-zone__fade::after { bottom: 50%; }
+        .bank-ops-row--child .bank-child-index {
+            border-color: rgba(65, 106, 161, .42);
+            background: rgba(23, 42, 72, .48);
+            color: rgba(191, 219, 254, .68);
+        }
+        .bank-ops-row--child .bank-child-share {
+            color: rgba(181, 199, 228, .62);
+        }
+        .bank-ops-row--child .bank-child-share::after {
+            background: linear-gradient(90deg, rgba(134, 175, 232, .48) var(--share), rgba(148, 163, 184, .12) var(--share));
+        }
+        .bank-ops-row--child:hover .bank-zone--bank .bank-zone__fade,
+        .bank-ops-row--child:focus-within .bank-zone--bank .bank-zone__fade {
+            background: linear-gradient(90deg, rgba(59, 130, 246, .14), rgba(6, 12, 30, .4));
+            box-shadow: inset 3px 0 0 rgba(96, 165, 250, .88);
+        }
+        .bank-ops-row--child:hover .bank-zone--bank .bank-zone__fade::after,
+        .bank-ops-row--child:focus-within .bank-zone--bank .bank-zone__fade::after {
+            border-left-color: rgba(96, 165, 250, .48);
+        }
+        .bank-ops-row--child:hover .bank-child-index,
+        .bank-ops-row--child:focus-within .bank-child-index {
+            border-color: #416aa1; background: #172a48; color: #bfdbfe;
+        }
+        .bank-ops-row--child:hover .bank-child-share,
+        .bank-ops-row--child:focus-within .bank-child-share {
+            color: #b5c7e4;
+        }
+        .bank-ops-row--child:hover .bank-child-share::after,
+        .bank-ops-row--child:focus-within .bank-child-share::after {
+            background: linear-gradient(90deg, #86afe8 var(--share), rgba(148, 163, 184, .2) var(--share));
+        }
+        .bank-ops-table:has(.bank-ops-row--child:focus-within) .bank-ops-row--child:not(:focus-within) {
+            opacity: 0.46;
+            filter: saturate(0.55);
+        }
+        .bank-ops-table:has(.bank-ops-row--child:focus-within) .bank-ops-row--child:focus-within {
+            opacity: 1;
+            filter: none;
+            z-index: 6;
+        }
         .bank-child-fields {
             display: grid; align-items: center; width: 100%; min-width: 0;
             grid-template-columns: var(--bank-date-width) max(9.5rem, var(--bank-amount-width)) 3.5rem minmax(0, 1fr) auto;
@@ -2215,6 +2267,7 @@
             min-width: 24px; height: 24px; border-radius: 50%;
             border: 1px solid #416aa1; background: #172a48; color: #bfdbfe;
             font-size: .7rem; font-weight: 600;
+            transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
         }
         .bank-child-share {
             color: #b5c7e4; font-size: .72rem; text-align: center; white-space: nowrap;

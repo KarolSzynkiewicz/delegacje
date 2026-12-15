@@ -37,11 +37,15 @@ class BankTransactionRowTest extends TestCase
                 ->assertDontSee('wire:model="invoiceUploads.1"', false)
                 ->assertSee('wire:model="splitInvoiceUploads.11"', false)
                 ->assertSee('Kwoty zgodne');
+            $html->assertSee('openCategoryPicker')
+                ->assertSee('all:1', false);
             if ($view === 'bank-transaction-row') {
                 $html->assertSee('>2</', false)
-                    ->assertDontSee('÷ 2');
+                    ->assertDontSee('÷ 2')
+                    ->assertSee('Wspólna kategoria');
             } else {
-                $html->assertSee('Podpozycje (2)');
+                $html->assertSee('Podpozycje (2)')
+                    ->assertSee('Kategoria dla wszystkich');
             }
         }
     }

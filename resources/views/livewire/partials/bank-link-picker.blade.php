@@ -95,7 +95,7 @@
                         @empty
                             <p class="small text-muted mb-0">
                                 @if($linkPickerKind === 'ksef')
-                                    Brak faktur KSeF w tym zakresie. Poszerz „od–do” albo wyłącz „Wolne”.
+                                    Brak faktur KSeF. Zawęź szukanie albo wyłącz „Wolne”.
                                 @else
                                     Brak wolnych kosztów w tym zakresie. Poszerz „od–do” albo wyłącz „Wolne”.
                                 @endif

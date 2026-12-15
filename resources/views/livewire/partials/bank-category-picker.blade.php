@@ -10,6 +10,13 @@
 @endphp
 
 @if($categoryPickerFor !== null)
+    @php
+        $categoryPickerBulk = str_starts_with((string) $categoryPickerFor, 'all:');
+        $categoryPickerTitle = $categoryPickerBulk ? 'Wspólna kategoria' : 'Kategoria kosztu';
+        $categoryPickerHint = $categoryPickerBulk
+            ? 'Ustaw tę samą kategorię P&L na wszystkich podpozycjach'
+            : 'Klasyfikacja przelewu bankowego';
+    @endphp
     @teleport('body')
         <div
             class="cr-cat-picker-backdrop"
@@ -22,7 +29,7 @@
                 class="cr-cat-picker-panel"
                 role="dialog"
                 aria-modal="true"
-                aria-label="Wybierz kategorię kosztu"
+                aria-label="{{ $categoryPickerTitle }}"
                 @click.stop
             >
                 <div class="cr-cat-picker-head">
@@ -31,8 +38,8 @@
                             <i class="bi bi-tags"></i>
                         </span>
                         <div>
-                            <h6 class="mb-0">Kategoria kosztu</h6>
-                            <div class="cr-cat-picker-head__hint">Klasyfikacja przelewu bankowego</div>
+                            <h6 class="mb-0">{{ $categoryPickerTitle }}</h6>
+                            <div class="cr-cat-picker-head__hint">{{ $categoryPickerHint }}</div>
                         </div>
                     </div>
                     <button

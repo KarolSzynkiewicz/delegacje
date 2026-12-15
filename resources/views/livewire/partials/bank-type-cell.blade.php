@@ -5,6 +5,8 @@
         'sepa', 'transfer' => 'bi-arrow-left-right',
         'sepa_instant' => 'bi-lightning-charge',
         'fx' => 'bi-currency-exchange',
+        'fee' => 'bi-receipt',
+        'misc' => 'bi-three-dots',
         default => 'bi-bank',
     };
 @endphp

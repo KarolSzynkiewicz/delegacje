@@ -99,17 +99,30 @@ class CostMatchingService
 
         // Podział P&L jest niezależny od linków: FV/koszt może wisieć na rodzicu
         // (cała kwota) albo opcjonalnie na konkretnej podpozycji.
-        $amount = round($amount ?? ($split
-            ? min((float) $split->amount, $this->defaultAmount($transaction, $invoice, $costEntry))
-            : $this->defaultAmount($transaction, $invoice, $costEntry)), 2);
-        if ($amount <= 0) {
-            throw ValidationException::withMessages(['amount' => 'Kwota powiązania musi być większa od zera.']);
-        }
-
         $txRemaining = $this->remainingAmount($transaction);
         $remaining = $split
             ? min($this->remainingAmountForSplit($split), $txRemaining)
             : $txRemaining;
+
+        if ($amount === null) {
+            $amount = $this->defaultAmount($transaction, $invoice, $costEntry, $split);
+        }
+        $amount = round((float) $amount, 2);
+
+        if ($amount <= 0) {
+            if ($remaining <= 0.009) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Operacja jest już w pełni powiązana — brak wolnej kwoty.',
+                ]);
+            }
+            if ($split !== null && (float) $split->amount <= 0.009) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Podpozycja ma kwotę 0 — uzupełnij kwotę albo powiąż KSeF na całej operacji.',
+                ]);
+            }
+            throw ValidationException::withMessages(['amount' => 'Kwota powiązania musi być większa od zera.']);
+        }
+
         if ($amount > $remaining + 0.009) {
             throw ValidationException::withMessages([
                 'amount' => 'Kwota przekracza pozostałą do dopasowania ('.number_format($remaining, 2, ',', ' ').' '.$transaction->currency.').',
@@ -629,14 +642,33 @@ class CostMatchingService
         ];
     }
 
-    private function defaultAmount(BankTransaction $transaction, ?KsefInvoice $invoice, ?CostEntry $costEntry): float
-    {
-        $remaining = $this->remainingAmount($transaction);
+    private function defaultAmount(
+        BankTransaction $transaction,
+        ?KsefInvoice $invoice,
+        ?CostEntry $costEntry,
+        ?BankTransactionSplit $split = null,
+    ): float {
+        $txRemaining = $this->remainingAmount($transaction);
+        $remaining = $split
+            ? min($this->remainingAmountForSplit($split), $txRemaining)
+            : $txRemaining;
+
         if ($invoice) {
-            return min($remaining, (float) $invoice->gross_amount);
+            $gross = abs((float) $invoice->gross_amount);
+            // Brak/zerowe brutto w KSeF nie może zabić kwoty linku — bierzemy wolne z banku.
+            if ($gross <= 0.009) {
+                return $remaining;
+            }
+
+            return min($remaining, $gross);
         }
         if ($costEntry && $costEntry->amount() !== null) {
-            return min($remaining, (float) $costEntry->amount());
+            $costAmount = abs((float) $costEntry->amount());
+            if ($costAmount <= 0.009) {
+                return $remaining;
+            }
+
+            return min($remaining, $costAmount);
         }
 
         return $remaining;
