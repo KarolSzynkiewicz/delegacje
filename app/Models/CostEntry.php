@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\CostTaxonomy;
+use App\Support\PaymentReference;
 use App\Support\StoredInvoice;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,7 @@ class CostEntry extends Model
         'source_type',
         'source_id',
         'company_id',
+        'payment_code',
         'name',
         'amount',
         'currency',
@@ -49,6 +51,37 @@ class CostEntry extends Model
         'invoice_path',
         'invoice_original_name',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (self $entry) {
+            $entry->ensurePaymentCode();
+        });
+    }
+
+    /**
+     * Kod do tytułu przelewu bankowego (ZZ{id}).
+     */
+    public function ensurePaymentCode(): string
+    {
+        $expected = PaymentReference::codeFor((int) $this->id);
+        if ($this->payment_code === $expected) {
+            return $expected;
+        }
+
+        $this->forceFill(['payment_code' => $expected])->saveQuietly();
+
+        return $expected;
+    }
+
+    public function paymentCode(): string
+    {
+        if (filled($this->payment_code)) {
+            return (string) $this->payment_code;
+        }
+
+        return $this->id ? PaymentReference::codeFor((int) $this->id) : '';
+    }
 
     protected $casts = [
         'amount' => 'decimal:2',
@@ -219,6 +252,7 @@ class CostEntry extends Model
             $target instanceof Vehicle => route('vehicles.show', $target),
             $target instanceof Employee => route('employees.show', $target),
             $target instanceof Accommodation => route('accommodations.show', $target),
+            $target instanceof LogisticsEvent => $target->showUrl(),
             default => null,
         };
     }
@@ -326,8 +360,7 @@ class CostEntry extends Model
                 $this->concernable instanceof Vehicle => $this->concernable->registration_number,
                 $this->concernable instanceof Employee => $this->concernable->full_name,
                 $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
-                $this->concernable instanceof LogisticsEvent => 'Wyjazd #'.$this->concernable->id
-                    .($this->concernable->event_date ? ' · '.$this->concernable->event_date->format('Y-m-d') : ''),
+                $this->concernable instanceof LogisticsEvent => $this->concernable->concernableLabel(),
                 default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
             };
         }

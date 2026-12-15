@@ -60,6 +60,36 @@ class LogisticsEvent extends Model
     ];
 
     /**
+     * Link do karty zdarzenia (wyjazd / zjazd / transfer) — m.in. kolumna „Dotyczy”.
+     */
+    public function showUrl(): ?string
+    {
+        return match ($this->type) {
+            LogisticsEventType::DEPARTURE => route('departures.show', $this),
+            LogisticsEventType::RETURN => route('return-trips.show', $this),
+            LogisticsEventType::TRANSFER => route('transfers.show', $this),
+            default => null,
+        };
+    }
+
+    /**
+     * Krótka etykieta w pickerze / rejestrze: „Wyjazd #12 · 2026-11-21”.
+     */
+    public function concernableLabel(): string
+    {
+        $type = $this->type instanceof LogisticsEventType
+            ? $this->type->label()
+            : 'Wyjazd';
+
+        $label = $type.' #'.$this->getKey();
+        if ($this->event_date) {
+            $label .= ' · '.$this->event_date->format('Y-m-d');
+        }
+
+        return $label;
+    }
+
+    /**
      * Get the vehicle for this event (if company vehicle).
      */
     public function vehicle(): BelongsTo

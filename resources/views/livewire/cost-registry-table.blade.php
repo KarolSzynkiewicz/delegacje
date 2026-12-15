@@ -143,6 +143,7 @@
         <x-slot:head>
             <tr>
                 <th class="text-end cr-lp-head">LP</th>
+                <th class="text-start cr-zz-head" data-tip="Kod do tytułu przelewu bankowego">ZZ</th>
                 <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Nazwa</x-livewire.sortable-header>
                 <x-livewire.sortable-header field="category" :sortField="$sortField" :sortDirection="$sortDirection">Kat. / podkat.</x-livewire.sortable-header>
                 <th class="text-start">Dotyczy</th>
@@ -259,6 +260,17 @@
             font-size: .78rem; white-space: nowrap;
         }
         .cr-lp { font-weight: 650; }
+        .cr-zz-head {
+            width: 4.5rem; min-width: 4.5rem; font-size: .68rem;
+            letter-spacing: .04em; color: var(--text-muted);
+        }
+        .cr-zz-cell { white-space: nowrap; vertical-align: middle; }
+        .cr-zz {
+            display: inline-block; padding: .12rem .35rem; border-radius: 5px;
+            border: 1px dashed rgba(148, 163, 184, .35);
+            background: rgba(148, 163, 184, .08); color: #93c5fd;
+            font-size: .72rem; font-weight: 650; letter-spacing: .02em; user-select: all;
+        }
         .cr-bank-status { display: flex; flex-direction: column; align-items: flex-start; gap: .28rem; min-width: 0; }
         .cr-pay {
             display: inline-flex; align-items: center; gap: .28rem;

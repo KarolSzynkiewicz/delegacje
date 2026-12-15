@@ -449,8 +449,7 @@ class BankTransaction extends Model
             $this->concernable instanceof Vehicle => $this->concernable->registration_number,
             $this->concernable instanceof Employee => $this->concernable->full_name,
             $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
-            $this->concernable instanceof LogisticsEvent => 'Wyjazd #'.$this->concernable->id
-                .($this->concernable->event_date ? ' · '.$this->concernable->event_date->format('Y-m-d') : ''),
+            $this->concernable instanceof LogisticsEvent => $this->concernable->concernableLabel(),
             default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
         };
     }
@@ -467,6 +466,7 @@ class BankTransaction extends Model
             $target instanceof Vehicle => route('vehicles.show', $target),
             $target instanceof Employee => route('employees.show', $target),
             $target instanceof Accommodation => route('accommodations.show', $target),
+            $target instanceof LogisticsEvent => $target->showUrl(),
             default => null,
         };
     }

@@ -22,6 +22,9 @@
     :class="{ 'cr-row--saved': savedId === {{ $id }} }"
 >
     <td class="text-end cr-dim cr-lp font-mono">{{ $lp ?? '—' }}</td>
+    <td class="cr-dim cr-zz-cell">
+        <code class="cr-zz font-mono" data-tip="Wklej w tytuł przelewu bankowego">{{ $entry->paymentCode() }}</code>
+    </td>
     <td class="cr-dim">
         <input
             type="text"

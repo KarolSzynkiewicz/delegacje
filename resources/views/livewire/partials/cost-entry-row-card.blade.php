@@ -22,6 +22,7 @@
             <span class="cr-lp font-mono flex-shrink-0">{{ $lp }}.</span>
         @endif
         <div class="flex-grow-1 min-w-0">
+            <code class="cr-zz font-mono d-inline-block mb-1" data-tip="Wklej w tytuł przelewu bankowego">{{ $entry->paymentCode() }}</code>
             <input
                 type="text"
                 class="form-control form-control-sm cr-inline cr-inline--name w-100 @error("rows.$id.name") is-invalid @enderror"
