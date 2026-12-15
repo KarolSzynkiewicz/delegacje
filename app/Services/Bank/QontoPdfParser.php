@@ -106,10 +106,13 @@ class QontoPdfParser
             $amount = number_format(abs($signed), 2, '.', '');
 
             $type = null;
-            if ($detail && str_contains(mb_strtolower($detail), 'carte')) {
+            $detailLower = $detail ? mb_strtolower($detail) : '';
+            if ($detailLower !== '' && str_contains($detailLower, 'carte')) {
                 $type = 'Carte';
-            } elseif ($detail && (str_contains(mb_strtolower($detail), 'prélèvement') || str_contains(mb_strtolower($detail), 'prelevement'))) {
+            } elseif ($detailLower !== '' && (str_contains($detailLower, 'prélèvement') || str_contains($detailLower, 'prelevement'))) {
                 $type = 'Prélèvement';
+            } elseif ($detailLower !== '' && (str_contains($detailLower, 'transf') || str_contains($detailLower, 'virement'))) {
+                $type = 'Transférer';
             }
 
             $information = $detail !== null && $detail !== ''

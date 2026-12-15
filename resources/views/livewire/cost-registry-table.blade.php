@@ -142,6 +142,7 @@
 
         <x-slot:head>
             <tr>
+                <th class="text-end cr-lp-head">LP</th>
                 <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Nazwa</x-livewire.sortable-header>
                 <x-livewire.sortable-header field="category" :sortField="$sortField" :sortDirection="$sortDirection">Kat. / podkat.</x-livewire.sortable-header>
                 <th class="text-start">Dotyczy</th>
@@ -159,13 +160,21 @@
                 @include('livewire.partials.cost-entry-draft-row')
             @endif
             @foreach($entries as $entry)
-                @include('livewire.partials.cost-entry-row', ['entry' => $entry, 'canUpdate' => $canUpdate])
+                @include('livewire.partials.cost-entry-row', [
+                    'entry' => $entry,
+                    'canUpdate' => $canUpdate,
+                    'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                ])
             @endforeach
         </x-slot:body>
 
         <x-slot:cards>
             @foreach($entries as $entry)
-                @include('livewire.partials.cost-entry-row-card', ['entry' => $entry, 'canUpdate' => $canUpdate])
+                @include('livewire.partials.cost-entry-row-card', [
+                    'entry' => $entry,
+                    'canUpdate' => $canUpdate,
+                    'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                ])
             @endforeach
         </x-slot:cards>
 
@@ -245,6 +254,26 @@
         .cr-root .dt-toolbar__fields .cr-filter--search { flex: 2 1 12rem; min-width: 12rem; }
         .cr-root .dt-toolbar__fields .cr-filter--narrow { flex: 0 1 6rem; min-width: 6rem; }
         .cr-root .dt-toolbar__fields .cr-filter--statement { flex: 1.4 1 16rem; min-width: 14rem; max-width: 28rem; }
+        .cr-lp-head, .cr-lp {
+            width: 2.5rem; color: var(--text-muted); font-variant-numeric: tabular-nums;
+            font-size: .78rem; white-space: nowrap;
+        }
+        .cr-lp { font-weight: 650; }
+        .cr-bank-status { display: flex; flex-direction: column; align-items: flex-start; gap: .28rem; min-width: 0; }
+        .cr-pay {
+            display: inline-flex; align-items: center; gap: .28rem;
+            font-size: .72rem; font-weight: 650; letter-spacing: .01em;
+            padding: .12rem .45rem; border-radius: 999px;
+            border: 1px solid transparent;
+        }
+        .cr-pay--yes {
+            color: #86efac; background: rgba(34, 197, 94, .12);
+            border-color: rgba(34, 197, 94, .28);
+        }
+        .cr-pay--no {
+            color: #fcd34d; background: rgba(245, 158, 11, .1);
+            border-color: rgba(245, 158, 11, .28);
+        }
         .cr-bank-link { display: flex; align-items: center; gap: 0.2rem; min-width: 0; }
         .cr-bank-link .cr-link { min-width: 0; }
         .cr-bank-link__unlink {

@@ -119,9 +119,16 @@
                     @disabled(! $canUpdate)
                 ></button>
                 @if($canUpdate && $transaction->isDebit() && (float) $transaction->amount >= 0.02)
-                    <button type="button" class="btn btn-sm btn-link bank-split-cta p-0" wire:click="splitTransaction({{ $id }})" wire:loading.attr="disabled" wire:target="splitTransaction({{ $id }})">
-                        Podziel na pół
-                    </button>
+                    <div class="bank-split-cta" x-data="{ n: 12 }">
+                        <input type="number" class="form-control form-control-sm font-mono bank-split-parts__n" min="2" max="36" step="1" x-model.number="n" aria-label="Liczba podpozycji">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-link p-0"
+                            @click="$wire.splitTransaction({{ $id }}, Math.min(36, Math.max(2, Number(n) || 2)))"
+                            wire:loading.attr="disabled"
+                            wire:target="splitTransaction"
+                        >Podziel</button>
+                    </div>
                 @endif
             </div>
         @endif

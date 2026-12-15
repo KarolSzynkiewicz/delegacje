@@ -22,7 +22,7 @@ class BankTransactionRowTest extends TestCase
         $transaction->splits->first()->notes = 'Część dla biura';
 
         foreach (['bank-transaction-row', 'bank-transaction-row-card'] as $view) {
-            $this->view("livewire.partials.{$view}", [
+            $html = $this->view("livewire.partials.{$view}", [
                 'transaction' => $transaction,
                 'canUpdate' => true,
                 'categoryGroupOptions' => [],
@@ -37,7 +37,27 @@ class BankTransactionRowTest extends TestCase
                 ->assertDontSee('wire:model="invoiceUploads.1"', false)
                 ->assertSee('wire:model="splitInvoiceUploads.11"', false)
                 ->assertSee('Kwoty zgodne');
+            if ($view === 'bank-transaction-row') {
+                $html->assertSee('÷ 2');
+            } else {
+                $html->assertSee('Podpozycje (2)');
+            }
         }
+    }
+
+    public function test_unsplit_debit_offers_declared_part_count(): void
+    {
+        $transaction = $this->operation();
+        $transaction->setRelation('splits', collect());
+
+        $this->view('livewire.partials.bank-transaction-row', [
+            'transaction' => $transaction,
+            'canUpdate' => true,
+            'categoryGroupOptions' => [],
+            'concernableTypeOptions' => [],
+        ])->assertSee('bank-split-parts__n', false)
+            ->assertSee('splitTransaction(1,', false)
+            ->assertDontSee('÷ 2');
     }
 
     public function test_read_only_preview_ignores_empty_notes_and_preserves_full_text(): void

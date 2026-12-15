@@ -1,4 +1,4 @@
-@props(['entry', 'canUpdate' => false])
+@props(['entry', 'canUpdate' => false, 'lp' => null])
 
 @php
     $id = $entry->id;
@@ -18,6 +18,9 @@
 
 <x-ui.card class="dt-card cr-card" wire:key="cost-entry-card-{{ $id }}">
     <div class="dt-card__title mb-2 d-flex justify-content-between align-items-start gap-2">
+        @if($lp !== null)
+            <span class="cr-lp font-mono flex-shrink-0">{{ $lp }}.</span>
+        @endif
         <div class="flex-grow-1 min-w-0">
             <input
                 type="text"

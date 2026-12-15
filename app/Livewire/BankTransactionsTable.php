@@ -877,15 +877,19 @@ class BankTransactionsTable extends Component
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'cost_link');
     }
 
-    /** Podziel operację na 2 podpozycje od razu w tabeli. */
-    public function splitTransaction(int $id): void
+    /** Podziel operację na N równych podpozycji (domyślnie 2). */
+    public function splitTransaction(int $id, int $parts = 2): void
     {
         $this->assertCanUpdate();
         $tx = BankTransaction::query()->findOrFail($id);
         if ($tx->isSplit()) {
             return;
         }
-        $tx->splitInHalf();
+        try {
+            $tx->splitInto($parts);
+        } catch (\InvalidArgumentException) {
+            return;
+        }
         $this->dispatch('bank-tx-saved', id: $id, field: 'splits');
     }
 
@@ -2069,13 +2073,22 @@ class BankTransactionsTable extends Component
                 $w->where('transaction_type', 'like', '%052%')
                     ->orWhere('transaction_type', 'like', '%VISA%')
                     ->orWhere('transaction_type', 'like', '%MAESTRO%')
-                    ->orWhere('transaction_type', 'like', '%MASTERCARD%');
+                    ->orWhere('transaction_type', 'like', '%MASTERCARD%')
+                    ->orWhere('transaction_type', 'like', '%CARTE%')
+                    ->orWhere('transaction_type', 'like', '%Card%')
+                    ->orWhere('transaction_type', 'like', '%Paiement CB%');
                 $text($w, 'KART');
+                $text($w, 'CARTE');
             }),
             'sepa_instant' => $inner->where(function (Builder $w) use ($text) {
                 $w->where('transaction_type', 'like', '%T78%')
-                    ->orWhere('transaction_type', 'like', '%078%');
+                    ->orWhere('transaction_type', 'like', '%078%')
+                    ->orWhere('transaction_type', 'like', '%SA60%')
+                    ->orWhere('transaction_type', 'like', '%SA61%')
+                    ->orWhere('transaction_type', 'like', '%A60%')
+                    ->orWhere('transaction_type', 'like', '%A61%');
                 $text($w, 'SEPA INST');
+                $text($w, 'NATYCH');
             }),
             'sepa' => $inner->where(function (Builder $w) use ($text) {
                 $w->where('transaction_type', 'like', '%S53%')
@@ -2088,22 +2101,35 @@ class BankTransactionsTable extends Component
                 })->where(function (Builder $n) {
                     $n->whereNull('raw_86')->orWhere('raw_86', 'not like', '%SEPA INST%');
                 })->where(function (Builder $n) {
+                    $n->whereNull('information')->orWhere('information', 'not like', '%NATYCH%');
+                })->where(function (Builder $n) {
                     $n->whereNull('transaction_type')
                         ->orWhere(function (Builder $t) {
                             $t->where('transaction_type', 'not like', '%T78%')
+                                ->where('transaction_type', 'not like', '%SA60%')
+                                ->where('transaction_type', 'not like', '%SA61%')
                                 ->where('transaction_type', 'not like', '%SEPA INST%');
                         });
                 });
             }),
             'fx' => $inner->where(function (Builder $w) use ($text) {
-                $w->where('transaction_type', 'like', '%140%');
+                $w->where('transaction_type', 'like', '%140%')
+                    ->orWhere('transaction_type', 'like', '%FFEX%')
+                    ->orWhere('transaction_type', 'like', '%FEX%');
                 $text($w, 'FX');
+                $text($w, 'WALUT');
             }),
             'wire' => $inner->where(function (Builder $w) use ($text) {
                 $w->where('transaction_type', 'like', '%TRF%')
-                    ->orWhere('transaction_type', 'like', '%NTRF%');
+                    ->orWhere('transaction_type', 'like', '%NTRF%')
+                    ->orWhere('transaction_type', 'like', '%FTRF%')
+                    ->orWhere('transaction_type', 'like', '%Transfer%')
+                    ->orWhere('transaction_type', 'like', '%Transf%')
+                    ->orWhere('transaction_type', 'like', '%Virement%');
                 $text($w, 'PRZELEW');
                 $text($w, 'VIREMENT');
+                $text($w, 'TRANSFER');
+                $text($w, 'TRANSFÉR');
             }),
             default => $inner->whereRaw('0 = 1'),
         };

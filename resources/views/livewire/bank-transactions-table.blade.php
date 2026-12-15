@@ -598,6 +598,9 @@
                                     <i class="bi bi-funnel{{ ($colFiltered['amount'] || $colFiltered['currency']) ? '-fill' : '' }}" aria-hidden="true"></i>
                                 </button>
                             </div>
+                            <div class="bank-col-head bank-col-head--parts">
+                                <span class="bank-col-label bank-col-label--static" title="Liczba podpozycji P&amp;L">Poz.</span>
+                            </div>
                             <div class="bank-col-head">
                                 <button
                                     type="button"
@@ -1046,7 +1049,9 @@
         .bank-ops-table {
             --bank-date-width: 46px;
             --bank-amount-width: clamp(8.6rem, 10.8cqi, 11.25rem);
-            --bank-gutter: clamp(5px, .6cqi, 12px);
+            --bank-gutter: clamp(9px, 3cqi - 24px, 18px);
+            --bank-zone-pad: clamp(12px, 1.1cqi, 20px);
+            --bank-split-gap: clamp(16px, 1.5cqi, 26px);
         }
         .bank-ops-ux .bank-quiet-btn {
             background: rgba(255, 255, 255, 0.03) !important;
@@ -1197,7 +1202,7 @@
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) clamp(8.25rem, 12cqi, 14rem) clamp(16rem, 21cqi, 23rem) clamp(11rem, 13cqi, 16rem);
+            grid-template-columns: minmax(0, 1fr) clamp(9rem, 12cqi, 14rem) clamp(16rem, 21cqi, 23rem) clamp(11rem, 13cqi, 16rem);
             align-items: stretch;
         }
         .bank-ops-table > thead > tr.bank-ops-head > th,
@@ -1230,7 +1235,7 @@
         }
         .bank-zone__body {
             position: relative; z-index: 1;
-            padding: .42rem .55rem;
+            padding: .5rem var(--bank-zone-pad);
             min-width: 0;
             height: 100%;
             display: flex;
@@ -1246,7 +1251,7 @@
         .bank-zone-head {
             position: relative;
             display: flex; align-items: center; gap: .5rem;
-            min-height: 42px; padding: .55rem .75rem;
+            min-height: 42px; padding: .55rem var(--bank-zone-pad);
             font-size: .92rem; font-weight: 700; letter-spacing: -.015em;
             text-transform: none; color: var(--zone-ink);
         }
@@ -1341,12 +1346,30 @@
 
         .bank-bank-grid {
             display: grid;
-            grid-template-columns: var(--bank-date-width) var(--bank-amount-width) minmax(56px, 1fr) 54px minmax(44px, .55fr) minmax(80px, 1.12fr) minmax(0, 1.4fr);
+            grid-template-columns: var(--bank-date-width) var(--bank-amount-width) 4.5rem minmax(56px, 1fr) 54px minmax(44px, .55fr) minmax(80px, 1.12fr) minmax(0, 1.4fr);
             gap: var(--bank-gutter);
             align-items: center;
             width: 100%;
             min-width: 0;
         }
+        .bank-bank-parts {
+            display: flex; align-items: center; justify-content: center; min-width: 0;
+        }
+        .bank-col-head--parts { justify-content: center; }
+        .bank-split-parts {
+            display: inline-flex; align-items: center; gap: .25rem; min-width: 0;
+        }
+        .bank-split-parts__n {
+            width: 2.55rem !important; min-width: 0; padding: .28rem .2rem !important;
+            text-align: center; font-size: .72rem !important; font-weight: 650;
+            border-radius: 8px;
+        }
+        .bank-split-parts__empty { font-size: .72rem; }
+        .bank-split-cta {
+            display: inline-flex; align-items: center; gap: .4rem;
+            grid-column: 1 / -1; justify-self: start;
+        }
+        .bank-split-cta .btn-link { color: #93c5fd; }
         .bank-account-info { min-width: 0; }
         .bank-bank-co,
         .bank-bank-acct {
@@ -1393,12 +1416,8 @@
         }
         .bank-bank-party__dot { margin: 0 0.2rem; }
         .bank-bank-amount {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) 36px;
-            column-gap: 0.35rem;
-            align-items: center;
-            width: 100%;
-            min-width: 0;
+            display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+            width: 100%; min-width: 0; gap: .05rem;
         }
         .bank-bank-amount__val {
             font-size: .84rem; line-height: 1.25; overflow-wrap: anywhere;
@@ -1411,12 +1430,6 @@
             letter-spacing: 0.02em;
             text-align: right;
             white-space: nowrap;
-        }
-        .bank-bank-amount__action {
-            grid-column: 2; grid-row: 1 / 3;
-            height: 32px;
-            display: inline-flex; align-items: center; justify-content: center;
-            flex: 0 0 28px;
         }
         .bank-bank-title { position: relative; min-width: 0; }
         .bank-op-title { font-size: 0.84rem; line-height: 1.2; }
@@ -1669,8 +1682,8 @@
 
         .bank-pnl-stack {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 46px 56px;
-            gap: 8px;
+            grid-template-columns: minmax(0, 1fr) 44px 52px;
+            gap: clamp(12px, 1.15cqi, 20px);
             align-items: center;
             width: 100%;
             min-width: 0;
@@ -1688,7 +1701,7 @@
         .bank-cat-chip--empty {
             border-style: dashed; border-color: rgba(96, 165, 250, 0.45);
             background: transparent; color: #93c5fd;
-            flex-direction: row; padding: 0.28rem 0.55rem;
+            flex-direction: row; padding: .28rem .35rem;
         }
         .bank-cat-chip--readonly { cursor: default; }
         .bank-cat-chip__group { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fbbf24; }
@@ -1714,30 +1727,36 @@
         .bank-ops-row--parent .bank-pnl-period { display: none; }
         .bank-cal { position: relative; }
         .bank-cal__leaf {
-            width: 46px; height: 52px; padding: 0; border: 0; border-radius: 8px;
+            width: 44px; height: 42px; padding: 0; border-radius: 8px;
             overflow: hidden; cursor: pointer;
             display: flex; flex-direction: column;
-            background: #f8fafc;
-            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(148, 163, 184, .24);
+            background: rgba(148, 163, 184, .05);
         }
         .bank-cal__leaf:disabled { cursor: default; }
-        button.bank-cal__leaf:hover:not(:disabled) { transform: translateY(-1px); }
+        button.bank-cal__leaf:is(:hover, :focus-visible, [aria-expanded="true"]):enabled {
+            border-color: rgba(147, 197, 253, .65);
+            background: rgba(59, 130, 246, .12);
+        }
         .bank-cal__year {
             height: 16px; line-height: 16px;
-            background: #e11d48; color: #fff;
+            background: rgba(148, 163, 184, .1); color: #b5c1d4;
             text-align: center;
-            font-size: 0.58rem; font-weight: 700; letter-spacing: 0.03em;
+            font-size: .62rem; font-weight: 600; letter-spacing: .03em;
         }
         .bank-cal__month {
             flex: 1; display: flex; align-items: center; justify-content: center;
-            color: #0f172a; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.01em;
+            color: #dbe3ef; font-size: .78rem; font-weight: 600; letter-spacing: .01em;
         }
         .bank-operation-date.bank-cal__leaf {
-            width: 40px; height: 46px; flex-shrink: 0; cursor: default;
-            justify-self: center; background: #edf4ff;
+            flex-shrink: 0; cursor: default; justify-self: center;
         }
-        .bank-operation-date .bank-cal__year { background: #2563ce; text-transform: uppercase; letter-spacing: .08em; }
-        .bank-operation-date .bank-cal__month { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+        .bank-operation-date .bank-cal__year {
+            text-transform: uppercase; letter-spacing: .06em;
+        }
+        .bank-operation-date .bank-cal__month {
+            font-size: .92rem; font-variant-numeric: tabular-nums;
+        }
         .bank-cal-modal {
             position: fixed; inset: 0; z-index: 1200;
             display: flex; align-items: center; justify-content: center;
@@ -2082,39 +2101,54 @@
         .bank-ops-row--child .bank-zone__fade {
             background: rgba(6, 12, 30, .38);
         }
+        .bank-ops-row--child .bank-zone__body { padding-block: .75rem; }
         .bank-ops-row--child .bank-zone--bank .bank-zone__fade {
             background: linear-gradient(90deg, rgba(59, 130, 246, .12), rgba(6, 12, 30, .38));
         }
         .bank-ops-row--child .bank-zone--bank .bank-zone__fade::after {
             content: ''; position: absolute; top: 0; bottom: 0;
-            left: calc(.55rem + var(--bank-date-width) / 2);
+            left: calc(var(--bank-zone-pad) + var(--bank-date-width) / 2 - 1px);
             border-left: 1px solid rgba(96, 165, 250, .4);
         }
         .bank-ops-row--child-last .bank-zone--bank .bank-zone__fade::after { bottom: 50%; }
         .bank-child-fields {
             display: grid; align-items: center; width: 100%; min-width: 0;
-            grid-template-columns: var(--bank-date-width) var(--bank-amount-width) 3.6rem minmax(0, 1fr) 30px;
-            gap: var(--bank-gutter);
+            grid-template-columns: var(--bank-date-width) max(9.5rem, var(--bank-amount-width)) 3.5rem minmax(0, 1fr) auto;
+            gap: .5rem var(--bank-split-gap);
         }
+        .bank-child-name, .bank-child-label { grid-column: 4; }
         .bank-child-index {
             display: grid; place-items: center; justify-self: center;
             min-width: 24px; height: 24px; border-radius: 50%;
             border: 1px solid #416aa1; background: #172a48; color: #bfdbfe;
             font-size: .7rem; font-weight: 600;
         }
-        .bank-child-share { color: #a5b9da; font-size: .69rem; text-align: center; }
+        .bank-child-share {
+            color: #b5c7e4; font-size: .72rem; text-align: center; white-space: nowrap;
+        }
+        .bank-child-share::after {
+            content: ''; display: block; height: 3px; margin-top: .25rem; border-radius: 3px;
+            background: linear-gradient(90deg, #86afe8 var(--share), rgba(148, 163, 184, .2) var(--share));
+        }
         .bank-child-fields .cr-inline-error { grid-column: 2 / -1; }
         .bank-child-amount {
             display: flex; align-items: center; justify-content: flex-end; min-width: 0;
-            gap: .25rem; font-size: .8rem; font-weight: 600;
+            gap: .5rem; font-size: .8rem; font-weight: 600;
         }
         .bank-child-amount__ccy { font-size: .68rem; color: var(--text-muted); }
+        .bank-child-amount:has(input) { position: relative; }
+        .bank-child-amount:has(input) > span { position: absolute; pointer-events: none; }
+        .bank-child-amount:has(input) > span:first-child { left: .6rem; }
+        .bank-child-amount:has(input) > .bank-child-amount__ccy { right: .6rem; }
         .bank-child-label { font-size: .8rem; color: var(--text-main); overflow-wrap: anywhere; }
         .bank-child-fields .form-control {
-            min-width: 0; padding: .35rem .4rem !important;
+            min-width: 0; padding: .45rem .7rem !important;
             font-size: .78rem !important; border-radius: 8px;
         }
-        .bank-child-fields .bank-child-amount__input { text-align: right; font-weight: 600; }
+        .bank-child-fields .bank-child-amount__input {
+            padding-inline: 1.35rem 2.4rem !important;
+            text-align: right; font-weight: 600; background-image: none;
+        }
         .bank-child-fields .form-control:hover { border-color: rgba(96, 165, 250, .52) !important; }
         .bank-child-fields .form-control.is-invalid { border-color: #f87171 !important; }
         .bank-child-remove {
@@ -2124,8 +2158,8 @@
         .bank-child-remove:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
         .bank-zone--foot { grid-column: 1 / -1; }
         .bank-split-foot {
-            display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
-            padding: .5rem .75rem .5rem calc(.55rem + var(--bank-date-width) + var(--bank-gutter));
+            display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; align-items: center;
+            padding: .7rem var(--bank-zone-pad) .7rem calc(var(--bank-zone-pad) + var(--bank-date-width) + var(--bank-split-gap));
             color: #b5c1d4; font-size: .74rem;
             background: rgba(59, 130, 246, .07); border-bottom: 1px solid rgba(96, 165, 250, .3);
         }
@@ -2148,8 +2182,8 @@
             background: rgba(15, 23, 42, 0.45);
         }
         .bank-card-child .bank-child-fields {
-            grid-template-columns: 24px minmax(0, 1fr) auto 30px;
-            gap: .4rem; margin-bottom: .65rem;
+            grid-template-columns: 24px minmax(0, 1fr) 3.5rem auto;
+            gap: .65rem .85rem; margin-bottom: .85rem;
         }
         .bank-card-child .bank-child-remove { grid-area: 1 / 4; }
         .bank-card-child .bank-child-name, .bank-card-child .bank-child-label { grid-column: 1 / -1; }
@@ -2166,12 +2200,11 @@
         .bank-card-pnl .cr-cat-trigger, .bank-card-pnl .small { grid-column: 1; padding: .15rem .25rem; }
         .bank-card-pnl .bank-cal { grid-column: 2; grid-row: 1 / 3; }
         .bank-card-pnl .cr-toggle { grid-column: 3; grid-row: 1 / 3; }
-        .bank-card-pnl .bank-split-cta { grid-column: 1 / -1; justify-self: start; color: #93c5fd; }
-        @media (max-width: 420px) {
-            .bank-card-child .bank-child-fields { grid-template-columns: 24px minmax(0, 1fr) 30px; }
+        @media (max-width: 460px) {
+            .bank-card-child .bank-child-fields { grid-template-columns: 3rem minmax(0, 1fr) auto; gap: .65rem; }
             .bank-card-child .bank-child-remove { grid-column: 3; }
-            .bank-card-child .bank-child-share { grid-row: 2; grid-column: 3; justify-self: end; }
-            .bank-card-child .bank-child-name, .bank-card-child .bank-child-label { grid-area: 2 / 1 / 3 / 3; width: calc(100% - 1rem); }
+            .bank-card-child .bank-child-share { grid-area: 2 / 1; }
+            .bank-card-child .bank-child-name, .bank-card-child .bank-child-label { grid-area: 2 / 2 / 3 / -1; }
         }
         @container operations (max-width: 1500px) {
             .bank-account-header { display: none; }
@@ -2179,7 +2212,7 @@
         @container operations (max-width: 1600px) {
             .bank-bank-type { flex-direction: column; align-items: flex-start; font-size: .64rem; }
         }
-        @container operations (max-width: 1110px) {
+        @container operations (max-width: 1180px) {
             .bank-ops-table > tbody > tr.bank-ops-row {
                 grid-template-columns: minmax(0, 1fr) minmax(16rem, 1.4fr) minmax(11rem, 1fr);
             }
@@ -2190,7 +2223,7 @@
             .bank-ops-row > .bank-zone[data-zone]::before {
                 content: attr(data-zone);
                 display: block;
-                padding: .35rem .6rem;
+                padding: .35rem var(--bank-zone-pad);
                 font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
                 text-transform: uppercase; color: var(--zone-ink);
                 background: rgba(var(--zone), .1);
@@ -2199,7 +2232,7 @@
         }
         @container operations (max-width: 610px) {
             .bank-ops-table > tbody > tr.bank-ops-row { grid-template-columns: 1fr; }
-            .bank-bank-grid { grid-template-columns: 46px 1fr 1fr 40px 46px; }
+            .bank-bank-grid { grid-template-columns: 46px 1fr 4.5rem 1fr 40px 46px; }
             .bank-bank-party { grid-column: 1 / 4; }
             .bank-bank-title { grid-column: 4 / -1; }
         }

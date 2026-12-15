@@ -266,30 +266,47 @@ class BankTransaction extends Model
      */
     public function splitInHalf(): void
     {
+        $this->splitInto(2);
+    }
+
+    /**
+     * Podziel operację na N równych podpozycji (reszuta groszy na ostatniej).
+     * Okresy idą miesiąc po miesiącu od okresu operacji — wygodne przy koszcie rocznym (12).
+     */
+    public function splitInto(int $parts): void
+    {
         if ($this->isSplit()) {
             return;
         }
 
-        $total = (float) $this->amount;
-        $half = number_format(round($total / 2, 2), 2, '.', '');
-        $rest = number_format($total - (float) $half, 2, '.', '');
-        $period = $this->periodKey();
-        $base = [
-            'category' => $this->category,
-            'concernable_type' => $this->concernable_type,
-            'concernable_id' => $this->concernable_id,
-            'period' => $period,
-        ];
+        $parts = max(2, min(36, $parts));
+        $totalCents = (int) round(((float) $this->amount) * 100);
+        if ($totalCents < $parts) {
+            throw new InvalidArgumentException('Kwota jest zbyt mała, by podzielić na '.$parts.' części.');
+        }
 
-        $this->replaceSplits([
-            array_merge($base, ['amount' => $half]),
-            array_merge($base, [
-                'amount' => $rest,
-                'category' => null,
-                'concernable_type' => null,
-                'concernable_id' => null,
-            ]),
-        ]);
+        $baseCents = intdiv($totalCents, $parts);
+        $remainder = $totalCents % $parts;
+        $start = $this->periodKey()
+            ?: ($this->value_date?->format('Y-m') ?: now()->format('Y-m'));
+        $cursor = \Carbon\Carbon::createFromFormat('Y-m', $start)->startOfMonth();
+
+        $lines = [];
+        for ($i = 0; $i < $parts; $i++) {
+            $cents = $baseCents + ($i === $parts - 1 ? $remainder : 0);
+            $line = [
+                'amount' => number_format($cents / 100, 2, '.', ''),
+                'period' => $cursor->copy()->addMonths($i)->format('Y-m'),
+            ];
+            if ($i === 0) {
+                $line['category'] = $this->category;
+                $line['concernable_type'] = $this->concernable_type;
+                $line['concernable_id'] = $this->concernable_id;
+            }
+            $lines[] = $line;
+        }
+
+        $this->replaceSplits($lines);
     }
 
     /**
@@ -625,27 +642,48 @@ class BankTransaction extends Model
             return $this->humanizeTypeDescription($from86);
         }
 
-        $code = strtoupper((string) $this->transaction_type);
-        // SS53 (funds+S53) / S53 / S052 / N052 → kanoniczny klucz.
-        if (preg_match('/(?:^|[^A-Z])?(S{1,2}53|T53|T78|S?052|N?052|S?140|TRF)$/', $code, $m)) {
+        $code = mb_strtoupper(trim((string) $this->transaction_type));
+        // SS53 (funds+S53) / S53 / S052 / N052 / SA60 → kanoniczny klucz.
+        if (preg_match('/(?:^|[^A-Z0-9])?(S{1,2}53|T53|ST78|NT78|T78|S?052|N?052|S?140|N?140|SA?60|BA?60|A60|SA?61|BA?61|A61|FFEX|FEX|FTRF|NTRF|TRF)$/u', $code, $m)) {
             $code = $m[1];
         }
         $code = match ($code) {
             'SS53' => 'S53',
             'S052', 'N052' => '052',
-            'S140' => '140',
+            'S140', 'N140' => '140',
+            'ST78', 'NT78' => 'T78',
+            'SA60', 'BA60', 'A60', 'S60' => 'SA60',
+            'SA61', 'BA61', 'A61', 'S61' => 'SA61',
+            'FTRF' => 'TRF',
             default => $code,
         };
 
-        return match ($code) {
-            '052' => 'Transakcja kartą',
+        $fromCode = match ($code) {
+            '052', 'CARTE', 'CARD', 'PAIEMENT CB' => 'Transakcja kartą',
             'S53', '053', '53' => 'Przelew SEPA wysłany',
             'T53' => 'Przelew SEPA otrzymany',
-            'T78', '078', '78' => 'Przelew SEPA Instant',
-            '140' => 'Transakcja FX',
-            'TRF', 'NTRF' => 'Przelew',
-            default => $this->transaction_type ? 'Operacja '.$this->transaction_type : 'Operacja bankowa',
+            'T78', '078', '78', 'SA60', 'SA61' => 'Przelew SEPA Instant',
+            '140', 'FFEX', 'FEX' => 'Transakcja FX',
+            'TRF', 'NTRF', 'TRANSFER', 'TRANSFÉRER', 'TRANSFERER', 'TRANSFERT', 'VIREMENT', 'REMISE VIREMENT' => 'Przelew',
+            default => null,
         };
+        if ($fromCode !== null) {
+            return $fromCode;
+        }
+
+        $fromText = $this->humanizeTypeDescription((string) $this->transaction_type);
+        if (in_array($fromText, [
+            'Transakcja kartą',
+            'Przelew SEPA wysłany',
+            'Przelew SEPA otrzymany',
+            'Przelew SEPA Instant',
+            'Transakcja FX',
+            'Przelew',
+        ], true)) {
+            return $fromText;
+        }
+
+        return $this->transaction_type ? 'Operacja '.$this->transaction_type : 'Operacja bankowa';
     }
 
     /**
@@ -654,13 +692,15 @@ class BankTransaction extends Model
      */
     public function listTypeKey(): string
     {
-        return match ($this->displayTypeLabel()) {
+        $label = $this->displayTypeLabel();
+
+        return match ($label) {
             'Transakcja kartą' => 'card',
             'Przelew SEPA wysłany', 'Przelew SEPA otrzymany' => 'sepa',
             'Przelew SEPA Instant' => 'sepa_instant',
             'Transakcja FX' => 'fx',
             'Przelew' => 'transfer',
-            default => $this->listTypeKeyFromText((string) $this->transaction_type),
+            default => $this->listTypeKeyFromText(trim($label.' '.(string) $this->transaction_type)),
         };
     }
 
@@ -701,19 +741,24 @@ class BankTransaction extends Model
         if ($blob === '') {
             return 'other';
         }
-        if (str_contains($blob, 'SEPA INST')) {
+        if (str_contains($blob, 'SEPA INST') || preg_match('/\bNATYCH|\bSA60\b|\bSA61\b|\bA60\b|\bA61\b/u', $blob) === 1) {
+            // Natychmiastowe obciążenie/uznanie (mBank SA60/SA61) ≈ Instant.
+            if (preg_match('/WALUT|\bFX\b|\bFFEX\b|\bFEX\b/u', $blob) === 1) {
+                return 'fx';
+            }
+
             return 'sepa_instant';
         }
         if (str_contains($blob, 'SEPA')) {
             return 'sepa';
         }
-        if (preg_match('/KART|VISA|MASTERCARD|MAESTRO/u', $blob) === 1) {
+        if (preg_match('/KART|CARTE|\bCARD\b|PAIEMENT CB|\bVISA\b|MASTERCARD|MAESTRO/u', $blob) === 1) {
             return 'card';
         }
-        if (preg_match('/\bFX\b|WYMIANA WALUT/u', $blob) === 1) {
+        if (preg_match('/\bFX\b|\bFFEX\b|\bFEX\b|WYMIANA WALUT|TRANSAKCJA WALUT/u', $blob) === 1) {
             return 'fx';
         }
-        if (preg_match('/PRZELEW|VIREMENT|\bTRF\b/u', $blob) === 1) {
+        if (preg_match('/PRZELEW|VIREMENT|TRANSF[EÉ]R|TRANSFER|\bTRF\b|\bFTRF\b/u', $blob) === 1) {
             return 'transfer';
         }
 
@@ -828,11 +873,14 @@ class BankTransaction extends Model
         $normalized = mb_strtoupper(trim($info));
 
         return match (true) {
-            str_contains($normalized, 'KART') => 'Transakcja kartą',
+            (bool) preg_match('/KART|CARTE|\bCARD\b|PAIEMENT CB/u', $normalized) => 'Transakcja kartą',
             str_contains($normalized, 'SEPA INST') => 'Przelew SEPA Instant',
             str_contains($normalized, 'SEPA WYS') => 'Przelew SEPA wysłany',
             str_contains($normalized, 'SEPA OTR') => 'Przelew SEPA otrzymany',
-            str_contains($normalized, 'FX') => 'Transakcja FX',
+            (bool) preg_match('/\bNATYCH/u', $normalized) && (bool) preg_match('/WALUT|\bFX\b|\bFFEX\b/u', $normalized) => 'Transakcja FX',
+            (bool) preg_match('/\bNATYCH|\bSA60\b|\bSA61\b/u', $normalized) => 'Przelew SEPA Instant',
+            (bool) preg_match('/\bFX\b|\bFFEX\b|\bFEX\b|WYMIANA WALUT|TRANSAKCJA WALUT/u', $normalized) => 'Transakcja FX',
+            (bool) preg_match('/PRZELEW|VIREMENT|TRANSF[EÉ]R|TRANSFER/u', $normalized) => 'Przelew',
             default => mb_substr(trim($info), 0, 80),
         };
     }

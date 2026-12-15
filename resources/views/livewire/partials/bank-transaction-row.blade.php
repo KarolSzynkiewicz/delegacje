@@ -46,31 +46,9 @@
                         {{ $transaction->isDebit() ? '−' : '+' }}{{ number_format((float) $transaction->amount, 2, ',', ' ') }}
                     </span>
                     <span class="font-mono bank-bank-amount__ccy">{{ $transaction->currency }}</span>
-                    <span class="bank-bank-amount__action">
-                        @if($isSplit)
-                            <button
-                                type="button"
-                                class="bank-split-badge"
-                                @click="toggleSplit({{ $id }})"
-                                :aria-expanded="(!isSplitCollapsed({{ $id }})).toString()"
-                                title="Pokaż lub ukryj podpozycje ({{ $splitCount }})"
-                                aria-label="Pokaż lub ukryj podpozycje ({{ $splitCount }})"
-                            >
-                                ÷ {{ $splitCount }}
-                                <span class="bank-split-badge__caret" x-text="isSplitCollapsed({{ $id }}) ? '▾' : '▴'" aria-hidden="true"></span>
-                            </button>
-                        @elseif($canUpdate && $transaction->isDebit() && (float) $transaction->amount >= 0.02)
-                            <button
-                                type="button"
-                                class="bank-split-fork"
-                                wire:click="splitTransaction({{ $id }})"
-                                wire:loading.attr="disabled"
-                                wire:target="splitTransaction({{ $id }})"
-                                title="Podziel na dwie równe części i edytuj kwoty"
-                                aria-label="Podziel operację"
-                            >@include('livewire.partials.bank-split-fork-icon')</button>
-                        @endif
-                    </span>
+                </div>
+                <div class="bank-bank-parts">
+                    @include('livewire.partials.bank-split-parts')
                 </div>
                 <div class="bank-account-info" title="{{ $companyLabel }}{{ $accountFull ? "\n".$accountFull : '' }}">
                     <div class="bank-bank-co">{{ $companyLabel ?: '—' }}</div>

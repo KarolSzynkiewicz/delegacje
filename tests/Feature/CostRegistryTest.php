@@ -590,6 +590,8 @@ class CostRegistryTest extends TestCase
 
         Livewire::actingAs($this->admin)
             ->test(CostRegistryTable::class)
+            ->assertSee('LP')
+            ->assertSee('Nieopłacono')
             ->assertSee('+ Z wyciągu')
             ->call('openBankPicker', $entry->id)
             ->assertSee('Najpierw wskaż wyciąg')
@@ -616,6 +618,7 @@ class CostRegistryTest extends TestCase
             ->call('pickBankLink', $match->id)
             ->assertHasNoErrors()
             ->assertSet('bankPickerFor', null)
+            ->assertSee('Opłacono')
             ->assertSee('Wypłata Anna');
 
         $link = CostLink::query()->sole();

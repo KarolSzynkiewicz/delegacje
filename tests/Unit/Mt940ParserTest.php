@@ -125,6 +125,22 @@ MT;
         $this->assertSame('Karta', (new \App\Models\BankTransaction([
             'transaction_type' => 'Płatność kartą',
         ]))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction(['transaction_type' => 'Carte']))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction(['transaction_type' => 'CARTE']))->listTypeLabel());
+        $this->assertSame('Karta', (new \App\Models\BankTransaction(['transaction_type' => 'Paiement CB']))->listTypeLabel());
+        $this->assertSame('Przelew', (new \App\Models\BankTransaction(['transaction_type' => 'Transférer']))->listTypeLabel());
+        $this->assertSame('Przelew', (new \App\Models\BankTransaction(['transaction_type' => 'Transfer']))->listTypeLabel());
+        $this->assertSame('FX', (new \App\Models\BankTransaction(['transaction_type' => 'FFEX']))->listTypeLabel());
+        $this->assertSame('Instant', (new \App\Models\BankTransaction(['transaction_type' => 'SA60']))->listTypeLabel());
+        $this->assertSame('Instant', (new \App\Models\BankTransaction(['transaction_type' => 'SA61']))->listTypeLabel());
+        $this->assertSame('Instant', (new \App\Models\BankTransaction([
+            'transaction_type' => 'SA60',
+            'raw_86' => 'A60~00BA60OBCIĄŻ. NATYCH. TRANSAK',
+            'information' => 'OBCIĄŻ. NATYCH. TRANSAK',
+        ]))->listTypeLabel());
+        $this->assertSame('FX', (new \App\Models\BankTransaction([
+            'transaction_type' => 'OBCIĄŻ. NATYCH. TRANSAKCJA WALUT.',
+        ]))->listTypeLabel());
     }
 
     public function test_interprets_caret_subfields_like_gt_dialect(): void

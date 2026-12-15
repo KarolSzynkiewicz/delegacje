@@ -35,6 +35,29 @@ class BankTransactionSplitTest extends TestCase
         $this->assertSame('500.00', $tx->splits[1]->amount);
         $this->assertSame($leaf, $tx->splits[0]->category);
         $this->assertNull($tx->category);
+        $this->assertSame(2026, $tx->splits[0]->period_year);
+        $this->assertSame(11, $tx->splits[0]->period_month);
+        $this->assertSame(2026, $tx->splits[1]->period_year);
+        $this->assertSame(12, $tx->splits[1]->period_month);
+    }
+
+    public function test_can_split_transaction_into_twelve_monthly_parts(): void
+    {
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Split Co', 'nip' => '5265877635']);
+        $tx = $this->debit($company, '1200.00', 'split-test-fp-12');
+
+        Livewire::actingAs($admin)
+            ->test(\App\Livewire\BankTransactionsTable::class)
+            ->call('splitTransaction', $tx->id, 12);
+
+        $tx->refresh()->load('splits');
+        $this->assertCount(12, $tx->splits);
+        $this->assertEqualsWithDelta(1200.0, $tx->splits->sum(fn ($s) => (float) $s->amount), 0.001);
+        $this->assertSame('100.00', $tx->splits[0]->amount);
+        $this->assertSame('100.00', $tx->splits[11]->amount);
+        $this->assertSame('2026-11', $tx->splits[0]->periodKey());
+        $this->assertSame('2027-10', $tx->splits[11]->periodKey());
     }
 
     public function test_can_add_child_split_inline(): void

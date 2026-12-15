@@ -1,4 +1,4 @@
-@props(['entry', 'canUpdate' => false])
+@props(['entry', 'canUpdate' => false, 'lp' => null])
 
 @php
     $id = $entry->id;
@@ -21,6 +21,7 @@
     class="cr-row"
     :class="{ 'cr-row--saved': savedId === {{ $id }} }"
 >
+    <td class="text-end cr-dim cr-lp font-mono">{{ $lp ?? '—' }}</td>
     <td class="cr-dim">
         <input
             type="text"

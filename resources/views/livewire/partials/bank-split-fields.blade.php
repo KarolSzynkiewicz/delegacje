@@ -20,7 +20,8 @@
         <span class="bank-child-amount__ccy font-mono">{{ $transaction->currency }}</span>
     </div>
     @if($share !== null)
-        <span class="bank-child-share font-mono" title="Udział w kwocie operacji">
+        <span class="bank-child-share font-mono" title="Udział w kwocie operacji"
+              style="--share: {{ min(100, max(0, $share)) }}%">
             {{ rtrim(rtrim(number_format($share, 1, ',', ' '), '0'), ',') }}%
         </span>
     @endif

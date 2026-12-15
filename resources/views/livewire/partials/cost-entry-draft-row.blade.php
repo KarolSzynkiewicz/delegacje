@@ -1,4 +1,5 @@
 <tr class="cr-row cr-row--draft" wire:key="cost-entry-draft">
+    <td class="text-end cr-lp font-mono text-muted">—</td>
     <td>
         <input
             type="text"
