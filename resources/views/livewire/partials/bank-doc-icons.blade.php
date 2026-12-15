@@ -52,7 +52,7 @@
                 class="bank-doc-ico is-on"
                 target="_blank"
                 rel="noopener"
-                title="Otwórz fakturę: {{ $label }}"
+                data-tip="Otwórz fakturę: {{ $label }}"
             >
                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                 <span>FV</span>
@@ -65,16 +65,16 @@
                     wire:confirm="Usunąć plik FV z tej transakcji?"
                     wire:loading.attr="disabled"
                     wire:target="{{ $removeAction }}"
-                    title="Usuń fakturę"
+                    data-tip="Usuń fakturę"
                     aria-label="Usuń fakturę"
                 >×</button>
             @endif
         @elseif($onParent)
-            <span class="bank-doc-ico is-inherited" title="Pliki FV dodajesz na podpozycjach">
+            <span class="bank-doc-ico is-inherited" data-tip="Pliki FV dodajesz na podpozycjach">
                 <i class="bi bi-diagram-2" aria-hidden="true"></i> FV
             </span>
         @elseif($canEdit)
-            <label class="bank-doc-ico" title="Dodaj plik FV">
+            <label class="bank-doc-ico" data-tip="Dodaj plik FV">
                 <input
                     type="file"
                     class="visually-hidden"
@@ -89,7 +89,7 @@
                 <span wire:loading wire:target="{{ $uploadProp }}.{{ $docId }}">…</span>
             </label>
         @else
-            <span class="bank-doc-ico" title="Brak pliku FV">
+            <span class="bank-doc-ico" data-tip="Brak pliku FV">
                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                 <span>FV</span>
             </span>
@@ -102,7 +102,7 @@
             <button
                 type="button"
                 class="bank-doc-ico is-on"
-                title="{{ $ksefTitle }}"
+                data-tip="{{ $ksefTitle }}"
                 @click="noteOpen = false; ksefOpen = !ksefOpen"
                 :aria-expanded="ksefOpen.toString()"
             >
@@ -114,7 +114,7 @@
         <div class="bank-note-pop bank-doc-pop" x-show="ksefOpen" x-cloak>
             @foreach($ksefLinks as $link)
                 <div class="bank-doc-pop__row">
-                    <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="bank-doc-pop__link" title="{{ $link->ksefInvoice->invoice_number }}">
+                    <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="bank-doc-pop__link" data-tip="{{ $link->ksefInvoice->invoice_number }}">
                         {{ $link->ksefInvoice->invoice_number }}
                     </a>
                     @if($canEdit)
@@ -123,7 +123,7 @@
                             class="bank-docs__unlink"
                             wire:click="unlinkCostLink({{ $link->id }})"
                             wire:loading.attr="disabled"
-                            title="Odłącz KSeF"
+                            data-tip="Odłącz KSeF"
                             aria-label="Odłącz fakturę KSeF"
                         ><i class="bi bi-x-lg"></i></button>
                     @endif
@@ -138,7 +138,7 @@
             <a
                 href="{{ route('ksef-invoices.show', $ksefLinks->first()->ksefInvoice) }}"
                 class="bank-doc-ico is-on"
-                title="{{ $ksefTitle }}"
+                data-tip="{{ $ksefTitle }}"
             >
                 <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
                 <span>KSeF</span>
@@ -149,7 +149,7 @@
                     class="bank-doc-ico__x"
                     wire:click="unlinkCostLink({{ $ksefLinks->first()->id }})"
                     wire:loading.attr="disabled"
-                    title="Odłącz KSeF"
+                    data-tip="Odłącz KSeF"
                     aria-label="Odłącz fakturę KSeF"
                 >×</button>
             @endif
@@ -159,13 +159,13 @@
             type="button"
             class="bank-doc-ico"
             wire:click="openLinkPicker(@js($pickerKey), 'ksef')"
-            title="Dodaj fakturę KSeF"
+            data-tip="Dodaj fakturę KSeF"
         >
             <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
             <span>KSeF</span>
         </button>
     @else
-        <span class="bank-doc-ico" title="Brak KSeF">
+        <span class="bank-doc-ico" data-tip="Brak KSeF">
             <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
             <span>KSeF</span>
         </span>
@@ -175,7 +175,7 @@
         <button
             type="button"
             @class(['bank-doc-ico', 'bank-doc-ico--note', 'is-on' => $hasNote])
-            title="{{ $hasNote ? $noteValue : 'Uzasadnienie' }}"
+            data-tip="{{ $hasNote ? $noteValue : 'Uzasadnienie' }}"
             @click="openNote()"
             :aria-expanded="noteOpen.toString()"
             aria-label="{{ $hasNote ? 'Pokaż uzasadnienie' : 'Dodaj uzasadnienie' }}"
@@ -184,7 +184,7 @@
         </button>
         @if($hasNote)
             <button type="button" class="bank-note-preview" @click="openNote()"
-                    title="{{ $noteValue }}" aria-haspopup="dialog">
+                    data-tip="{{ $noteValue }}" aria-haspopup="dialog">
                 {{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish($noteValue), 120, '…') }}
             </button>
         @endif

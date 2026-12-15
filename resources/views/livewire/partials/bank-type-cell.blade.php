@@ -8,7 +8,7 @@
         default => 'bi-bank',
     };
 @endphp
-<div class="bank-bank-type" title="{{ $transaction->listTypeTitle() }}">
+<div class="bank-bank-type" data-tip="{{ $transaction->listTypeTitle() }}">
     <i class="bi {{ $typeIcon }}" aria-hidden="true"></i>
     <span>{{ $transaction->listTypeLabel() }}</span>
 </div>

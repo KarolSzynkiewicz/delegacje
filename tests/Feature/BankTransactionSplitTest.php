@@ -49,7 +49,7 @@ class BankTransactionSplitTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(\App\Livewire\BankTransactionsTable::class)
-            ->call('splitTransaction', $tx->id, 12);
+            ->call('splitTransaction', $tx->id, 12, true);
 
         $tx->refresh()->load('splits');
         $this->assertCount(12, $tx->splits);
@@ -149,7 +149,7 @@ class BankTransactionSplitTest extends TestCase
             ->assertSee('+ Koszt z rejestru')
             ->assertDontSee('Scal podział')
             ->assertDontSeeHtml('>na podpozycjach<')
-            ->assertSee('÷ 2');
+            ->assertDontSee('÷ 2');
     }
 
     public function test_can_rename_child_split_inline(): void

@@ -45,6 +45,63 @@ class BankTransactionSplitIntoTest extends TestCase
         $this->assertSame('2027-10', $tx->captured[11]['period']);
     }
 
+    public function test_same_period_keeps_every_part_in_context_month(): void
+    {
+        $tx = new class extends BankTransaction
+        {
+            public array $captured = [];
+
+            public function isSplit(): bool
+            {
+                return false;
+            }
+
+            public function replaceSplits(array $lines): void
+            {
+                $this->captured = $lines;
+            }
+        };
+
+        $tx->forceFill([
+            'amount' => '900.00',
+            'period_year' => 2026,
+            'period_month' => 11,
+            'value_date' => '2026-11-10',
+        ]);
+        $tx->splitInto(3, spreadPeriods: false);
+
+        $this->assertSame(['2026-11', '2026-11', '2026-11'], array_column($tx->captured, 'period'));
+        $this->assertSame(['300.00', '300.00', '300.00'], array_column($tx->captured, 'amount'));
+    }
+
+    public function test_cascade_can_start_from_a_chosen_month(): void
+    {
+        $tx = new class extends BankTransaction
+        {
+            public array $captured = [];
+
+            public function isSplit(): bool
+            {
+                return false;
+            }
+
+            public function replaceSplits(array $lines): void
+            {
+                $this->captured = $lines;
+            }
+        };
+
+        $tx->forceFill([
+            'amount' => '400.00',
+            'period_year' => 2026,
+            'period_month' => 11,
+            'value_date' => '2026-11-10',
+        ]);
+        $tx->splitInto(4, spreadPeriods: true, startPeriod: '2027-01');
+
+        $this->assertSame(['2027-01', '2027-02', '2027-03', '2027-04'], array_column($tx->captured, 'period'));
+    }
+
     public function test_odd_cents_land_on_the_last_part(): void
     {
         $tx = new class extends BankTransaction

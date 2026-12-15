@@ -52,7 +52,7 @@
                                 type="button"
                                 class="bank-yn__opt {{ $linkOnlyFree ? 'is-on' : '' }}"
                                 wire:click="$toggle('linkOnlyFree')"
-                                title="{{ $linkPickerKind === 'ksef' ? 'Tylko faktury bez pełnego pokrycia przelewem' : 'Tylko koszty bez pełnego pokrycia przelewem' }}"
+                                data-tip="{{ $linkPickerKind === 'ksef' ? 'Tylko faktury bez pełnego pokrycia przelewem' : 'Tylko koszty bez pełnego pokrycia przelewem' }}"
                             >Wolne</button>
                         </div>
                         @if($linkPickerKind === 'cost')

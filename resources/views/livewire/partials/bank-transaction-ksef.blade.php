@@ -20,7 +20,7 @@
             <a
                 href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}"
                 class="bank-docs__link"
-                title="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
+                data-tip="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
             >
                 <i class="bi bi-file-earmark-text"></i>
                 <span class="bank-docs__name">{{ $link->ksefInvoice->invoice_number }}</span>
@@ -31,7 +31,7 @@
                     class="bank-docs__unlink"
                     wire:click="unlinkCostLink({{ $link->id }})"
                     wire:loading.attr="disabled"
-                    title="Odłącz KSeF"
+                    data-tip="Odłącz KSeF"
                     aria-label="Odłącz fakturę KSeF"
                 >
                     <i class="bi bi-x-lg"></i>
@@ -46,7 +46,7 @@
             class="bank-docs__add"
             wire:click="openLinkPicker(@js($pickerKey), 'ksef')"
             wire:loading.attr="disabled"
-            title="Dodaj fakturę KSeF"
+            data-tip="Dodaj fakturę KSeF"
         >
             + KSeF
         </button>

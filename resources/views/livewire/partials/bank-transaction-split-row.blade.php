@@ -56,7 +56,7 @@
                             type="button"
                             @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $split->category])
                             wire:click="openCategoryPicker(@js($pickerKey))"
-                            title="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
+                            data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                         >
                             @if($split->category)
                                 <span class="bank-cat-chip__group">{{ $groupLabel }}</span>
@@ -69,13 +69,13 @@
                             type="button"
                             class="bank-concern-line"
                             wire:click="openConcernablePicker(@js($pickerKey))"
-                            title="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
+                            data-tip="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
                         >
                             Dotyczy: <span class="{{ $context ? '' : 'text-muted' }}">{{ $context ?: '…' }}</span>
                         </button>
                     @else
                         @if($split->category)
-                            <span class="bank-cat-chip bank-cat-chip--readonly" title="{{ $catTitle }}">
+                            <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $catTitle }}">
                                 <span class="bank-cat-chip__group">{{ $groupLabel }}</span>
                                 <span class="bank-cat-chip__leaf">{{ $leafLabel }}</span>
                             </span>
@@ -83,7 +83,7 @@
                             <span class="text-muted small">—</span>
                         @endif
                         @if($context)
-                            <div class="bank-concern-line bank-concern-line--readonly" title="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
+                            <div class="bank-concern-line bank-concern-line--readonly" data-tip="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
                         @endif
                     @endif
                 </div>

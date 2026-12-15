@@ -25,9 +25,9 @@ class BankSourceMarkTest extends TestCase
             ],
         ])->render();
 
-        $this->assertStringContainsString("title=\"mBank · MT940\nwyciag.sta\"", $html);
+        $this->assertStringContainsString("data-tip=\"mBank · MT940\nwyciag.sta\"", $html);
         $this->assertStringContainsString('/images/banks/mbank.png', $html);
-        $this->assertSame(1, substr_count($html, 'title='));
+        $this->assertStringNotContainsString(' title=', $html);
     }
 
     public function test_every_named_bank_has_a_local_icon_and_an_accessible_name(): void
@@ -45,11 +45,24 @@ class BankSourceMarkTest extends TestCase
         }
     }
 
-    public function test_unknown_bank_codes_do_not_generate_image_urls(): void
+    public function test_unknown_bank_codes_use_a_generic_bank_icon(): void
     {
         foreach (['other', 'unknown', null] as $code) {
-            $this->assertStringNotContainsString('<img', view('components.bank-mark', compact('code'))->render());
+            $html = view('components.bank-mark', compact('code'))->render();
+            $this->assertStringNotContainsString('<img', $html);
+            $this->assertStringContainsString('bi-bank', $html);
+            $this->assertStringContainsString('bank-mark--other', $html);
+            $this->assertStringNotContainsString('Inny bank</span>', $html);
         }
+
+        $cell = view('livewire.partials.bank-source-cell', [
+            'transaction' => (object) [
+                'import' => new BankStatementImport(['format' => BankStatementImport::FORMAT_MT940]),
+                'bankAccount' => new BankAccount(['bank_code' => 'other']),
+            ],
+        ])->render();
+        $this->assertStringContainsString('bi-bank', $cell);
+        $this->assertStringNotContainsString('Inny bank</span>', $cell);
     }
 
     public function test_polish_iban_with_mt940_slash_resolves_to_the_bank(): void

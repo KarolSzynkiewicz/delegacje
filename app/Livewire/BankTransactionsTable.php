@@ -663,7 +663,7 @@ class BankTransactionsTable extends Component
 
     public function sortBy(string $field): void
     {
-        if (! in_array($field, ['value_date', 'amount', 'counterparty_name'], true)) {
+        if (! in_array($field, ['value_date', 'amount', 'counterparty_name', 'transaction_type'], true)) {
             return;
         }
 
@@ -877,8 +877,13 @@ class BankTransactionsTable extends Component
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'cost_link');
     }
 
-    /** Podziel operację na N równych podpozycji (domyślnie 2). */
-    public function splitTransaction(int $id, int $parts = 2): void
+    /**
+     * Podziel operację na N równych podpozycji (domyślnie 2).
+     *
+     * @param  bool  $spreadPeriods  true = kolejne miesiące; false = ten sam okres.
+     * @param  string|null  $startPeriod  Y-m pierwszego okresu (kaskada / wspólny).
+     */
+    public function splitTransaction(int $id, int $parts = 2, bool $spreadPeriods = true, ?string $startPeriod = null): void
     {
         $this->assertCanUpdate();
         $tx = BankTransaction::query()->findOrFail($id);
@@ -886,7 +891,7 @@ class BankTransactionsTable extends Component
             return;
         }
         try {
-            $tx->splitInto($parts);
+            $tx->splitInto($parts, $spreadPeriods, $startPeriod);
         } catch (\InvalidArgumentException) {
             return;
         }

@@ -45,14 +45,14 @@
                         class="bank-ctx-card__unlink"
                         wire:click="unlinkCostLink({{ $link->id }})"
                         wire:loading.attr="disabled"
-                        title="Odłącz koszt"
+                        data-tip="Odłącz koszt"
                         aria-label="Odłącz koszt z rejestru"
                     >
                         <i class="bi bi-x-lg"></i>
                     </button>
                 @endif
             </div>
-            <a href="{{ $href }}" class="bank-ctx-card__title" title="{{ $entry->name }}">{{ $entry->name }}</a>
+            <a href="{{ $href }}" class="bank-ctx-card__title" data-tip="{{ $entry->name }}">{{ $entry->name }}</a>
             @if($meta !== '')
                 <div class="bank-ctx-card__meta">{{ $meta }}</div>
             @endif
@@ -65,7 +65,7 @@
             class="bank-ctx__add"
             wire:click="openLinkPicker(@js($pickerKey), 'cost')"
             wire:loading.attr="disabled"
-            title="{{ $sysLinks->isEmpty() ? 'Brak powiązania z rejestrem' : 'Dodaj koszt z rejestru' }}"
+            data-tip="{{ $sysLinks->isEmpty() ? 'Brak powiązania z rejestrem' : 'Dodaj koszt z rejestru' }}"
         >
             + Koszt z rejestru
         </button>

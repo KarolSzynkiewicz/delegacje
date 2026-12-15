@@ -266,14 +266,16 @@ class BankTransaction extends Model
      */
     public function splitInHalf(): void
     {
-        $this->splitInto(2);
+        $this->splitInto(2, spreadPeriods: false);
     }
 
     /**
      * Podziel operację na N równych podpozycji (reszuta groszy na ostatniej).
-     * Okresy idą miesiąc po miesiącu od okresu operacji — wygodne przy koszcie rocznym (12).
+     *
+     * @param  bool  $spreadPeriods  true = kaskada co miesiąc; false = wszystkie w tym samym okresie.
+     * @param  string|null  $startPeriod  Y-m startu (domyślnie okres operacji).
      */
-    public function splitInto(int $parts): void
+    public function splitInto(int $parts, bool $spreadPeriods = true, ?string $startPeriod = null): void
     {
         if ($this->isSplit()) {
             return;
@@ -287,8 +289,11 @@ class BankTransaction extends Model
 
         $baseCents = intdiv($totalCents, $parts);
         $remainder = $totalCents % $parts;
-        $start = $this->periodKey()
+        $fallback = $this->periodKey()
             ?: ($this->value_date?->format('Y-m') ?: now()->format('Y-m'));
+        $start = (is_string($startPeriod) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $startPeriod))
+            ? $startPeriod
+            : $fallback;
         $cursor = \Carbon\Carbon::createFromFormat('Y-m', $start)->startOfMonth();
 
         $lines = [];
@@ -296,7 +301,9 @@ class BankTransaction extends Model
             $cents = $baseCents + ($i === $parts - 1 ? $remainder : 0);
             $line = [
                 'amount' => number_format($cents / 100, 2, '.', ''),
-                'period' => $cursor->copy()->addMonths($i)->format('Y-m'),
+                'period' => $spreadPeriods
+                    ? $cursor->copy()->addMonths($i)->format('Y-m')
+                    : $start,
             ];
             if ($i === 0) {
                 $line['category'] = $this->category;

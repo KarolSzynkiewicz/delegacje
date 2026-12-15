@@ -5,7 +5,7 @@
     $share = (float) $transaction->amount > 0 ? 100 * $amount / (float) $transaction->amount : null;
 @endphp
 <div class="bank-child-fields">
-    <span class="bank-child-index font-mono" title="Podpozycja {{ $number }}">{{ $number }}</span>
+    <span class="bank-child-index font-mono" data-tip="Podpozycja {{ $number }}">{{ $number }}</span>
     <div class="bank-child-amount {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
         <span aria-hidden="true">{{ $transaction->isDebit() ? '−' : '+' }}</span>
         @if($canUpdate)
@@ -20,7 +20,7 @@
         <span class="bank-child-amount__ccy font-mono">{{ $transaction->currency }}</span>
     </div>
     @if($share !== null)
-        <span class="bank-child-share font-mono" title="Udział w kwocie operacji"
+        <span class="bank-child-share font-mono" data-tip="Udział w kwocie operacji"
               style="--share: {{ min(100, max(0, $share)) }}%">
             {{ rtrim(rtrim(number_format($share, 1, ',', ' '), '0'), ',') }}%
         </span>
@@ -34,7 +34,7 @@
                 wire:click="removeChildSplit({{ $sid }})"
                 wire:confirm="Usunąć podpozycję {{ $number }} wraz z jej plikiem FV i powiązaniami?{{ $transaction->splits->count() === 2 ? ' Pozostała pozycja zostanie scalona z operacją.' : '' }}"
                 wire:loading.attr="disabled" wire:target="removeChildSplit({{ $sid }})"
-                title="Usuń podpozycję" aria-label="Usuń podpozycję {{ $number }}">
+                data-tip="Usuń podpozycję" aria-label="Usuń podpozycję {{ $number }}">
             <i class="bi bi-trash3" aria-hidden="true"></i>
         </button>
     @else

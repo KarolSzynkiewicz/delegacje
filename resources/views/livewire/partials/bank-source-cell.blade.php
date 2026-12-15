@@ -9,10 +9,6 @@
         $sourceTitle = $sourceTitle !== '' ? $sourceTitle."\n".$file : $file;
     }
 @endphp
-<div class="bank-bank-source" @if($sourceTitle !== '') title="{{ $sourceTitle }}" @endif>
-    @if($code)
-        <x-bank-mark :code="$code" />
-    @else
-        <span class="bank-bank-source__bank">{{ $bank ?: '—' }}</span>
-    @endif
+<div class="bank-bank-source" @if($sourceTitle !== '') data-tip="{{ $sourceTitle }}" @endif>
+    <x-bank-mark :code="$code" />
 </div>

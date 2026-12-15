@@ -83,7 +83,7 @@
     @endphp
 
     <div class="bank-month-nav mb-3" data-cl-reveal-items>
-        <button type="button" class="bank-month-nav__btn" wire:click="previousMonth" title="Poprzedni miesiąc" aria-label="Poprzedni miesiąc">
+        <button type="button" class="bank-month-nav__btn" wire:click="previousMonth" data-tip="Poprzedni miesiąc" aria-label="Poprzedni miesiąc">
             <i class="bi bi-chevron-left"></i>
         </button>
         <div class="bank-month-nav__label">
@@ -95,7 +95,7 @@
                 Bieżący
             </button>
         @endif
-        <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" title="Następny miesiąc" aria-label="Następny miesiąc">
+        <button type="button" class="bank-month-nav__btn" wire:click="nextMonth" data-tip="Następny miesiąc" aria-label="Następny miesiąc">
             <i class="bi bi-chevron-right"></i>
         </button>
         <button
@@ -103,7 +103,7 @@
             class="btn btn-sm btn-outline-secondary ms-1"
             wire:click="exportCsv"
             wire:loading.attr="disabled"
-            title="Eksport CSV operacji z {{ $periodLabel }} (z aktywnymi filtrami)"
+            data-tip="Eksport CSV operacji z {{ $periodLabel }} (z aktywnymi filtrami)"
         >
             <span wire:loading.remove wire:target="exportCsv">
                 <i class="bi bi-download me-1"></i>CSV {{ $period }}
@@ -235,7 +235,7 @@
                 }"
                 x-init="booting ? setTimeout(() => tick(), 1400) : tick()"
             >
-                <span class="bank-coverage__impek" title="Impek">
+                <span class="bank-coverage__impek" data-tip="Impek">
                     <x-ask-chrono-bot
                         variant="orb"
                         :size="52"
@@ -289,7 +289,7 @@
                             @if($card['no_accounts'])
                                 <span class="bank-coverage__badge">brak rachunku</span>
                             @else
-                                <span class="bank-coverage__badge {{ $card['missing'] === 0 ? 'is-ok' : '' }}" title="{{ $card['covered'] }} z {{ $card['total'] }} rachunków domknięte">{{ $card['covered'] }}/{{ $card['total'] }}</span>
+                                <span class="bank-coverage__badge {{ $card['missing'] === 0 ? 'is-ok' : '' }}" data-tip="{{ $card['covered'] }} z {{ $card['total'] }} rachunków domknięte">{{ $card['covered'] }}/{{ $card['total'] }}</span>
                             @endif
                         </button>
                     @empty
@@ -381,7 +381,7 @@
                                         type="button"
                                         class="bank-coverage__icon {{ $filtered ? 'is-on' : '' }}"
                                         wire:click="filterCoverageAccount({{ $row['id'] }})"
-                                        title="{{ $filtered ? 'Zdejmij filtr rachunku' : 'Pokaż operacje tego rachunku' }}"
+                                        data-tip="{{ $filtered ? 'Zdejmij filtr rachunku' : 'Pokaż operacje tego rachunku' }}"
                                         aria-label="Pokaż operacje tego rachunku"
                                     >
                                         <i class="bi bi-list-ul"></i>
@@ -394,7 +394,7 @@
                                             wire:loading.class="is-busy"
                                             wire:loading.attr="disabled"
                                             wire:target="recordImportCheck"
-                                            title="Potwierdź brak operacji"
+                                            data-tip="Potwierdź brak operacji"
                                             aria-label="Potwierdź brak operacji"
                                         >
                                             <i class="bi bi-file-earmark-x"></i>
@@ -405,7 +405,7 @@
                                         href="{{ route('bank-statements.import', ['company' => $row['company_id'], 'account' => $row['id']]) }}"
                                         x-data
                                         x-on:click="$el.classList.add('is-busy')"
-                                        title="Importuj"
+                                        data-tip="Importuj"
                                         aria-label="Importuj"
                                     >
                                         <i class="bi bi-upload"></i>
@@ -570,7 +570,7 @@
                     <div class="bank-zone__body bank-zone__body--cols">
                         <div class="bank-bank-grid bank-col-head-grid">
                             <div class="bank-col-head">
-                                <button type="button" class="bank-col-sort {{ $sortField === 'value_date' ? 'is-on' : '' }}" wire:click="sortBy('value_date')" title="Sortuj po dacie">
+                                <button type="button" class="bank-col-sort {{ $sortField === 'value_date' ? 'is-on' : '' }}" wire:click="sortBy('value_date')" data-tip="Sortuj po dacie">
                                     Data
                                     @if($sortField === 'value_date')
                                         <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}" aria-hidden="true"></i>
@@ -580,7 +580,7 @@
                                 </button>
                             </div>
                             <div class="bank-col-head bank-col-head--amount">
-                                <button type="button" class="bank-col-sort {{ $sortField === 'amount' ? 'is-on' : '' }}" wire:click="sortBy('amount')" title="Sortuj po kwocie">
+                                <button type="button" class="bank-col-sort {{ $sortField === 'amount' ? 'is-on' : '' }}" wire:click="sortBy('amount')" data-tip="Sortuj po kwocie">
                                     Kwota
                                     @if($sortField === 'amount')
                                         <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}" aria-hidden="true"></i>
@@ -591,7 +591,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'is-on' : '' }}"
-                                    title="{{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'Filtr kwoty lub waluty aktywny' : 'Filtruj kwotę i walutę' }}"
+                                    data-tip="{{ ($colFiltered['amount'] || $colFiltered['currency']) ? 'Filtr kwoty lub waluty aktywny' : 'Filtruj kwotę i walutę' }}"
                                     aria-label="Filtruj kwotę i walutę"
                                     @click.stop="openColFilter($el, 'amount')"
                                 >
@@ -599,13 +599,13 @@
                                 </button>
                             </div>
                             <div class="bank-col-head bank-col-head--parts">
-                                <span class="bank-col-label bank-col-label--static" title="Liczba podpozycji P&amp;L">Poz.</span>
+                                <span class="bank-col-label bank-col-label--static" data-tip="Liczba podpozycji P&amp;L">Poz.</span>
                             </div>
                             <div class="bank-col-head">
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['name'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['name'] ? 'Filtr spółki / rachunku aktywny' : 'Filtruj spółkę / rachunek' }}"
+                                    data-tip="{{ $colFiltered['name'] ? 'Filtr spółki / rachunku aktywny' : 'Filtruj spółkę / rachunek' }}"
                                     aria-label="Filtruj spółkę i rachunek"
                                     @click.stop="openColFilter($el, 'name')"
                                 >
@@ -617,7 +617,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['source'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['source'] ? 'Filtr źródła aktywny' : 'Filtruj źródło' }}"
+                                    data-tip="{{ $colFiltered['source'] ? 'Filtr źródła aktywny' : 'Filtruj źródło' }}"
                                     aria-label="Filtruj źródło"
                                     @click.stop="openColFilter($el, 'source')"
                                 >
@@ -626,14 +626,21 @@
                                 </button>
                             </div>
                             <div class="bank-col-head">
+                                <button type="button" class="bank-col-sort {{ $sortField === 'transaction_type' ? 'is-on' : '' }}" wire:click="sortBy('transaction_type')" data-tip="Sortuj typ A–Z">
+                                    Typ
+                                    @if($sortField === 'transaction_type')
+                                        <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}" aria-hidden="true"></i>
+                                    @else
+                                        <i class="bi bi-arrow-down-up bank-col-sort__idle" aria-hidden="true"></i>
+                                    @endif
+                                </button>
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['type'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['type'] ? 'Filtr typu aktywny' : 'Filtruj typ operacji' }}"
+                                    data-tip="{{ $colFiltered['type'] ? 'Filtr typu aktywny' : 'Filtruj typ operacji' }}"
                                     aria-label="Filtruj typ operacji"
                                     @click.stop="openColFilter($el, 'type')"
                                 >
-                                    Typ
                                     <i class="bi bi-funnel{{ $colFiltered['type'] ? '-fill' : '' }}" aria-hidden="true"></i>
                                 </button>
                             </div>
@@ -641,7 +648,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['counterparty'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['counterparty'] ? 'Filtr kontrahenta aktywny' : 'Filtruj kontrahenta' }}"
+                                    data-tip="{{ $colFiltered['counterparty'] ? 'Filtr kontrahenta aktywny' : 'Filtruj kontrahenta' }}"
                                     aria-label="Filtruj kontrahenta"
                                     @click.stop="openColFilter($el, 'counterparty')"
                                 >
@@ -653,7 +660,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['title'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['title'] ? 'Filtr nazwy aktywny' : 'Filtruj nazwę' }}"
+                                    data-tip="{{ $colFiltered['title'] ? 'Filtr nazwy aktywny' : 'Filtruj nazwę' }}"
                                     aria-label="Filtruj nazwę"
                                     @click.stop="openColFilter($el, 'title')"
                                 >
@@ -671,7 +678,7 @@
                             <button
                                 type="button"
                                 class="bank-col-label bank-col-filter {{ $colFiltered['cost'] ? 'is-on' : '' }}"
-                                title="{{ $colFiltered['cost'] ? 'Filtr rejestru aktywny' : 'Filtruj rekord z systemu' }}"
+                                data-tip="{{ $colFiltered['cost'] ? 'Filtr rejestru aktywny' : 'Filtruj rekord z systemu' }}"
                                 aria-label="Filtruj rejestr kosztów"
                                 @click.stop="openColFilter($el, 'cost')"
                             >
@@ -689,7 +696,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['category'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['category'] ? 'Filtr kategorii aktywny' : 'Filtruj kategorię' }}"
+                                    data-tip="{{ $colFiltered['category'] ? 'Filtr kategorii aktywny' : 'Filtruj kategorię' }}"
                                     aria-label="Filtruj kategorię"
                                     @click.stop="openColFilter($el, 'category')"
                                 >
@@ -704,7 +711,7 @@
                                 <button
                                     type="button"
                                     class="bank-col-label bank-col-filter {{ $colFiltered['irrelevant'] ? 'is-on' : '' }}"
-                                    title="{{ $colFiltered['irrelevant'] ? 'Filtr istotności aktywny' : 'Filtruj istotność' }}"
+                                    data-tip="{{ $colFiltered['irrelevant'] ? 'Filtr istotności aktywny' : 'Filtruj istotność' }}"
                                     aria-label="Filtruj istotność"
                                     @click.stop="openColFilter($el, 'irrelevant')"
                                 >
@@ -722,7 +729,7 @@
                             <button
                                 type="button"
                                 class="bank-col-label bank-col-filter {{ $colFiltered['docs'] ? 'is-on' : '' }}"
-                                title="{{ $colFiltered['docs'] ? 'Filtr dokumentów aktywny' : 'Filtruj FV, KSeF lub uzasadnienie' }}"
+                                data-tip="{{ $colFiltered['docs'] ? 'Filtr dokumentów aktywny' : 'Filtruj FV, KSeF lub uzasadnienie' }}"
                                 aria-label="Filtruj dokumenty"
                                 @click.stop="openColFilter($el, 'docs')"
                             >
@@ -1357,19 +1364,101 @@
         }
         .bank-col-head--parts { justify-content: center; }
         .bank-split-parts {
-            display: inline-flex; align-items: center; gap: .25rem; min-width: 0;
-        }
-        .bank-split-parts__n {
-            width: 2.55rem !important; min-width: 0; padding: .28rem .2rem !important;
-            text-align: center; font-size: .72rem !important; font-weight: 650;
-            border-radius: 8px;
+            display: inline-flex; align-items: center; justify-content: center; min-width: 0;
         }
         .bank-split-parts__empty { font-size: .72rem; }
-        .bank-split-cta {
-            display: inline-flex; align-items: center; gap: .4rem;
-            grid-column: 1 / -1; justify-self: start;
+        .bank-split-cta { grid-column: 1 / -1; justify-self: start; }
+        .bank-split-modal__hint {
+            margin: -.35rem 0 .75rem; font-size: .74rem; color: var(--text-muted); line-height: 1.35;
         }
-        .bank-split-cta .btn-link { color: #93c5fd; }
+        .bank-split-modal__row {
+            display: flex; align-items: center; gap: .55rem; margin-bottom: .35rem;
+        }
+        .bank-split-modal__n {
+            width: 4.5rem !important; text-align: center; font-weight: 650;
+            font-size: .95rem !important; padding: .45rem .5rem !important;
+        }
+        .bank-split-modal__presets { display: inline-flex; gap: .3rem; }
+        .bank-split-modal__chip {
+            min-width: 2.2rem; height: 2rem; border-radius: 8px;
+            border: 1px solid rgba(148, 163, 184, .28); background: rgba(255,255,255,.04);
+            color: var(--text-main); font-size: .78rem; font-weight: 650; cursor: pointer;
+        }
+        .bank-split-modal__chip:hover { border-color: rgba(96, 165, 250, .55); background: rgba(59, 130, 246, .12); }
+        .bank-split-modal__modes { display: flex; flex-direction: column; gap: .4rem; margin: .85rem 0 .15rem; }
+        .bank-split-modal__mode {
+            display: flex; flex-direction: column; align-items: flex-start; gap: .12rem;
+            width: 100%; text-align: left; cursor: pointer;
+            padding: .55rem .65rem; border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, .22);
+            background: rgba(255, 255, 255, .03); color: var(--text-main);
+        }
+        .bank-split-modal__mode:hover { border-color: rgba(96, 165, 250, .45); background: rgba(59, 130, 246, .08); }
+        .bank-split-modal__mode.is-on {
+            border-color: rgba(59, 130, 246, .55); background: rgba(59, 130, 246, .14);
+            box-shadow: 0 0 0 1px rgba(59, 130, 246, .18) inset;
+        }
+        .bank-split-modal__mode-title { font-size: .82rem; font-weight: 650; line-height: 1.25; }
+        .bank-split-modal__mode-hint { font-size: .68rem; color: var(--text-muted); line-height: 1.3; }
+        .bank-split-modal__start {
+            margin-top: .75rem; padding-top: .65rem;
+            border-top: 1px solid rgba(255, 255, 255, .08);
+        }
+        .bank-split-modal__start-label {
+            margin-bottom: .4rem;
+            font-size: .62rem; font-weight: 700; letter-spacing: .06em;
+            text-transform: uppercase; color: var(--text-muted);
+        }
+        .bank-split-modal .bank-cal__yearbar { margin-bottom: .35rem; }
+        .bank-split-modal .bank-cal__months { gap: .28rem; }
+        .bank-split-modal .bank-cal__m { padding: .42rem 0; font-size: .78rem; }
+        .bank-mark--other {
+            display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 20%; border: 1px solid var(--glass-border);
+            background: rgba(148, 163, 184, .1); color: #93c5fd; font-size: .72rem;
+        }
+        /* Ciemne tipy nad gęstą siatką — bez natywnego białego title. */
+        .bank-ops-ux [data-tip]:not([data-tip=""])::after {
+            white-space: pre-line;
+            text-align: left;
+            max-width: min(22rem, 72vw);
+        }
+        .bank-ops-table > tbody > tr.bank-ops-row:has([data-tip]:hover),
+        .bank-ops-table > tbody > tr.bank-ops-row:has([data-tip]:focus-visible),
+        .bank-ops-ux .cr-card:has([data-tip]:hover),
+        .bank-ops-ux .cr-card:has([data-tip]:focus-visible) {
+            z-index: 30;
+        }
+        .bank-zone__body:has([data-tip]:hover),
+        .bank-zone__body:has([data-tip]:focus-visible),
+        .bank-bank-grid:has([data-tip]:hover),
+        .bank-bank-parts:has([data-tip]:hover) {
+            overflow: visible;
+            z-index: 31;
+        }
+        .bank-ops-ux .bank-split-badge[data-tip],
+        .bank-ops-ux .bank-split-fork[data-tip],
+        .bank-ops-ux .bank-doc-ico[data-tip],
+        .bank-ops-ux .bank-cat-chip[data-tip],
+        .bank-ops-ux .bank-concern-line[data-tip],
+        .bank-ops-ux .bank-istotny[data-tip],
+        .bank-ops-ux .bank-cal__leaf[data-tip],
+        .bank-ops-ux .bank-child-index[data-tip],
+        .bank-ops-ux .bank-child-share[data-tip],
+        .bank-ops-ux .bank-child-remove[data-tip],
+        .bank-ops-ux .bank-ctx__add[data-tip],
+        .bank-ops-ux .bank-ctx-card__title[data-tip],
+        .bank-ops-ux .bank-ctx-card__unlink[data-tip],
+        .bank-ops-ux .bank-note-preview[data-tip],
+        .bank-ops-ux .bank-bank-type[data-tip],
+        .bank-ops-ux .bank-bank-source[data-tip],
+        .bank-ops-ux .bank-bank-party[data-tip],
+        .bank-ops-ux .bank-account-info[data-tip],
+        .bank-ops-ux .bank-col-sort[data-tip],
+        .bank-ops-ux .bank-col-filter[data-tip],
+        .bank-ops-ux .bank-month-nav__btn[data-tip] {
+            position: relative;
+        }
         .bank-account-info { min-width: 0; }
         .bank-bank-co,
         .bank-bank-acct {
@@ -1384,7 +1473,7 @@
         .bank-bank-type,
         .bank-bank-party,
         .bank-bank-source {
-            min-width: 0; overflow: hidden;
+            min-width: 0; overflow: visible;
             display: flex; align-items: center;
         }
         .bank-bank-grid .bank-bank-source { justify-content: center; }
@@ -1673,7 +1762,7 @@
             background: rgba(59, 130, 246, .16);
             color: #bfdbfe; border-radius: 8px;
             font-size: 0.68rem; font-weight: 700;
-            padding: .2rem; min-height: 28px; line-height: 1.2;
+            padding: .35rem .55rem; min-height: 28px; line-height: 1.2;
             cursor: pointer; white-space: nowrap;
             max-width: 100%;
         }
@@ -1728,11 +1817,15 @@
         .bank-cal { position: relative; }
         .bank-cal__leaf {
             width: 44px; height: 42px; padding: 0; border-radius: 8px;
-            overflow: hidden; cursor: pointer;
+            overflow: visible; cursor: pointer;
             display: flex; flex-direction: column;
             border: 1px solid rgba(148, 163, 184, .24);
             background: rgba(148, 163, 184, .05);
         }
+        .bank-cal__leaf .bank-cal__year,
+        .bank-cal__leaf .bank-cal__month { border-radius: 0; }
+        .bank-cal__leaf .bank-cal__year { border-radius: 8px 8px 0 0; overflow: hidden; }
+        .bank-cal__leaf .bank-cal__month { border-radius: 0 0 8px 8px; overflow: hidden; }
         .bank-cal__leaf:disabled { cursor: default; }
         button.bank-cal__leaf:is(:hover, :focus-visible, [aria-expanded="true"]):enabled {
             border-color: rgba(147, 197, 253, .65);
@@ -2254,7 +2347,7 @@
                 <div class="bank-detail-modal__card" role="dialog" aria-modal="true" aria-label="Szczegóły transakcji">
                     <div class="bank-detail-modal__head">
                         <div class="min-w-0">
-                            <div class="bank-detail-modal__title" title="{{ $detailTransaction->displayTitle() }}">{{ $detailTransaction->displayTitle() }}</div>
+                            <div class="bank-detail-modal__title" data-tip="{{ $detailTransaction->displayTitle() }}">{{ $detailTransaction->displayTitle() }}</div>
                         </div>
                         <div class="bank-detail-modal__actions">
                             <x-ui.badge variant="{{ $detailTransaction->sideBadgeVariant() }}">{{ $detailTransaction->sideLabel() }}</x-ui.badge>

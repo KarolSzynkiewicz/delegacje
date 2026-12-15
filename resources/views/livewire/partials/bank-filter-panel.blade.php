@@ -218,7 +218,7 @@
                             type="button"
                             class="bank-yn__opt {{ $typeFilter === $key ? 'is-on' : '' }}"
                             wire:click="$set('typeFilter', @js($key))"
-                            @if($key === 'transfer') title="SEPA, SEPA Instant i przelew" @endif
+                            @if($key === 'transfer') data-tip="SEPA, SEPA Instant i przelew" @endif
                         >{{ $label }}</button>
                     @endforeach
                 </div>

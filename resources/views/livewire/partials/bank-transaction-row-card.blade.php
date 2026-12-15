@@ -33,14 +33,14 @@
                     placeholder="Tytuł z wyciągu"
                 >
                 @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
-                    <div class="bank-op-type mt-1" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
+                    <div class="bank-op-type mt-1" data-tip="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                 @endif
                 <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
             @else
                 <a
                     href="{{ route('bank-transactions.show', $transaction) }}"
                     class="bank-row-link bank-op-title fw-semibold"
-                    title="{{ $primaryFull }}"
+                    data-tip="{{ $primaryFull }}"
                     wire:click.prevent="openDetail({{ $id }})"
                     @click="closeFilters()"
                 >{{ $primary }}</a>
@@ -79,7 +79,7 @@
                     wire:click="toggleIrrelevant({{ $id }})"
                     role="switch"
                     aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
-                    title="Istotność finansowa"
+                    data-tip="Istotność finansowa"
                     @disabled(! $canUpdate)
                 ></button>
             </div>
@@ -115,19 +115,18 @@
                     wire:click="toggleIrrelevant({{ $id }})"
                     role="switch"
                     aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
-                    title="Istotność finansowa"
+                    data-tip="Istotność finansowa"
                     @disabled(! $canUpdate)
                 ></button>
                 @if($canUpdate && $transaction->isDebit() && (float) $transaction->amount >= 0.02)
-                    <div class="bank-split-cta" x-data="{ n: 12 }">
-                        <input type="number" class="form-control form-control-sm font-mono bank-split-parts__n" min="2" max="36" step="1" x-model.number="n" aria-label="Liczba podpozycji">
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-link p-0"
-                            @click="$wire.splitTransaction({{ $id }}, Math.min(36, Math.max(2, Number(n) || 2)))"
-                            wire:loading.attr="disabled"
-                            wire:target="splitTransaction"
-                        >Podziel</button>
+                    <div class="bank-split-cta">
+                        @include('livewire.partials.bank-split-parts', [
+                            'transaction' => $transaction,
+                            'canUpdate' => $canUpdate,
+                            'isSplit' => false,
+                            'splitCount' => 0,
+                            'id' => $id,
+                        ])
                     </div>
                 @endif
             </div>
@@ -201,7 +200,7 @@
         </div>
     @endif
 
-    <div class="small text-muted mt-2" title="{{ $account?->iban }}">
+    <div class="small text-muted mt-2" data-tip="{{ $account?->iban }}">
         {{ $companyLabel }}@if($accountLabel) · {{ $accountLabel }}@endif
     </div>
 </div>

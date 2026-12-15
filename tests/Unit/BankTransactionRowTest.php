@@ -38,14 +38,15 @@ class BankTransactionRowTest extends TestCase
                 ->assertSee('wire:model="splitInvoiceUploads.11"', false)
                 ->assertSee('Kwoty zgodne');
             if ($view === 'bank-transaction-row') {
-                $html->assertSee('÷ 2');
+                $html->assertSee('>2</', false)
+                    ->assertDontSee('÷ 2');
             } else {
                 $html->assertSee('Podpozycje (2)');
             }
         }
     }
 
-    public function test_unsplit_debit_offers_declared_part_count(): void
+    public function test_unsplit_debit_opens_split_count_dialog_on_click(): void
     {
         $transaction = $this->operation();
         $transaction->setRelation('splits', collect());
@@ -55,8 +56,11 @@ class BankTransactionRowTest extends TestCase
             'canUpdate' => true,
             'categoryGroupOptions' => [],
             'concernableTypeOptions' => [],
-        ])->assertSee('bank-split-parts__n', false)
-            ->assertSee('splitTransaction(1,', false)
+        ])->assertSee('Na ile podpozycji podzielić?')
+            ->assertSee('Pierwszy miesiąc')
+            ->assertSee('Kaskada co miesiąc')
+            ->assertSee('bank-split-fork', false)
+            ->assertDontSee('bank-split-parts__n')
             ->assertDontSee('÷ 2');
     }
 

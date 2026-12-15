@@ -12,7 +12,7 @@
     $partyEmpty = ! $partyName && ! $partyIbanPretty && ! $partyBic;
 @endphp
 @if(! $partyEmpty || ($showEmpty ?? true))
-<div class="bank-bank-party" title="{{ $partyTitle }}">
+<div class="bank-bank-party" @if($partyTitle !== '') data-tip="{{ $partyTitle }}" @endif>
     @if($partyName)
         <div class="bank-bank-party__name">{{ $partyName }}</div>
     @endif

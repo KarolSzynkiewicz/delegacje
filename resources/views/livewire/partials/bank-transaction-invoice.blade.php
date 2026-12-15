@@ -20,7 +20,7 @@
             class="cr-invoice__link"
             target="_blank"
             rel="noopener"
-            title="Otwórz fakturę: {{ $label }}"
+            data-tip="Otwórz fakturę: {{ $label }}"
         >
             <i class="bi bi-file-earmark-text"></i>
             <span class="cr-invoice__name">{{ $label }}</span>
@@ -33,7 +33,7 @@
                 wire:confirm="Usunąć plik FV z tej transakcji?"
                 wire:loading.attr="disabled"
                 wire:target="{{ $removeAction }}"
-                title="Usuń fakturę"
+                data-tip="Usuń fakturę"
                 aria-label="Usuń fakturę"
             >
                 <i class="bi bi-x-lg"></i>

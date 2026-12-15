@@ -50,7 +50,7 @@
                 <div class="bank-bank-parts">
                     @include('livewire.partials.bank-split-parts')
                 </div>
-                <div class="bank-account-info" title="{{ $companyLabel }}{{ $accountFull ? "\n".$accountFull : '' }}">
+                <div class="bank-account-info" @if($companyLabel || $accountFull) data-tip="{{ collect([$companyLabel, $accountFull])->filter()->implode("\n") }}" @endif>
                     <div class="bank-bank-co">{{ $companyLabel ?: '—' }}</div>
                     <div class="bank-bank-acct font-mono">{{ $accountPretty ?: '—' }}</div>
                 </div>
@@ -67,19 +67,19 @@
                             value="{{ $rows[$id]['title'] ?? ($transaction->customTitle() ?? ($statementInfo !== '—' ? $statementInfo : '')) }}"
                             maxlength="255"
                             aria-label="Tytuł operacji"
-                            title="{{ $rows[$id]['title'] ?? $primaryFull }}"
+                            data-tip="{{ $rows[$id]['title'] ?? $primaryFull }}"
                             placeholder="Tytuł z wyciągu"
                         >
                         @error("rows.$id.title")<span class="cr-inline-error">{{ $message }}</span>@enderror
                         @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
-                            <div class="bank-op-type" title="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
+                            <div class="bank-op-type" data-tip="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                         @endif
                         <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
                     @else
                         <a
                             href="{{ route('bank-transactions.show', $transaction) }}"
                             class="bank-row-link bank-op-title fw-medium"
-                            title="{{ $primaryFull }}"
+                            data-tip="{{ $primaryFull }}"
                             wire:click.prevent="openDetail({{ $id }})"
                             @click="closeFilters()"
                         >{{ $primary }}</a>
@@ -118,7 +118,7 @@
                                 type="button"
                                 @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $transaction->category])
                                 wire:click="openCategoryPicker(@js((string) $id))"
-                                title="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
+                                data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                             >
                                 @if($transaction->category)
                                     <span class="bank-cat-chip__group">{{ $groupLabel }}</span>
@@ -128,7 +128,7 @@
                                 @endif
                             </button>
                         @elseif($transaction->category)
-                            <span class="bank-cat-chip bank-cat-chip--readonly" title="{{ $catTitle }}">
+                            <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $catTitle }}">
                                 <span class="bank-cat-chip__group">{{ $groupLabel }}</span>
                                 <span class="bank-cat-chip__leaf">{{ $leafLabel }}</span>
                             </span>
@@ -141,12 +141,12 @@
                                 type="button"
                                 class="bank-concern-line"
                                 wire:click="openConcernablePicker(@js((string) $id))"
-                                title="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
+                                data-tip="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
                             >
                                 Dotyczy: <span class="{{ $context ? '' : 'text-muted' }}">{{ $context ?: '…' }}</span>
                             </button>
                         @elseif($context)
-                            <div class="bank-concern-line bank-concern-line--readonly" title="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
+                            <div class="bank-concern-line bank-concern-line--readonly" data-tip="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
                         @endif
                     @endif
                 </div>
@@ -171,7 +171,7 @@
                         role="switch"
                         aria-checked="{{ $irrelevant ? 'false' : 'true' }}"
                         aria-label="Istotny finansowo"
-                        title="{{ $irrelevant ? 'Nieistotne — kliknij, aby wliczać' : 'Istotny — kliknij, aby oznaczyć jako nieistotne' }}"
+                        data-tip="{{ $irrelevant ? 'Nieistotne — kliknij, aby wliczać' : 'Istotny — kliknij, aby oznaczyć jako nieistotne' }}"
                         @disabled(! $canUpdate)
                     >
                         <span class="cr-toggle {{ $irrelevant ? '' : 'cr-toggle--on' }}"></span>

@@ -55,7 +55,7 @@
         @click="toggle()"
         :aria-expanded="open.toString()"
         aria-label="Miesiąc rozliczeniowy {{ $leafMonth }} {{ $leafYear }}"
-        title="Miesiąc rozliczeniowy"
+        data-tip="Miesiąc rozliczeniowy"
         @disabled(! $canEdit)
     >
         <span class="bank-cal__year" x-text="value ? value.slice(0, 4) : '—'">{{ $leafYear !== '' ? $leafYear : '—' }}</span>
