@@ -45,6 +45,7 @@
                     @click="closeFilters()"
                 >{{ $primary }}</a>
             @endif
+            @include('livewire.partials.bank-ksef-jump')
             <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
                 @include('livewire.partials.bank-type-cell', ['transaction' => $transaction])
                 @include('livewire.partials.bank-source-cell', ['transaction' => $transaction])
@@ -92,7 +93,7 @@
         @else
             <div class="bank-card-pnl">
                 @if($canUpdate)
-                    <button type="button" class="cr-cat-trigger" wire:click="openCategoryPicker(@js((string) $id))">
+                    <button type="button" class="cr-cat-trigger" data-edi-category wire:click="openCategoryPicker(@js((string) $id))">
                         <span class="cr-cat-trigger__group">{{ $transaction->category ? $groupLabel : 'Kategoria' }}</span>
                         <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
                     </button>
@@ -144,7 +145,13 @@
         @include('livewire.partials.bank-doc-icons', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
     </div>
     @if($isSplit)
-        <div class="bank-card-children" x-show="!isSplitCollapsed({{ $id }})" x-cloak>
+        <div
+            class="bank-card-children"
+            x-show="!isSplitCollapsed({{ $id }})"
+            x-collapse.duration.220ms
+            x-cloak
+            :class="{ 'is-split-revealing': isSplitRevealing({{ $id }}) }"
+        >
             @foreach($transaction->splits as $split)
                 @php
                     $sid = $split->id;
@@ -160,7 +167,7 @@
                     @include('livewire.partials.bank-split-fields')
                     <div class="bank-card-pnl mb-2">
                         @if($canUpdate)
-                            <button type="button" class="cr-cat-trigger" wire:click="openCategoryPicker(@js($pickerKey))">
+                            <button type="button" class="cr-cat-trigger" data-edi-category wire:click="openCategoryPicker(@js($pickerKey))">
                                 <span class="cr-cat-trigger__group">{{ $split->category ? $splitGroupLabel : 'Kategoria' }}</span>
                                 <span class="cr-cat-trigger__sub">{{ $splitSub }}</span>
                             </button>

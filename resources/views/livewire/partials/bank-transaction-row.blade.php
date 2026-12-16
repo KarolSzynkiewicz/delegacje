@@ -96,6 +96,7 @@
                             @click="closeFilters()"
                         >{{ $primary }}</a>
                     @endif
+                    @include('livewire.partials.bank-ksef-jump')
                 </div>
             </div>
         </div>
@@ -149,6 +150,7 @@
                             <button
                                 type="button"
                                 @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $transaction->category])
+                                data-edi-category
                                 wire:click="openCategoryPicker(@js((string) $id))"
                                 data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                             >
@@ -238,6 +240,7 @@
     <tr
         class="bank-ops-row bank-ops-row--split-foot"
         wire:key="bank-tx-{{ $id }}-split-foot"
+        :class="{ 'is-split-revealing': isSplitRevealing({{ $id }}) }"
         x-show="!isSplitCollapsed({{ $id }})"
         x-cloak
     >

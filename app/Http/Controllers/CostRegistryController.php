@@ -31,6 +31,20 @@ class CostRegistryController extends Controller
         return view('cost-registry.index');
     }
 
+    public function show(CostEntry $cost_registry): View
+    {
+        $cost_registry->load([
+            'company:id,name',
+            'concernable',
+            'activeCostLinks.bankTransaction',
+            'activeCostLinks.ksefInvoice',
+        ]);
+
+        return view('cost-registry.show', [
+            'entry' => $cost_registry,
+        ]);
+    }
+
     /**
      * CSV bieżącego widoku rejestru: te same filtry i sortowanie co tabela.
      * Separator średnik i BOM, żeby plik otwierał się w Excelu po polsku.

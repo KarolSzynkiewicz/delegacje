@@ -24,7 +24,10 @@
         'bank-ops-row--irrelevant' => $irrelevant,
         'cr-row',
     ])
-    :class="{ 'cr-row--saved': savedId === {{ $transaction->id }} }"
+    :class="{
+        'cr-row--saved': savedId === {{ $transaction->id }},
+        'is-split-revealing': isSplitRevealing({{ $transaction->id }}),
+    }"
     x-show="!isSplitCollapsed({{ $transaction->id }})"
     x-cloak
 >
@@ -55,6 +58,7 @@
                         <button
                             type="button"
                             @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $split->category])
+                            data-edi-category
                             wire:click="openCategoryPicker(@js($pickerKey))"
                             data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                         >

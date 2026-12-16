@@ -17,14 +17,15 @@
 <div class="bank-docs" wire:key="{{ $wireKey }}">
     @foreach($ksefLinks as $link)
         <div class="bank-docs__item">
-            <a
-                href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}"
+            <x-bank-preview-link
+                :link="$link"
+                axis="ksef"
                 class="bank-docs__link"
                 data-tip="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
             >
                 <i class="bi bi-file-earmark-text"></i>
                 <span class="bank-docs__name">{{ $link->ksefInvoice->invoice_number }}</span>
-            </a>
+            </x-bank-preview-link>
             @if($canEdit)
                 <button
                     type="button"

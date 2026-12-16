@@ -10,72 +10,77 @@
 @endphp
 
 {{-- bez reveal: nested Livewire / morph potrafi zostawić .cl-reveal na opacity:0 --}}
-<x-ui.card label="Klasyfikacja" class="mt-3">
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+<section class="bank-tx-panel bank-tx-class">
+    <div class="bank-tx-panel__label">Klasyfikacja</div>
+    <div class="bank-tx-class__row">
         @if($transaction->financially_irrelevant)
             <x-ui.badge variant="secondary">Nieistotne</x-ui.badge>
         @else
             <x-ui.badge variant="success">Istotny finansowo</x-ui.badge>
         @endif
         @if($canUpdate)
-            <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleIrrelevant">
+            <button type="button" class="bank-tx-action" wire:click="toggleIrrelevant">
                 {{ $transaction->financially_irrelevant ? 'Oznacz jako istotny' : 'Oznacz jako nieistotne' }}
             </button>
         @endif
     </div>
 
-    <div class="bank-meta-grid bank-meta-grid--2 mb-3">
+    <div class="bank-tx-grid bank-tx-class__grid">
         <div>
             <div class="bank-field-label">Kategoria</div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="fw-semibold">{{ $transaction->category ? $transaction->category_label : '—' }}</span>
+            <div class="bank-tx-class__value">
+                <span>{{ $transaction->category ? $transaction->category_label : '—' }}</span>
                 @if($canUpdate)
-                    <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="openCategoryPicker">Wybierz</button>
+                    <button type="button" class="bank-tx-action" wire:click="openCategoryPicker">Wybierz</button>
                     @if($transaction->category)
-                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="clearCategory">Wyczyść</button>
+                        <button type="button" class="bank-tx-action" wire:click="clearCategory">Wyczyść</button>
                     @endif
                 @endif
             </div>
         </div>
         <div>
             <div class="bank-field-label">Dotyczy</div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="bank-tx-class__value">
                 @if($transaction->concernableLabel())
                     @if($transaction->concernableUrl())
-                        <a href="{{ $transaction->concernableUrl() }}" class="fw-semibold">{{ $transaction->concernableLabel() }}</a>
+                        <a href="{{ $transaction->concernableUrl() }}">{{ $transaction->concernableLabel() }}</a>
                     @else
-                        <span class="fw-semibold">{{ $transaction->concernableLabel() }}</span>
+                        <span>{{ $transaction->concernableLabel() }}</span>
                     @endif
                 @else
-                    <span class="text-muted">—</span>
+                    <span class="bank-tx-muted">—</span>
                 @endif
                 @if($canUpdate)
-                    <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="openConcernablePicker">Wybierz</button>
+                    <button type="button" class="bank-tx-action" wire:click="openConcernablePicker">Wybierz</button>
                 @endif
             </div>
         </div>
     </div>
 
-    <div>
+    <div class="bank-tx-class__invoice">
         <div class="bank-field-label">Faktura (plik)</div>
         @if($transaction->hasInvoice())
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <a href="{{ route('bank-transactions.invoice', $transaction) }}" class="fw-semibold">{{ $transaction->invoiceLabel() }}</a>
+            <div class="bank-tx-class__value">
+                <a href="{{ route('bank-transactions.invoice', $transaction) }}">{{ $transaction->invoiceLabel() }}</a>
                 @if($canUpdate)
-                    <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="removeInvoice" wire:confirm="Usunąć plik FV z tej transakcji?">Usuń</button>
+                    <button type="button" class="bank-tx-action" wire:click="removeInvoice" wire:confirm="Usunąć plik FV z tej transakcji?">Usuń</button>
                 @endif
             </div>
         @elseif($canUpdate)
-            <div class="d-flex flex-wrap align-items-end gap-2 mt-1">
-                <input type="file" class="form-control form-control-sm" style="max-width: 16rem" wire:model="invoiceUpload" accept=".pdf,.jpg,.jpeg,.png,.webp">
-                <button type="button" class="btn btn-sm btn-primary" wire:click="saveInvoice" wire:loading.attr="disabled">Zapisz</button>
+            <div class="bank-tx-class__upload">
+                <label class="bank-tx-action bank-tx-action--file">
+                    <input type="file" class="visually-hidden" wire:model="invoiceUpload" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                    <span wire:loading.remove wire:target="invoiceUpload">Wybierz plik</span>
+                    <span wire:loading wire:target="invoiceUpload">Wgrywanie…</span>
+                </label>
+                <button type="button" class="bank-tx-action bank-tx-action--primary" wire:click="saveInvoice" wire:loading.attr="disabled">Zapisz</button>
             </div>
             @error('invoiceUpload') <div class="small text-danger mt-1">{{ $message }}</div> @enderror
         @else
-            <div class="text-muted">—</div>
+            <div class="bank-tx-muted">—</div>
         @endif
     </div>
-</x-ui.card>
+</section>
 
 @if($categoryPickerOpen)
     @teleport('body')
@@ -169,7 +174,7 @@
                         @endforelse
                     </div>
                     <div class="mt-3">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="clearConcernable">Wyczyść powiązanie</button>
+                        <button type="button" class="bank-tx-action" wire:click="clearConcernable">Wyczyść powiązanie</button>
                     </div>
                 </div>
             </div>

@@ -359,7 +359,7 @@ class CostMatchingTest extends TestCase
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => '2026-11', 'companyFilter' => (string) $company->id])
             ->assertSee('+ Koszt z rejestru')
-            ->assertSeeHtml('title="Brak powiązania z rejestrem"')
+            ->assertSeeHtml('data-tip="Brak powiązania z rejestrem"')
             ->assertDontSeeHtml('bank-ctx__empty')
             ->assertDontSeeHtml('bank-docs__empty')
             ->assertDontSee('KSeF —')

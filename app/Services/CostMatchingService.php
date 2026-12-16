@@ -24,12 +24,21 @@ class CostMatchingService
 {
     public function linkedAmount(BankTransaction $transaction, bool $onlyConfirmed = false): float
     {
+        if ($transaction->relationLoaded('costLinks')) {
+            $links = $transaction->costLinks->where('status', '!=', CostLink::STATUS_REJECTED);
+            if ($onlyConfirmed) {
+                $links = $links->where('status', CostLink::STATUS_CONFIRMED);
+            }
+
+            return round(min((float) $transaction->amount, (float) $links->sum('amount')), 2);
+        }
+
         $query = $transaction->costLinks()->where('status', '!=', CostLink::STATUS_REJECTED);
         if ($onlyConfirmed) {
             $query->where('status', CostLink::STATUS_CONFIRMED);
         }
 
-        return round((float) $query->sum('amount'), 2);
+        return round(min((float) $transaction->amount, (float) $query->sum('amount')), 2);
     }
 
     public function remainingAmount(BankTransaction $transaction): float
@@ -39,12 +48,21 @@ class CostMatchingService
 
     public function linkedAmountForSplit(BankTransactionSplit $split, bool $onlyConfirmed = false): float
     {
+        if ($split->relationLoaded('costLinks')) {
+            $links = $split->costLinks->where('status', '!=', CostLink::STATUS_REJECTED);
+            if ($onlyConfirmed) {
+                $links = $links->where('status', CostLink::STATUS_CONFIRMED);
+            }
+
+            return round(min((float) $split->amount, (float) $links->sum('amount')), 2);
+        }
+
         $query = $split->costLinks()->where('status', '!=', CostLink::STATUS_REJECTED);
         if ($onlyConfirmed) {
             $query->where('status', CostLink::STATUS_CONFIRMED);
         }
 
-        return round((float) $query->sum('amount'), 2);
+        return round(min((float) $split->amount, (float) $query->sum('amount')), 2);
     }
 
     public function remainingAmountForSplit(BankTransactionSplit $split): float
@@ -97,12 +115,9 @@ class CostMatchingService
             throw ValidationException::withMessages(['split' => 'Podpozycja nie należy do tej operacji bankowej.']);
         }
 
-        // Podział P&L jest niezależny od linków: FV/koszt może wisieć na rodzicu
-        // (cała kwota) albo opcjonalnie na konkretnej podpozycji.
-        $txRemaining = $this->remainingAmount($transaction);
-        $remaining = $split
-            ? min($this->remainingAmountForSplit($split), $txRemaining)
-            : $txRemaining;
+        // Koszt i dokument rozliczają tę samą wpłatę, ale osobno:
+        // pełny koszt nie blokuje faktury KSeF ani odwrotnie.
+        $remaining = $this->axisRemaining($transaction, $split, $invoice, $costEntry);
 
         if ($amount === null) {
             $amount = $this->defaultAmount($transaction, $invoice, $costEntry, $split);
@@ -642,16 +657,47 @@ class CostMatchingService
         ];
     }
 
+    private function axisRemaining(
+        BankTransaction $transaction,
+        ?BankTransactionSplit $split,
+        ?KsefInvoice $invoice,
+        ?CostEntry $costEntry,
+    ): float {
+        $axes = match (true) {
+            $invoice && ! $costEntry => ['ksef'],
+            $costEntry && ! $invoice => ['cost'],
+            default => ['cost', 'ksef'],
+        };
+        $remaining = null;
+        foreach ($axes as $axis) {
+            $onTransaction = $this->remainingOnAxis($transaction, $axis);
+            $available = $split
+                ? min($this->remainingOnAxis($split, $axis), $onTransaction)
+                : $onTransaction;
+            $remaining = $remaining === null ? $available : min($remaining, $available);
+        }
+
+        return (float) $remaining;
+    }
+
+    private function remainingOnAxis(BankTransaction|BankTransactionSplit $target, string $axis): float
+    {
+        $column = $axis === 'ksef' ? 'ksef_invoice_id' : 'cost_entry_id';
+        $used = round((float) $target->costLinks()
+            ->where('status', '!=', CostLink::STATUS_REJECTED)
+            ->whereNotNull($column)
+            ->sum('amount'), 2);
+
+        return round(max(0, (float) $target->amount - $used), 2);
+    }
+
     private function defaultAmount(
         BankTransaction $transaction,
         ?KsefInvoice $invoice,
         ?CostEntry $costEntry,
         ?BankTransactionSplit $split = null,
     ): float {
-        $txRemaining = $this->remainingAmount($transaction);
-        $remaining = $split
-            ? min($this->remainingAmountForSplit($split), $txRemaining)
-            : $txRemaining;
+        $remaining = $this->axisRemaining($transaction, $split, $invoice, $costEntry);
 
         if ($invoice) {
             $gross = abs((float) $invoice->gross_amount);

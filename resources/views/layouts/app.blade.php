@@ -24,22 +24,26 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
-    <body class="min-vh-100">
-        @php
-            $edgeToEdge = $edgeToEdge ?? false;
-            $fullWidth = $fullWidth ?? false;
-        @endphp
+    @php
+        $edgeToEdge = $edgeToEdge ?? false;
+        $fullWidth = $fullWidth ?? false;
+        $embed = request()->boolean('embed');
+    @endphp
+    <body @class(['min-vh-100', 'app-embed' => $embed])>
         <div class="min-vh-100 d-flex flex-column position-relative">
-            @include('layouts.navigation')
+            @unless($embed)
+                @include('layouts.navigation')
+            @endunless
 
             <div class="flex-grow-1 position-relative app-content-wrapper">
                 @if (isset($header))
                     <header class="app-header">
                         <div @class([
                             'py-3',
-                            'w-100 px-2 px-md-3' => $edgeToEdge,
-                            'container-fluid px-2 px-md-3' => ! $edgeToEdge && $fullWidth,
-                            'container-xxl px-3 px-md-4 px-lg-5' => ! $edgeToEdge && ! $fullWidth,
+                            'py-2' => $embed,
+                            'w-100 px-2 px-md-3' => $edgeToEdge || $embed,
+                            'container-fluid px-2 px-md-3' => ! $edgeToEdge && ! $embed && $fullWidth,
+                            'container-xxl px-3 px-md-4 px-lg-5' => ! $edgeToEdge && ! $embed && ! $fullWidth,
                         ])>
                             {{ $header }}
                         </div>
@@ -48,14 +52,18 @@
 
                 <!-- Page Content -->
                 <main @class([
-                    'flex-grow-1 py-4',
-                    'w-100 px-2 px-md-3' => $edgeToEdge,
-                    'container-fluid px-2 px-md-3' => ! $edgeToEdge && $fullWidth,
-                    'container-xxl px-3 px-md-4 px-lg-5' => ! $edgeToEdge && ! $fullWidth,
+                    'flex-grow-1',
+                    'py-4' => ! $embed,
+                    'py-2' => $embed,
+                    'w-100 px-2 px-md-3' => $edgeToEdge || $embed,
+                    'container-fluid px-2 px-md-3' => ! $edgeToEdge && ! $embed && $fullWidth,
+                    'container-xxl px-3 px-md-4 px-lg-5' => ! $edgeToEdge && ! $embed && ! $fullWidth,
                 ])>
                     <div class="app-page-shell">
-                        <x-work-item-list-nav />
-                        <x-vehicle-list-nav />
+                        @unless($embed)
+                            <x-work-item-list-nav />
+                            <x-vehicle-list-nav />
+                        @endunless
                         @yield('content')
                         @isset($slot)
                             {{ $slot }}
@@ -64,10 +72,21 @@
                 </main>
             </div>
         </div>
-        @if (session('cl_boot'))
-            <x-boot-screen auto />
-        @endif
+        @unless($embed)
+            @if (session('cl_boot'))
+                <x-boot-screen auto />
+            @endif
+        @endunless
         @livewireScripts
         @stack('scripts')
+        @if($embed)
+            <style>
+                body.app-embed { background: #0d1322; }
+                body.app-embed .app-content-wrapper::before { opacity: .35; }
+                body.app-embed .ui-page-header__left { display: none !important; }
+                body.app-embed .ui-page-header__actions { gap: .4rem; }
+                body.app-embed .cl-cursor-glow { display: none !important; }
+            </style>
+        @endif
     </body>
 </html>

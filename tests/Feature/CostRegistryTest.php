@@ -60,6 +60,23 @@ class CostRegistryTest extends TestCase
             ->assertDontSee('+ z projektu');
     }
 
+    public function test_show_page_renders_manual_cost_entry(): void
+    {
+        $entry = $this->manualEntry('Leasing demo show', 3013.5);
+
+        $this->actingAs($this->admin)
+            ->get(route('cost-registry.show', $entry))
+            ->assertOk()
+            ->assertSee('Leasing demo show')
+            ->assertSee('3 013,50')
+            ->assertSee('Rejestr kosztów');
+
+        $this->assertSame(
+            route('cost-registry.show', $entry),
+            $entry->detailUrl()
+        );
+    }
+
     public function test_export_csv_respects_filters_and_uses_excel_format(): void
     {
         $company = Company::create(['name' => 'Alfa Sp. z o.o.', 'nip' => '1111111111']);

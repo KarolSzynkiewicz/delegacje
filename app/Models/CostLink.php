@@ -97,6 +97,9 @@ class CostLink extends Model
             'manual' => 'Ręcznie',
             'suggestion' => 'Z propozycji',
             'auto' => 'Auto',
+            'zz' => 'Kod ZZ',
+            'zx' => 'Paczka ZX',
+            'ksef' => 'Numer KSeF',
             default => $this->match_method ?: '—',
         };
     }

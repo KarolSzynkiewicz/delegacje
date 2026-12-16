@@ -92,14 +92,14 @@
                             this.typed = full.slice(0, i);
                             if (i >= full.length) return;
                             const ch = full.charAt(i - 1);
-                            const delay = ch === ' ' ? 16 : ('.,—'.includes(ch) ? 160 : 34);
+                            const delay = ch === ' ' ? 8 : ('.,—'.includes(ch) ? 70 : 18);
                             this.timer = setTimeout(step, delay);
                         };
                         this.typed = full.slice(0, window.__impekKsefTyped || 0);
                         step();
                     },
                 }"
-                x-init="booting ? setTimeout(() => tick(), 1400) : tick()"
+                x-init="booting ? setTimeout(() => tick(), 700) : tick()"
             >
                 <span class="bank-coverage__impek" title="Impek">
                     <x-ask-chrono-bot variant="orb" :size="52" x-bind:class="booting ? 'ac-bot--thinking' : ''" />

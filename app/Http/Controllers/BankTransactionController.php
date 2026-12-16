@@ -24,7 +24,7 @@ class BankTransactionController extends Controller
             'concernable',
             'costLinks' => fn ($q) => $q->with([
                 'ksefInvoice:id,invoice_number,seller_name,gross_amount,currency',
-                'costEntry:id,name,source_type',
+                'costEntry:id,name,source_type,source_id',
             ])->latest('id'),
         ]);
 

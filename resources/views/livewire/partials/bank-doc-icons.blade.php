@@ -27,9 +27,8 @@
         ->unique('ksef_invoice_id')
         ->values();
     $pickerKey = $isSplitDoc ? 's:'.$split->id : (string) $transaction->id;
-    $ksefTitle = $ksefLinks->isEmpty()
-        ? 'Dodaj fakturę KSeF'
-        : 'KSeF: '.$ksefLinks->map(fn ($l) => $l->ksefInvoice->invoice_number)->implode(', ');
+    [$proposedInvoices, $ksefLinks] = $ksefLinks->partition(fn ($l) => $l->status === \App\Models\CostLink::STATUS_PROPOSED);
+    $ksefTitle = 'KSeF: '.$ksefLinks->map(fn ($l) => $l->ksefInvoice->invoice_number)->implode(', ');
 @endphp
 
 <div
@@ -45,6 +44,10 @@
     }"
     @click.outside="ksefOpen = false"
 >
+    @foreach($proposedInvoices as $link)
+        @include('livewire.partials.bank-proposal', ['document' => true])
+    @endforeach
+
     <span class="bank-doc-ico-wrap">
         @if($doc->hasInvoice())
             <a
@@ -102,6 +105,7 @@
             <button
                 type="button"
                 class="bank-doc-ico is-on"
+                data-edi-confirmed="{{ $ksefLinks->pluck('id')->implode(' ') }}"
                 data-tip="{{ $ksefTitle }}"
                 @click="noteOpen = false; ksefOpen = !ksefOpen"
                 :aria-expanded="ksefOpen.toString()"
@@ -114,9 +118,9 @@
         <div class="bank-note-pop bank-doc-pop" x-show="ksefOpen" x-cloak>
             @foreach($ksefLinks as $link)
                 <div class="bank-doc-pop__row">
-                    <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="bank-doc-pop__link" data-tip="{{ $link->ksefInvoice->invoice_number }}">
+                    <x-bank-preview-link :link="$link" axis="ksef" class="bank-doc-pop__link" data-tip="{{ $link->ksefInvoice->invoice_number }}">
                         {{ $link->ksefInvoice->invoice_number }}
-                    </a>
+                    </x-bank-preview-link>
                     @if($canEdit)
                         <button
                             type="button"
@@ -135,14 +139,14 @@
         </div>
     @elseif($ksefLinks->count() === 1)
         <span class="bank-doc-ico-wrap">
-            <a
-                href="{{ route('ksef-invoices.show', $ksefLinks->first()->ksefInvoice) }}"
+            <x-bank-preview-link :link="$ksefLinks->first()" axis="ksef"
                 class="bank-doc-ico is-on"
+                data-edi-confirmed="{{ $ksefLinks->first()->id }}"
                 data-tip="{{ $ksefTitle }}"
             >
                 <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
                 <span>KSeF</span>
-            </a>
+            </x-bank-preview-link>
             @if($canEdit)
                 <button
                     type="button"
@@ -154,7 +158,7 @@
                 >×</button>
             @endif
         </span>
-    @elseif($canEdit)
+    @elseif($proposedInvoices->isEmpty() && $canEdit)
         <button
             type="button"
             class="bank-doc-ico"
@@ -164,7 +168,7 @@
             <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
             <span>KSeF</span>
         </button>
-    @else
+    @elseif($proposedInvoices->isEmpty())
         <span class="bank-doc-ico" data-tip="Brak KSeF">
             <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
             <span>KSeF</span>

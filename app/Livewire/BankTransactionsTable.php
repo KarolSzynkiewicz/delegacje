@@ -17,6 +17,7 @@ use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
 use App\Services\Bank\BankImportAttemptLogger;
+use App\Services\Bank\PaymentCodeProposer;
 use App\Services\CostMatchingService;
 use App\Support\AmountSearch;
 use App\Support\CostTaxonomy;
@@ -323,6 +324,12 @@ class BankTransactionsTable extends Component
         }
 
         if ($field === 'amount') {
+            if ($split->activeCostLinks()->where('match_method', PaymentCodeProposer::METHOD_ZX)->exists()) {
+                $this->splitRows[(int) $id]['amount'] = number_format((float) $split->amount, 2, ',', ' ');
+                $this->addError($attribute, 'Aby zmienić kwotę z paczki ZX, najpierw odłącz koszt.');
+
+                return;
+            }
             $normalized = str_replace([' ', ','], ['', '.'], (string) ($value ?? ''));
             if ($normalized === '') {
                 $normalized = '0';
@@ -612,15 +619,9 @@ class BankTransactionsTable extends Component
         };
     }
 
-    public function columnHasActiveFilters(string $column): bool
+    public function columnHasActiveFilters(string $column, ?array $activeKeys = null): bool
     {
-        return array_intersect($this->columnFilterChipKeys($column), $this->activeFilterKeys()) !== [];
-    }
-
-    /** @deprecated użyj columnHasActiveFilters */
-    public function zoneHasActiveFilters(string $zone): bool
-    {
-        return $this->columnHasActiveFilters($zone);
+        return array_intersect($this->columnFilterChipKeys($column), $activeKeys ?? $this->activeFilterKeys()) !== [];
     }
 
     private function normalizePeriod(): void
@@ -897,6 +898,128 @@ class BankTransactionsTable extends Component
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'cost_link');
     }
 
+    public function confirmCostLink(int $linkId, CostMatchingService $matching, string $axis = ''): void
+    {
+        $this->assertCanUpdate();
+        $link = $this->proposalOnAxis($linkId, $axis);
+        $this->confirmProposals([$link], $matching);
+    }
+
+    public function rejectCostLink(int $linkId, CostMatchingService $matching, string $axis = ''): void
+    {
+        $this->assertCanUpdate();
+        $link = $this->proposalOnAxis($linkId, $axis);
+        $matching->reject($link, auth()->user());
+        $this->dispatch('bank-tx-saved', id: (int) $link->bank_transaction_id, field: 'cost_link');
+        $this->dispatch('bank-proposals-reviewed', accepted: false, count: 1);
+    }
+
+    public function confirmVisibleProposals(CostMatchingService $matching): void
+    {
+        $this->assertCanUpdate();
+        $this->normalizePeriod();
+        $page = $this->filteredQuery()
+            ->with('activeCostLinks')
+            ->orderBy($this->sortField, $this->sortDirection === 'asc' ? 'asc' : 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(30);
+
+        $this->confirmProposals($page->getCollection()
+            ->flatMap(fn (BankTransaction $tx) => $tx->activeCostLinks)
+            ->where('status', CostLink::STATUS_PROPOSED)
+            ->whereNotNull('cost_entry_id'), $matching);
+    }
+
+    /** Koszt i KSeF zatwierdza się osobno, nawet gdy siedziały na jednym wierszu. */
+    private function proposalOnAxis(int $linkId, string $axis): CostLink
+    {
+        $link = CostLink::query()->findOrFail($linkId);
+        abort_unless($link->bank_transaction_id !== null, 404);
+        abort_unless($link->status === CostLink::STATUS_PROPOSED, 422);
+
+        $axis = $axis !== ''
+            ? $axis
+            : ($link->ksef_invoice_id && ! $link->cost_entry_id ? 'ksef' : 'cost');
+        abort_unless(in_array($axis, ['cost', 'ksef'], true), 422);
+
+        if ($link->cost_entry_id && $link->ksef_invoice_id) {
+            $document = app(PaymentCodeProposer::class)->separateDocument($link, auth()->user());
+            abort_unless($document instanceof CostLink, 422);
+            $link = $axis === 'ksef' ? $document : $link->refresh();
+        }
+
+        abort_unless(
+            $axis === 'ksef' ? $link->ksef_invoice_id !== null : $link->cost_entry_id !== null,
+            422,
+        );
+
+        return $link;
+    }
+
+    /** @param  iterable<CostLink>  $links */
+    private function confirmProposals(iterable $links, CostMatchingService $matching): void
+    {
+        $actor = auth()->user();
+        $confirmed = [];
+        $categories = [];
+
+        foreach ($links as $link) {
+            if ($link->cost_entry_id && $link->ksef_invoice_id) {
+                app(PaymentCodeProposer::class)->separateDocument($link, $actor);
+                $link->refresh();
+            }
+            $matching->confirm($link, $actor);
+            $confirmed[] = $link->id;
+
+            // Animuj tylko kategorię zapisaną przez to powiązanie na właściwej pozycji.
+            $relation = $link->bank_transaction_split_id ? 'bankTransactionSplit' : 'bankTransaction';
+            $target = $link->relationLoaded($relation) ? $link->getRelation($relation) : null;
+            if ($target?->wasChanged('category')) {
+                $categories[$link->id] = CostTaxonomy::shortLabel($target->category);
+            }
+        }
+
+        if ($confirmed !== []) {
+            $this->dispatch('bank-proposals-reviewed',
+                accepted: true,
+                count: count($confirmed),
+                linkIds: $confirmed,
+                categories: $categories,
+            );
+        }
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function bankListRelations(): array
+    {
+        return array_merge([
+            'company:id,name',
+            'bankAccount:id,name,iban,account_identification,bank_code,currency',
+            'import:id,format,original_filename',
+            'concernable',
+            'splits.concernable',
+        ], $this->bankListLinkRelations());
+    }
+
+    /**
+     * Relacje linków — po proposeForPage wystarczy przeładować te ścieżki.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function bankListLinkRelations(): array
+    {
+        return [
+            'splits.activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
+            'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id',
+            'splits.activeCostLinks.costEntry.paymentBatch:id,payment_code',
+            'activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
+            'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id',
+            'activeCostLinks.costEntry.paymentBatch:id,payment_code',
+        ];
+    }
+
     /**
      * Podziel operację na N równych podpozycji (domyślnie 2).
      *
@@ -1154,20 +1277,25 @@ class BankTransactionsTable extends Component
         $query = $this->filteredQuery();
 
         $transactions = $query
-            ->with([
-                'company:id,name',
-                'bankAccount:id,name,iban,account_identification,bank_code,currency',
-                'import:id,format,original_filename',
-                'concernable',
-                'splits.concernable',
-                'splits.activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-                'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id',
-                'activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-                'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id',
-            ])
+            ->with($this->bankListRelations())
             ->orderBy($this->sortField, $this->sortDirection === 'asc' ? 'asc' : 'desc')
             ->orderBy('id', 'desc')
             ->paginate(30);
+
+        $user = auth()->user();
+        $canUpdate = $user !== null && (
+            $user->hasPermission('cost-links.update')
+            || $user->hasPermission('cost-registry.update')
+        );
+        if ($canUpdate && app(PaymentCodeProposer::class)->proposeForPage($transactions->getCollection(), $user)) {
+            $transactions->load($this->bankListLinkRelations());
+        }
+
+        $proposals = $transactions->getCollection()
+            ->flatMap(fn (BankTransaction $tx) => $tx->activeCostLinks)
+            ->where('status', CostLink::STATUS_PROPOSED);
+        $ksefProposals = $proposals->filter(fn (CostLink $link) => $link->ksefInvoice !== null);
+        $proposals = $proposals->filter(fn (CostLink $link) => $link->cost_entry_id !== null);
 
         // Nie nadpisuj public props przy otwartym pickerze — Livewire widzi dirty state
         // w render() i odpala kolejne pełne przeładowanie tabeli (modal „Dotyczy” wygląda jak zawieszony).
@@ -1215,12 +1343,6 @@ class BankTransactionsTable extends Component
             $this->splitRows = $pageSplitRows;
         }
 
-        $user = auth()->user();
-        $canUpdate = $user !== null && (
-            $user->hasPermission('cost-links.update')
-            || $user->hasPermission('cost-registry.update')
-        );
-
         $detailTransaction = null;
         if ($this->detailId) {
             $detailTransaction = BankTransaction::query()
@@ -1231,7 +1353,7 @@ class BankTransactionsTable extends Component
                     'concernable',
                     'costLinks' => fn ($q) => $q->with([
                         'ksefInvoice:id,invoice_number,seller_name,gross_amount,currency',
-                        'costEntry:id,name,source_type',
+                        'costEntry:id,name,source_type,source_id',
                     ])->latest('id'),
                 ])
                 ->find($this->detailId);
@@ -1267,23 +1389,11 @@ class BankTransactionsTable extends Component
             'linkPickerHubTxId' => $this->linkPickerHubTransactionId(),
             'hasFilters' => $this->hasActiveFilters(),
             'activeFilterCount' => $this->activeFilterCount(),
-            'colFiltered' => [
-                'amount' => $this->columnHasActiveFilters('amount'),
-                'currency' => $this->columnHasActiveFilters('currency'),
-                'name' => $this->columnHasActiveFilters('name'),
-                'title' => $this->columnHasActiveFilters('title'),
-                'counterparty' => $this->columnHasActiveFilters('counterparty'),
-                'type' => $this->columnHasActiveFilters('type'),
-                'source' => $this->columnHasActiveFilters('source'),
-                'category' => $this->columnHasActiveFilters('category'),
-                'irrelevant' => $this->columnHasActiveFilters('irrelevant'),
-                'docs' => $this->columnHasActiveFilters('docs'),
-                'invoice_file' => $this->columnHasActiveFilters('invoice_file'),
-                'ksef' => $this->columnHasActiveFilters('ksef'),
-                'notes' => $this->columnHasActiveFilters('notes'),
-                'cost' => $this->columnHasActiveFilters('cost'),
-            ],
+            'colFiltered' => $this->columnFilterFlags(),
             'canUpdate' => $canUpdate,
+            'proposedOnPage' => $proposals->count(),
+            'ksefProposedOnPage' => $ksefProposals->count(),
+            'ksefProposalsByTx' => $ksefProposals->groupBy('bank_transaction_id'),
             'typeFilterOptions' => $this->typeFilterOptions(),
             'sourceKindOptions' => $this->sourceKindOptions(),
             'sourceBankOptions' => BankAccount::bankCodeOptions(),
@@ -1879,8 +1989,30 @@ class BankTransactionsTable extends Component
         };
     }
 
+    /**
+     * @return array<string, bool>
+     */
+    private function columnFilterFlags(): array
+    {
+        $active = $this->activeFilterKeys();
+        $columns = [
+            'amount', 'currency', 'name', 'title', 'counterparty', 'type', 'source',
+            'category', 'irrelevant', 'docs', 'invoice_file', 'ksef', 'notes', 'cost',
+        ];
+
+        $flags = [];
+        foreach ($columns as $column) {
+            $flags[$column] = $this->columnHasActiveFilters($column, $active);
+        }
+
+        return $flags;
+    }
+
     private function filteredQuery(): Builder
     {
+        $amountMin = $this->parsePickerAmount($this->amountMin);
+        $amountMax = $this->parsePickerAmount($this->amountMax);
+
         return BankTransaction::query()
             ->when($this->search !== '', function (Builder $q) {
                 $term = '%'.$this->search.'%';
@@ -1902,12 +2034,8 @@ class BankTransactionsTable extends Component
             ->when($this->companyFilter !== '', fn (Builder $q) => $q->where('company_id', (int) $this->companyFilter))
             ->when($this->accountFilter !== '', fn (Builder $q) => $q->where('bank_account_id', (int) $this->accountFilter))
             ->when($this->sideFilter !== '', fn (Builder $q) => $q->where('debit_credit', $this->sideFilter))
-            ->when($this->parsePickerAmount($this->amountMin) !== null, function (Builder $q) {
-                $q->where('amount', '>=', $this->parsePickerAmount($this->amountMin));
-            })
-            ->when($this->parsePickerAmount($this->amountMax) !== null, function (Builder $q) {
-                $q->where('amount', '<=', $this->parsePickerAmount($this->amountMax));
-            })
+            ->when($amountMin !== null, fn (Builder $q) => $q->where('amount', '>=', $amountMin))
+            ->when($amountMax !== null, fn (Builder $q) => $q->where('amount', '<=', $amountMax))
             ->when($this->period !== '', function (Builder $q) {
                 $this->normalizePeriod();
                 [$year, $month] = array_map('intval', explode('-', $this->period));
@@ -1948,7 +2076,10 @@ class BankTransactionsTable extends Component
             })
             ->when($this->categoryGroupFilter !== '', function (Builder $q) {
                 $leaves = array_keys(CostTaxonomy::leavesForGroup($this->categoryGroupFilter));
-                $q->whereIn('category', $leaves);
+                $q->where(function (Builder $inner) use ($leaves) {
+                    $inner->whereIn('category', $leaves)
+                        ->orWhereHas('splits', fn (Builder $s) => $s->whereIn('category', $leaves));
+                });
             })
             ->when($this->categoryFilter !== '', function (Builder $q) {
                 $cat = $this->categoryFilter;

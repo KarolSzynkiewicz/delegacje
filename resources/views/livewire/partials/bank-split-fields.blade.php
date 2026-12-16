@@ -8,7 +8,9 @@
     <span class="bank-child-index font-mono" data-tip="Podpozycja {{ $number }}">{{ $number }}</span>
     <div class="bank-child-amount {{ $transaction->isDebit() ? 'bank-amount--debit' : 'bank-amount--credit' }}">
         <span aria-hidden="true">{{ $transaction->isDebit() ? '−' : '+' }}</span>
-        @if($canUpdate)
+        @if($split->activeCostLinks->contains('match_method', 'zx'))
+            <span class="font-mono" data-tip="Kwota z paczki ZX. Aby ją zmienić, odłącz koszt.">{{ number_format($amount, 2, ',', ' ') }}</span>
+        @elseif($canUpdate)
             <input type="text" inputmode="decimal"
                    class="form-control form-control-sm font-mono bank-child-amount__input @error("splitRows.$sid.amount") is-invalid @enderror"
                    wire:model.blur="splitRows.{{ $sid }}.amount"

@@ -12,10 +12,35 @@
         ? 'bank-sys-split-'.$split->id.'-'.$sysLinks->count()
         : 'bank-sys-'.$transaction->id.'-'.$sysLinks->count();
     $canEdit = $canUpdate ?? false;
+    $batchLinks = ! $isSplitDoc && $transaction->isSplit()
+        ? $transaction->activeCostLinks->whereNotNull('bank_transaction_split_id')->where('match_method', 'zx')
+        : collect();
+    $pending = $batchLinks->where('status', \App\Models\CostLink::STATUS_PROPOSED)->count();
+    $coveredByBatch = $isSplitDoc
+        ? $sysLinks->contains('match_method', 'zx')
+        : $batchLinks->isNotEmpty() && round($batchLinks->sum('amount'), 2) === (float) $transaction->amount;
 @endphp
 
 <div class="bank-ctx" wire:key="{{ $layout ?? 'table' }}-{{ $wireKey }}">
+    @if($batchLinks->isNotEmpty())
+        <button
+            type="button"
+            class="bank-split-badge bank-split-badge--ctx"
+            @click="toggleSplit({{ $transaction->id }})"
+            :aria-expanded="(!isSplitCollapsed({{ $transaction->id }})).toString()"
+            data-tip="Pokaż lub ukryj podpozycje paczki"
+            aria-label="Pokaż lub ukryj podpozycje paczki {{ $batchLinks->first()->costEntry?->paymentBatch?->paymentCode() ?: 'ZX' }}"
+        >
+            @include('livewire.partials.bank-split-fork-icon')
+            <span class="font-mono">{{ $batchLinks->first()->costEntry?->paymentBatch?->paymentCode() ?: 'ZX' }}</span>
+            <span>{{ $pending ? 'Do zatwierdzenia: '.$pending : 'Zatwierdzone: '.$batchLinks->count() }}</span>
+            <span class="bank-split-badge__caret" x-text="isSplitCollapsed({{ $transaction->id }}) ? '▾' : '▴'" aria-hidden="true"></span>
+        </button>
+    @endif
     @foreach($sysLinks as $link)
+        @php $isProposal = $link->status === \App\Models\CostLink::STATUS_PROPOSED; @endphp
+        @includeWhen($isProposal, 'livewire.partials.bank-proposal', ['document' => false])
+        @continue($isProposal)
         @php
             $entry = $link->costEntry;
             $tag = match ($entry->source_type) {
@@ -29,16 +54,16 @@
                 number_format((float) $link->amount, 2, ',', ' ').' '.$link->currency,
                 $entry->period_label ?? null,
             ])->filter()->implode(' · ');
-            $href = $entry->sourceUrl()
-                ?: route('cost-matching.index', [
-                    'tx' => $transaction->id,
-                    'company' => $transaction->company_id,
-                    'mode' => 'bank',
-                ]);
         @endphp
-        <div class="bank-ctx-card">
+        <div class="bank-ctx-card" data-edi-confirmed="{{ $link->id }}">
             <div class="bank-ctx-card__row">
-                <div class="bank-ctx-card__tag">{{ mb_strtoupper($tag) }}</div>
+                @if($isSplitDoc && $link->match_method === 'zx')
+                    <div class="bank-ctx-card__tag font-mono" data-tip="{{ $tag }}">
+                        {{ $entry->paymentBatch?->paymentCode() ?: 'ZX' }} › {{ $entry->paymentCode() }}
+                    </div>
+                @else
+                    <div class="bank-ctx-card__tag">{{ mb_strtoupper($tag) }}</div>
+                @endif
                 @if($canEdit)
                     <button
                         type="button"
@@ -52,14 +77,14 @@
                     </button>
                 @endif
             </div>
-            <a href="{{ $href }}" class="bank-ctx-card__title" data-tip="{{ $entry->name }}">{{ $entry->name }}</a>
+            <x-bank-preview-link :link="$link" axis="cost" class="bank-ctx-card__title" data-tip="{{ $entry->name }}">{{ $entry->name }}</x-bank-preview-link>
             @if($meta !== '')
                 <div class="bank-ctx-card__meta">{{ $meta }}</div>
             @endif
         </div>
     @endforeach
 
-    @if($canEdit)
+    @if($canEdit && ! $coveredByBatch)
         <button
             type="button"
             class="bank-ctx__add"

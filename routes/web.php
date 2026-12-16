@@ -702,7 +702,7 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->name('cost-registry.invoice')
             ->defaults('resource', 'cost-registry');
         Route::resource('cost-registry', \App\Http\Controllers\CostRegistryController::class)
-            ->only(['index', 'update']);
+            ->only(['index', 'show', 'update']);
 
         // Transport Costs
         Route::resource('transport-costs', \App\Http\Controllers\TransportCostController::class);

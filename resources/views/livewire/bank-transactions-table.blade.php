@@ -4,8 +4,44 @@
         savedId: null,
         savedTimer: null,
         collapsedSplits: {},
-        toggleSplit(id) { this.collapsedSplits[id] = !this.collapsedSplits[id] },
+        splitReveal: {},
+        toggleSplit(id) {
+            const expanding = !!this.collapsedSplits[id];
+            this.collapsedSplits[id] = !this.collapsedSplits[id];
+            if (!expanding || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            this.splitReveal[id] = true;
+            this.$nextTick(() => {
+                clearTimeout(this._splitRevealTimers?.[id]);
+                this._splitRevealTimers = this._splitRevealTimers || {};
+                this._splitRevealTimers[id] = setTimeout(() => { this.splitReveal[id] = false }, 280);
+            });
+        },
         isSplitCollapsed(id) { return !!this.collapsedSplits[id] },
+        isSplitRevealing(id) { return !!this.splitReveal[id] },
+        lastKsef: null,
+        showKsefProposal(tx = null) {
+            const cards = Array.from(document.querySelectorAll('#bank-ops [data-ksef-link]'))
+                .filter(card => (!tx || Number(card.dataset.ksefTx) === tx)
+                    && card.closest('.bank-ops-table, .cr-card')?.offsetWidth);
+            if (!cards.length) return;
+            const previous = cards.findIndex(card => card.dataset.ksefLink === this.lastKsef);
+            const card = cards[(previous + 1) % cards.length];
+            this.lastKsef = card.dataset.ksefLink;
+            if (this.isSplitCollapsed(card.dataset.ksefTx)) this.toggleSplit(card.dataset.ksefTx);
+            this.$nextTick(() => {
+                const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const { top, bottom } = card.getBoundingClientRect();
+                card.focus({ preventScroll: true });
+                if (top < 80 || bottom > innerHeight) {
+                    card.scrollIntoView({ block: 'center', behavior: 'instant' });
+                }
+                if (reduce) return;
+                card.classList.add('is-landed');
+                const landing = card.getAnimations().find(a => a.animationName === 'ksef-land');
+                if (landing) landing.onfinish = landing.oncancel = () => card.classList.remove('is-landed');
+                else card.classList.remove('is-landed');
+            });
+        },
         filterOpen: false,
         filterMode: 'all',
         filterTop: 0,
@@ -91,7 +127,7 @@
             <span class="bank-month-nav__value">{{ $periodLabel }}</span>
         </div>
         @if(! $isCurrentPeriod)
-            <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="goToCurrentMonth">
+            <button type="button" class="btn btn-sm btn-outline-secondary bank-month-nav__today" wire:click="goToCurrentMonth">
                 Bieżący
             </button>
         @endif
@@ -100,7 +136,7 @@
         </button>
         <button
             type="button"
-            class="btn btn-sm btn-outline-secondary ms-1"
+            class="btn btn-sm btn-outline-secondary bank-month-nav__csv"
             wire:click="exportCsv"
             wire:loading.attr="disabled"
             data-tip="Eksport CSV operacji z {{ $periodLabel }} (z aktywnymi filtrami)"
@@ -110,7 +146,25 @@
             </span>
             <span wire:loading wire:target="exportCsv">Eksportuję…</span>
         </button>
+        @if($canUpdate && ($proposedOnPage ?? 0) > 0)
+            <button
+                type="button"
+                class="bank-proposal-bulk"
+                wire:click="confirmVisibleProposals"
+                wire:loading.attr="disabled"
+                wire:target="confirmVisibleProposals"
+                data-tip="Zatwierdź wszystkie propozycje Ediego na tej stronie"
+            >
+                <span class="bank-edi-light" aria-hidden="true"></span>
+                <x-ask-chrono-bot variant="visor" :size="28" />
+                <span wire:loading.remove wire:target="confirmVisibleProposals">Zatwierdź propozycje</span>
+                <span wire:loading wire:target="confirmVisibleProposals">Zatwierdzam…</span>
+                <span class="bank-proposal-bulk__count font-mono">{{ $proposedOnPage }}</span>
+            </button>
+        @endif
     </div>
+
+    @include('livewire.partials.bank-proposal-motion')
 
     @if(($coverageCompanies ?? collect())->isNotEmpty())
         @php
@@ -226,14 +280,14 @@
                             this.typed = full.slice(0, i);
                             if (i >= full.length) return;
                             const ch = full.charAt(i - 1);
-                            const delay = ch === ' ' ? 16 : ('.,—'.includes(ch) ? 160 : 34);
+                            const delay = ch === ' ' ? 8 : ('.,—'.includes(ch) ? 70 : 18);
                             this.timer = setTimeout(step, delay);
                         };
                         this.typed = full.slice(0, window.__impekBankTyped || 0);
                         step();
                     },
                 }"
-                x-init="booting ? setTimeout(() => tick(), 1400) : tick()"
+                x-init="booting ? setTimeout(() => tick(), 700) : tick()"
             >
                 <span class="bank-coverage__impek" data-tip="Impek">
                     <x-ask-chrono-bot
@@ -449,6 +503,17 @@
                         <span class="bank-quiet-count">{{ $activeFilterCount }}</span>
                     @endif
                 </button>
+
+                @if($ksefProposedOnPage > 0)
+                    <button type="button" class="bank-ksef-jump bank-ksef-jump--page"
+                            @click="showKsefProposal()"
+                            data-tip="Przejdź do kolejnej propozycji KSeF na tej stronie">
+                        <i class="bi bi-file-earmark-text-fill" aria-hidden="true"></i>
+                        Propozycje KSeF
+                        <strong class="font-mono">{{ $ksefProposedOnPage }}</strong>
+                        <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                    </button>
+                @endif
 
                 <template x-teleport="body">
                     <div
@@ -777,8 +842,13 @@
     </div>
 
     <style>
+        .bank-ops-ux {
+            --edi-ink: color-mix(in srgb, var(--warning) 50%, var(--text-main));
+            --edi-edge: color-mix(in srgb, var(--warning) 58%, transparent);
+            --edi-wash: color-mix(in srgb, var(--warning) 13%, transparent);
+        }
         .bank-month-nav {
-            display: flex; align-items: center; gap: 0.55rem; width: 100%;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; width: 100%;
             padding: 0.55rem 0.75rem;
             border: 1px solid var(--glass-border);
             border-radius: 16px;
@@ -792,12 +862,34 @@
             display: inline-flex; align-items: center; justify-content: center;
         }
         .bank-month-nav__btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(59, 130, 246, 0.12); }
-        .bank-month-nav__label { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; padding: 0 0.25rem; text-align: center; }
+        .bank-month-nav__label { display: flex; flex-direction: column; align-items: center; flex: 1 0 8rem; padding: 0 0.25rem; text-align: center; }
         .bank-month-nav__hint {
             font-size: 0.62rem; font-weight: 650; letter-spacing: 0.06em;
             text-transform: uppercase; color: var(--text-muted); line-height: 1.2;
         }
         .bank-month-nav__value { font-size: 1.05rem; font-weight: 650; line-height: 1.2; }
+        .bank-proposal-bulk {
+            display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+            padding: .17rem .55rem; border-radius: 11px; position: relative;
+            font-size: .82rem; font-weight: 650;
+            color: var(--edi-ink); border: 1px solid var(--edi-edge); background: var(--edi-wash);
+        }
+        .bank-proposal-bulk__count {
+            min-width: 1.55rem; line-height: 1.45rem; padding: 0 .32rem;
+            color: var(--bg-body); background: var(--edi-ink); border-radius: 7px;
+        }
+        @media (max-width: 767.98px) {
+            .bank-month-nav__today, .bank-month-nav__csv { order: 1; flex: 1 1 auto; }
+            .bank-proposal-bulk { order: 2; flex: 1 0 100%; }
+        }
+        @media (max-width: 575.98px) {
+            .bank-month-nav { display: grid; grid-template-columns: auto 1fr 1fr auto; }
+            .bank-month-nav__label { grid-column: 2 / 4; }
+            .bank-month-nav__today { grid-column: 1 / 3; }
+            .bank-month-nav__csv, .bank-proposal-bulk { grid-column: 1 / -1; }
+            .bank-month-nav__today ~ .bank-month-nav__csv { grid-column: 3 / -1; }
+            .bank-month-nav .btn { padding-inline: .35rem; }
+        }
 
         .bank-row-link { color: var(--text-main); text-decoration: none; }
         .bank-row-link:hover { color: var(--primary); }
@@ -1423,6 +1515,14 @@
             text-align: left;
             max-width: min(22rem, 72vw);
         }
+        .bank-ops-ux :is(.bank-proposal__action, .bank-month-nav__csv, .bank-proposal-bulk)[data-tip]::after {
+            left: auto; right: 0; transform: none;
+        }
+        @media (max-width: 767.98px) {
+            /* Niewidoczne podpowiedzi przy krawędzi nie mogą poszerzać ekranu. */
+            .bank-ops-ux [data-tip]:not(:hover, :focus-visible)::after { content: none; }
+            .bank-ops-ux .bank-proposal__by[data-tip]::after { left: 0; transform: none; }
+        }
         .bank-ops-table > tbody > tr.bank-ops-row:has([data-tip]:hover),
         .bank-ops-table > tbody > tr.bank-ops-row:has([data-tip]:focus-visible),
         .bank-ops-ux .cr-card:has([data-tip]:hover),
@@ -1631,51 +1731,53 @@
         .bank-detail-modal {
             position: fixed; inset: 0; z-index: 1060;
             display: flex; align-items: center; justify-content: center;
-            padding: 1.25rem;
+            padding: clamp(.45rem, 2vw, 1.25rem);
         }
         body:has(.bank-detail-modal) { overflow: hidden; }
         .bank-detail-modal__backdrop {
             position: absolute; inset: 0;
-            background: rgba(2, 6, 16, 0.62);
+            background: rgba(2, 6, 16, .76);
         }
         .bank-detail-modal__card {
             position: relative; z-index: 1;
-            width: min(72rem, 100%);
-            max-height: min(90vh, 100%);
+            width: min(75vw, 100%); min-width: 0;
+            max-height: min(92dvh, 100%);
             display: flex; flex-direction: column;
-            border: 1px solid var(--glass-border);
-            border-radius: 16px;
-            background: rgba(13, 18, 30, 0.98);
+            border: 1px solid rgba(164, 182, 233, .22);
+            border-radius: 18px;
+            background:
+                linear-gradient(180deg, color-mix(in srgb, var(--primary) 8%, transparent), transparent 7rem),
+                #0d1322;
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
         }
         .bank-detail-modal__head {
             display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-            padding: 0.85rem 1rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: .75rem clamp(.8rem, 2vw, 1.1rem);
+            border-bottom: 1px solid var(--glass-border);
         }
         .bank-detail-modal__title {
-            font-size: 1rem; font-weight: 650; line-height: 1.3;
+            display: flex; align-items: center; gap: .55rem;
+            font-size: .9rem; font-weight: 700; line-height: 1.25;
+        }
+        .bank-detail-modal__title i { color: #a7c6ff; }
+        .bank-detail-modal__actions { display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; }
+        .bank-detail-modal__match {
+            display: inline-flex; align-items: center; gap: .35rem;
+            max-width: min(18rem, 46vw);
+            color: #fff; text-decoration: none; font-size: 0.76rem; font-weight: 650;
+            padding: .4rem .7rem; border-radius: 9px; border: 0; cursor: pointer;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        .bank-detail-modal__actions { display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0; }
-        .bank-detail-modal__match {
-            color: #fff; text-decoration: none; font-size: 0.78rem; font-weight: 650;
-            padding: 0.28rem 0.65rem; border-radius: 999px;
-            background: linear-gradient(135deg, var(--primary), var(--accent));
-        }
+        .bank-detail-modal__match:hover { filter: brightness(1.08); color: #fff; }
         .bank-detail-modal__close {
-            border: 0; background: transparent; color: var(--text-muted);
-            font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0 0.15rem;
+            border: 1px solid var(--glass-border); background: transparent; color: var(--text-muted);
+            display: grid; place-items: center; width: 2.05rem; height: 2.05rem; border-radius: 9px;
         }
         .bank-detail-modal__close:hover { color: var(--text-main); }
         .bank-detail-modal__body {
-            overflow: auto;
-            padding: 1rem 1rem 1.15rem;
-        }
-        /* Karty show mają .cl-reveal (opacity: 0 do scrolla). W modalu są od razu widoczne. */
-        .bank-detail-modal .cl-reveal {
-            opacity: 1;
-            transform: none;
+            overflow: auto; overscroll-behavior: contain;
+            padding: clamp(.7rem, 2vw, 1rem);
         }
         .bank-note-modal {
             position: fixed; inset: 0; z-index: 1200;
@@ -1765,9 +1867,22 @@
             padding: .35rem .55rem; min-height: 28px; line-height: 1.2;
             cursor: pointer; white-space: nowrap;
             max-width: 100%;
+            transition: background .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .bank-split-badge:hover, .bank-split-badge:focus-visible {
+            background: rgba(59, 130, 246, .24);
+            border-color: rgba(96, 165, 250, .65);
+            color: #fff;
         }
         .bank-split-badge:disabled { cursor: default; opacity: 0.85; }
         .bank-split-badge__caret { font-size: 0.58rem; opacity: 0.85; }
+        .bank-split-badge--ctx {
+            gap: .35rem;
+            font-size: .7rem;
+            max-width: min(100%, 16rem);
+        }
+        .bank-split-badge--ctx svg { width: 12px; height: 12px; flex-shrink: 0; opacity: .9; }
+        .bank-ctx .bank-split-badge--ctx { margin-bottom: .35rem; }
 
         .bank-pnl-stack {
             display: grid;
@@ -1999,6 +2114,155 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
 
+        /* Edi — ten sam sygnał na brzegu wiersza, w kontekście i w dokumentach. */
+        .bank-ops-row:has(.bank-proposal) > .bank-zone--bank > .bank-zone__fade,
+        .bank-ops-ux .cr-card:has(.bank-proposal) {
+            box-shadow: inset 3px 0 var(--edi-ink);
+        }
+        .bank-proposal {
+            container: proposal / inline-size;
+            position: relative; min-width: 0; width: 100%;
+            border: 1px solid var(--edi-edge); border-radius: 11px;
+            padding: .32rem .45rem .42rem;
+            background: linear-gradient(125deg, var(--edi-wash), transparent 95%), var(--bg-input);
+        }
+        .bank-proposal:is(:hover, :focus-within), .bank-proposal-bulk:hover {
+            border-color: var(--edi-ink);
+        }
+        .bank-proposal[data-ksef-tx]:is(:hover, :focus-within) {
+            border-color: color-mix(in srgb, var(--accent) 70%, var(--text-main));
+        }
+        .bank-proposal__head, .bank-proposal__by, .bank-proposal__actions, .bank-proposal__meta {
+            display: flex; align-items: center; gap: .22rem;
+        }
+        .bank-proposal__head, .bank-proposal__meta { justify-content: space-between; flex-wrap: wrap; }
+        .bank-proposal__by {
+            position: relative; cursor: help; color: var(--edi-ink);
+            font-weight: 700; font-size: .69rem;
+        }
+        .bank-ops-ux .bank-proposal__by > span, .bank-ops-ux .bank-proposal__action i { color: inherit; }
+        .bank-edi-face { display: block; width: 28px; height: 19px; overflow: hidden; line-height: 0; }
+        .bank-proposal__short { display: none; }
+        .bank-proposal__action {
+            position: relative; display: grid; place-items: center;
+            width: 1.65rem; height: 1.65rem; border-radius: 7px; padding: 0;
+            font-size: .83rem; line-height: 1;
+            color: var(--text-main); background: var(--bg-input); border: 1px solid var(--glass-border);
+        }
+        .bank-proposal__action--accept {
+            color: var(--edi-ink); background: var(--edi-wash); border-color: var(--edi-edge);
+            font-size: 1rem;
+        }
+        .bank-proposal__action--accept:hover { color: var(--bg-body); background: var(--edi-ink); }
+        .bank-proposal__action--reject:hover { color: #fca5a5; border-color: var(--danger); }
+        .bank-proposal__action:disabled, .bank-proposal-bulk:disabled { opacity: .6; cursor: wait; }
+        .bank-proposal :focus-visible, .bank-proposal-bulk:focus-visible {
+            outline: 2px solid var(--edi-ink); outline-offset: 2px;
+        }
+        .bank-ops-ux .bank-proposal__title {
+            position: relative; display: block; margin: .22rem 0 .26rem;
+            font-size: .8rem; line-height: 1.28; font-weight: 650;
+            color: var(--text-main); text-decoration: none; white-space: normal; overflow-wrap: anywhere;
+        }
+        .bank-ops-ux .bank-proposal__title:hover { color: var(--edi-ink); text-decoration: underline; }
+        .bank-proposal__meta {
+            color: var(--text-main); font-size: .68rem; line-height: 1.4;
+            white-space: nowrap; gap: .15rem .3rem;
+        }
+        .bank-proposal__code {
+            border-radius: 5px; padding: .05rem .25rem; font-weight: 700;
+            color: var(--edi-ink); background: var(--edi-wash);
+            white-space: normal; overflow-wrap: anywhere;
+        }
+        .bank-proposal__code i { font-size: .55rem; }
+
+        /* Złoto = propozycja Ediego, fiolet = dokument z kolumny Faktury. */
+        .bank-ksef-jump {
+            position: relative; display: flex; align-items: center; gap: .36rem;
+            border: 1px solid var(--edi-edge); border-radius: 9px;
+            color: var(--edi-ink); background: var(--edi-wash); line-height: 1.25;
+            font-size: .8rem; font-weight: 700; padding: .38rem .6rem;
+        }
+        .bank-ksef-jump--page strong, .bank-ops-ux .bank-ksef-stamp {
+            background: var(--edi-ink); color: var(--bg-body);
+            border-radius: 5px; padding: .12rem .32rem;
+        }
+        .bank-ksef-jump--row {
+            margin-top: .3rem; max-width: 100%; width: fit-content; padding: .25rem .35rem;
+            font-size: .7rem; gap: .2rem; border-radius: 6px;
+        }
+        .bank-ksef-jump--row span {
+            min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+            font-weight: 500; color: var(--text-main);
+        }
+        .bank-ops-ux :is(.bank-ksef-jump, .bank-ksef-stamp) i { color: inherit; }
+        .bank-ksef-jump:hover { border-color: var(--edi-ink); }
+        .bank-ksef-jump:focus-visible { outline: 2px solid var(--edi-ink); outline-offset: 3px; }
+        .bank-proposal[data-ksef-tx]:focus {
+            box-shadow: 0 0 0 2px var(--bg-body), 0 0 0 4px var(--edi-edge);
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .bank-proposal[data-ksef-tx].is-landed {
+                animation: ksef-land .7s ease;
+            }
+            .bank-proposal[data-ksef-tx].is-landed .bank-ksef-document .font-mono {
+                background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 0 2px;
+                animation: ksef-read .55s ease forwards;
+            }
+        }
+        @keyframes ksef-land {
+            0% { box-shadow: inset 0 0 0 0 transparent; }
+            40% { box-shadow: inset 0 0 0 2px var(--accent); }
+            100% { box-shadow: inset 0 0 0 0 transparent; }
+        }
+        @keyframes ksef-read { to { background-size: 100% 2px; } }
+        .bank-proposal[data-ksef-tx] {
+            border-color: var(--edi-ink);
+            background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent),
+                        var(--bg-input);
+        }
+        .bank-ops-ux .bank-ksef-document {
+            display: flex; flex-wrap: wrap; gap: .25rem .38rem; align-items: center;
+            font-size: .85rem; margin-block: .32rem;
+        }
+        .bank-ksef-stamp {
+            display: inline-flex; align-items: center; gap: .2rem;
+            font-size: .72rem; font-weight: 750;
+        }
+        .bank-ksef-document > i { color: var(--edi-ink); font-size: .68rem; }
+        .bank-ksef-seller {
+            font-size: .74rem; line-height: 1.3; margin-bottom: .4rem;
+            color: var(--zone-ink, var(--text-main)); overflow-wrap: anywhere; white-space: normal;
+        }
+        .bank-proposal[data-ksef-tx] .bank-proposal__meta { font-size: .72rem; }
+        @container operations (1180px < width < 1550px) {
+            .bank-ksef-jump--row span { display: none; }
+        }
+        @container proposal (max-width: 11.5rem) {
+            .bank-ops-ux .bank-ksef-document {
+                display: grid; grid-template-columns: 1fr auto; justify-items: start;
+                font-size: .78rem;
+            }
+            .bank-ksef-document > i { grid-area: 1 / 2; }
+            .bank-ksef-document .font-mono { grid-column: 1 / -1; }
+            .bank-ksef-seller { font-size: .7rem; }
+            .bank-proposal[data-ksef-tx] .bank-proposal__meta { font-size: .66rem; }
+        }
+        @container proposal (max-width: 9.35rem) {
+            .bank-proposal__by { font-size: .64rem; gap: .12rem; }
+            .bank-edi-face { width: 22px; height: 16px; }
+            .bank-edi-face .ac-bot { width: 22px; }
+            .bank-proposal__actions { gap: .12rem; }
+        }
+        @container proposal (max-width: 8.45rem) {
+            .bank-proposal__label { display: none; }
+            .bank-proposal__short { display: inline; }
+        }
+        @media (max-width: 767.98px), (pointer: coarse) {
+            .bank-proposal__action { width: 2.25rem; height: 2.25rem; }
+            .bank-ksef-jump { min-height: 2.25rem; }
+        }
+
         .bank-pnl-band {
             border: 1px solid rgba(245, 158, 11, 0.28);
             background: rgba(245, 158, 11, 0.08);
@@ -2201,6 +2465,23 @@
         .bank-ops-row--child {
             transition: opacity 0.16s ease, filter 0.16s ease;
         }
+        @media (prefers-reduced-motion: no-preference) {
+            .bank-ops-row--child.is-split-revealing > .bank-zone .bank-zone__body,
+            .bank-ops-row--split-foot.is-split-revealing .bank-split-foot,
+            .bank-card-children.is-split-revealing > .bank-card-child {
+                animation: bank-split-reveal .22s ease-out both;
+            }
+            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(2) .bank-zone__body { animation-delay: .04s; }
+            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(3) .bank-zone__body { animation-delay: .08s; }
+            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(4) .bank-zone__body { animation-delay: .12s; }
+            .bank-card-children.is-split-revealing > .bank-card-child:nth-child(2) { animation-delay: .05s; }
+            .bank-card-children.is-split-revealing > .bank-card-child:nth-child(3) { animation-delay: .1s; }
+            .bank-card-children.is-split-revealing > .bank-card-child:nth-child(n+4) { animation-delay: .14s; }
+            @keyframes bank-split-reveal {
+                from { opacity: 0; transform: translateY(-0.35rem); }
+                to { opacity: 1; transform: none; }
+            }
+        }
         .bank-ops-row--child .bank-zone__fade {
             background: rgba(6, 12, 30, .22);
         }
@@ -2387,6 +2668,7 @@
     @include('livewire.partials.bank-category-picker')
     @include('livewire.partials.bank-concernable-picker')
     @include('livewire.partials.bank-link-picker')
+    <livewire:bank-link-preview />
 
     @if($detailTransaction)
         @teleport('body')
@@ -2394,22 +2676,35 @@
                 class="bank-detail-modal"
                 wire:key="bank-detail-modal-{{ $detailTransaction->id }}"
                 x-data
-                x-on:keydown.escape.window="if (!document.querySelector('.cr-cat-picker-backdrop')) $wire.closeDetail()"
+                x-init="$nextTick(() => $refs.closeDetail.focus({ preventScroll: true }))"
+                x-on:keydown.escape.window="if (!document.querySelector('.cr-cat-picker-backdrop, .bank-preview[open]')) $wire.closeDetail()"
             >
                 <div class="bank-detail-modal__backdrop" wire:click="closeDetail"></div>
                 <div class="bank-detail-modal__card" role="dialog" aria-modal="true" aria-label="Szczegóły transakcji">
                     <div class="bank-detail-modal__head">
-                        <div class="min-w-0">
-                            <div class="bank-detail-modal__title" data-tip="{{ $detailTransaction->displayTitle() }}">{{ $detailTransaction->displayTitle() }}</div>
+                        <div class="bank-detail-modal__title">
+                            <i class="bi bi-bank" aria-hidden="true"></i> Szczegóły operacji
                         </div>
                         <div class="bank-detail-modal__actions">
-                            <x-ui.badge variant="{{ $detailTransaction->sideBadgeVariant() }}">{{ $detailTransaction->sideLabel() }}</x-ui.badge>
-                            @if($detailTransaction->isDebit())
-                                <a class="bank-detail-modal__match" href="{{ route('cost-matching.index', ['tx' => $detailTransaction->id, 'company' => $detailTransaction->company_id]) }}">
-                                    <i class="bi bi-link-45deg"></i> Dopasuj
-                                </a>
+                            @php
+                                $detailCostLink = $detailTransaction->costLinks
+                                    ->filter(fn ($link) => $link->cost_entry_id
+                                        && $link->costEntry
+                                        && $link->status !== \App\Models\CostLink::STATUS_REJECTED)
+                                    ->sortBy(fn ($link) => $link->status === \App\Models\CostLink::STATUS_CONFIRMED ? 0 : 1)
+                                    ->first();
+                            @endphp
+                            @if($detailCostLink)
+                                <button
+                                    type="button"
+                                    class="bank-detail-modal__match"
+                                    @click="$dispatch('bank-link-preview', { id: {{ $detailCostLink->id }}, axis: 'cost' })"
+                                >
+                                    <i class="bi bi-journal-text" aria-hidden="true"></i>
+                                    {{ \Illuminate\Support\Str::limit($detailCostLink->costEntry->name, 32) }}
+                                </button>
                             @endif
-                            <button type="button" class="bank-detail-modal__close" wire:click="closeDetail" aria-label="Zamknij">×</button>
+                            <button type="button" class="bank-detail-modal__close" x-ref="closeDetail" wire:click="closeDetail" aria-label="Zamknij"><i class="bi bi-x-lg"></i></button>
                         </div>
                     </div>
                     <div class="bank-detail-modal__body">

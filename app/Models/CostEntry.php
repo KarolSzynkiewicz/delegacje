@@ -401,4 +401,12 @@ class CostEntry extends Model
             default => null,
         };
     }
+
+    /**
+     * Podgląd kosztu: legacy CRUD źródła, inaczej karta w rejestrze.
+     */
+    public function detailUrl(): string
+    {
+        return $this->sourceUrl() ?: route('cost-registry.show', $this);
+    }
 }
