@@ -59,14 +59,15 @@
                         @endforeach
                     </div>
 
-                    <input
+                    <x-ui.input
                         type="search"
-                        class="form-control form-control-sm mb-3"
+                        name="concernableSearch"
+                        class="form-control-sm mb-3"
                         wire:model.live.debounce.250ms="concernableSearch"
                         placeholder="Szukaj…"
                         aria-label="Szukaj obiektu"
                         autocomplete="off"
-                    >
+                    />
 
                     <div class="cr-concern-list">
                         @forelse($concernableOptions as $option)

@@ -1,4 +1,4 @@
-@props(['entry', 'canUpdate' => false, 'lp' => null])
+@props(['entry', 'canUpdate' => false, 'lp' => null, 'nested' => false, 'batchId' => null])
 
 @php
     $id = $entry->id;
@@ -16,40 +16,34 @@
         ->unique('bank_transaction_id');
 @endphp
 
-<x-ui.card class="dt-card cr-card" wire:key="cost-entry-card-{{ $id }}">
-    <div class="dt-card__title mb-2 d-flex justify-content-between align-items-start gap-2">
-        @if($lp !== null)
-            <span class="cr-lp font-mono flex-shrink-0">{{ $lp }}.</span>
-        @endif
-        <div class="flex-grow-1 min-w-0">
-            <code class="cr-zz font-mono d-inline-block mb-1" data-tip="Wklej w tytuł przelewu bankowego">{{ $entry->paymentCode() }}</code>
-            <input
-                type="text"
-                class="form-control form-control-sm cr-inline cr-inline--name w-100 @error("rows.$id.name") is-invalid @enderror"
-                wire:model.blur="rows.{{ $id }}.name"
-                value="{{ $rows[$id]['name'] ?? $entry->name }}"
-                placeholder="Nazwa kosztu"
-                maxlength="255"
-                aria-label="Nazwa kosztu"
-                @disabled(! $canUpdate)
-            >
-            @error("rows.$id.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
+<div
+    wire:key="cost-entry-card-{{ $id }}"
+    @if($nested && $batchId) x-cloak x-show="openBatches[{{ (int) $batchId }}]" @endif
+>
+<x-ui.card class="dt-card cr-card{{ $nested ? ' cr-card--batch-child' : '' }}">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        @include('livewire.partials.cost-entry-select', ['layout' => 'card'])
+        @include('livewire.partials.cost-payment-code', ['code' => $entry->paymentCode(), 'childCode' => $nested])
+        <div class="text-end ms-auto">
+            <span class="cr-amount font-mono fw-semibold">{{ $amount !== null ? number_format($amount, 2, ',', ' ').' '.$currency : '—' }}</span>
+            <span class="cr-date font-mono d-block">{{ $sourceDate?->format('Y-m-d') }}</span>
         </div>
     </div>
+    @include('livewire.partials.cost-entry-fields', ['layout' => 'card'])
 
     <div class="dt-card__row">
         <span class="dt-card__label">Kategoria</span>
-        <span class="dt-card__value">
+        <div class="dt-card__value">
             @php
                 $groupKey = $rows[$id]['category_group'] ?? \App\Support\CostTaxonomy::groupOf($entry->category) ?? 'other';
                 $groupLabel = $categoryGroupOptions[$groupKey] ?? $groupKey;
                 $subLabel = \App\Support\CostTaxonomy::shortLabel($entry->category);
             @endphp
-            <div class="cr-cat-trigger cr-cat-trigger--readonly" title="Tag z systemu — P&amp;L ustawiasz na wyciągu">
+            <div class="cr-category">
                 <span class="cr-cat-trigger__group">{{ $groupLabel }}</span>
                 <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
             </div>
-        </span>
+        </div>
     </div>
 
     <div class="dt-card__row">
@@ -57,7 +51,10 @@
         <span class="dt-card__value">
             @if($context)
                 @if($concernableUrl)
-                    <a href="{{ $concernableUrl }}" class="cr-link"><span class="cr-link__text">{{ $context }}</span></a>
+                    <a href="{{ $concernableUrl }}" class="table-link cr-link">
+                        <span>{{ $context }}</span>
+                        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                    </a>
                 @else
                     {{ $context }}
                 @endif
@@ -67,59 +64,25 @@
         </span>
     </div>
 
-    <div class="dt-card__row">
-        <span class="dt-card__label">Kwota</span>
-        <span class="dt-card__value">
-            @if($amount !== null)
-                <span class="cr-amount fw-semibold font-mono">{{ number_format($amount, 2, ',', ' ') }} {{ $currency }}</span>
-            @else
-                —
-            @endif
-            <span class="cr-date font-mono ms-auto">{{ $sourceDate?->format('Y-m-d') ?? '' }}</span>
-        </span>
-    </div>
-
-    <div class="dt-card__row">
-        <span class="dt-card__label">Komentarz</span>
-        <span class="dt-card__value">
-            <input
-                type="text"
-                class="form-control form-control-sm cr-inline cr-inline--comment w-100 @error("rows.$id.comment") is-invalid @enderror"
-                wire:model.blur="rows.{{ $id }}.comment"
-                value="{{ $rows[$id]['comment'] ?? ($entry->comment ?? '') }}"
-                placeholder="Komentarz…"
-                aria-label="Komentarz"
-                @disabled(! $canUpdate)
-            >
-        </span>
-    </div>
-
+    @if($ksefLinks->isNotEmpty())
     <div class="dt-card__row">
         <span class="dt-card__label">KSeF</span>
         <span class="dt-card__value">
-            @forelse($ksefLinks as $link)
-                <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="cr-link d-block">
+            @foreach($ksefLinks as $link)
+                <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="table-link cr-link">
                     <i class="bi bi-file-earmark-text"></i>
                     <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
                 </a>
-            @empty
-                —
-            @endforelse
+            @endforeach
         </span>
     </div>
+    @endif
 
     <div class="dt-card__row">
         <span class="dt-card__label">Bank</span>
-        <span class="dt-card__value">
-            @include('livewire.partials.cost-entry-bank-links', ['entry' => $entry, 'bankLinks' => $bankLinks])
-        </span>
-    </div>
-
-    @if($sourceUrl)
-        <div class="dt-card__actions">
-            <a href="{{ $sourceUrl }}" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Źródło
-            </a>
+        <div class="dt-card__value">
+            @include('livewire.partials.cost-entry-bank-links', ['layout' => 'card'])
         </div>
-    @endif
+    </div>
 </x-ui.card>
+</div>

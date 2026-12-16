@@ -1,4 +1,4 @@
-@props(['entry', 'canUpdate' => false, 'lp' => null])
+@props(['entry', 'canUpdate' => false, 'lp' => null, 'nested' => false, 'batchId' => null])
 
 @php
     $id = $entry->id;
@@ -18,25 +18,25 @@
 
 <tr
     wire:key="cost-entry-{{ $id }}"
-    class="cr-row"
+    class="cr-row{{ $nested ? ' cr-row--batch-child' : '' }}"
     :class="{ 'cr-row--saved': savedId === {{ $id }} }"
+    @if($nested && $batchId) x-cloak x-show="openBatches[{{ (int) $batchId }}]" @endif
 >
-    <td class="text-end cr-dim cr-lp font-mono">{{ $lp ?? '—' }}</td>
+    <td class="cr-select-cell">
+        @include('livewire.partials.cost-entry-select', ['layout' => 'row'])
+    </td>
+    <td class="text-end cr-lp font-mono">
+        @if($nested)
+            <i class="bi bi-arrow-return-right" aria-hidden="true"></i>
+        @else
+            {{ $lp }}
+        @endif
+    </td>
     <td class="cr-dim cr-zz-cell">
-        <code class="cr-zz font-mono" data-tip="Wklej w tytuł przelewu bankowego">{{ $entry->paymentCode() }}</code>
+        @include('livewire.partials.cost-payment-code', ['code' => $entry->paymentCode(), 'childCode' => $nested])
     </td>
     <td class="cr-dim">
-        <input
-            type="text"
-            class="form-control form-control-sm cr-inline cr-inline--name @error("rows.$id.name") is-invalid @enderror"
-            wire:model.blur="rows.{{ $id }}.name"
-            value="{{ $rows[$id]['name'] ?? $entry->name }}"
-            placeholder="Nazwa kosztu"
-            maxlength="255"
-            aria-label="Nazwa kosztu"
-            @disabled(! $canUpdate)
-        >
-        @error("rows.$id.name")<span class="cr-inline-error">{{ $message }}</span>@enderror
+        @include('livewire.partials.cost-entry-fields', ['layout' => 'row'])
     </td>
 
     <td class="cr-dim cr-cat-cell">
@@ -45,7 +45,7 @@
             $groupLabel = $categoryGroupOptions[$groupKey] ?? $groupKey;
             $subLabel = \App\Support\CostTaxonomy::shortLabel($entry->category);
         @endphp
-        <div class="cr-cat-trigger cr-cat-trigger--readonly" title="Tag z systemu — P&amp;L ustawiasz na wyciągu">
+        <div class="cr-category">
             <span class="cr-cat-trigger__group">{{ $groupLabel }}</span>
             <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
         </div>
@@ -54,41 +54,26 @@
     <td class="cr-dim cr-concern-cell">
         @if($context)
             @if($concernableUrl)
-                <a href="{{ $concernableUrl }}" class="cr-link" title="{{ $context }}">
+                <a href="{{ $concernableUrl }}" class="table-link cr-link" data-tip="{{ $context }}">
                     <span class="cr-link__text">{{ $context }}</span>
+                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
                 </a>
             @else
-                <span class="cr-context" title="{{ $context }}">{{ $context }}</span>
+                <span class="cr-context">{{ $context }}</span>
             @endif
         @else
             <span class="text-muted small">—</span>
         @endif
     </td>
 
-    <td class="cr-dim">
-        <span class="cr-date font-mono">{{ $sourceDate?->format('Y-m-d') ?? '—' }}</span>
-    </td>
-
-    <td class="text-end text-nowrap cr-dim">
+    <td class="text-end cr-dim">
         @if($amount !== null)
             <span class="cr-amount fw-semibold font-mono">{{ number_format($amount, 2, ',', ' ') }}</span>
             <span class="cr-amount text-muted small">{{ $currency }}</span>
         @else
             <span class="text-muted">—</span>
         @endif
-    </td>
-
-    <td class="cr-dim">
-        <input
-            type="text"
-            class="form-control form-control-sm cr-inline cr-inline--comment @error("rows.$id.comment") is-invalid @enderror"
-            wire:model.blur="rows.{{ $id }}.comment"
-            value="{{ $rows[$id]['comment'] ?? ($entry->comment ?? '') }}"
-            placeholder="Komentarz…"
-            aria-label="Komentarz"
-            @disabled(! $canUpdate)
-        >
-        @error("rows.$id.comment")<span class="cr-inline-error">{{ $message }}</span>@enderror
+        <span class="cr-date font-mono d-block">{{ $sourceDate?->format('Y-m-d') ?? '—' }}</span>
     </td>
 
     <td class="cr-dim">
@@ -97,8 +82,8 @@
                 @foreach($ksefLinks as $link)
                     <a
                         href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}"
-                        class="cr-link"
-                        title="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
+                        class="table-link cr-link"
+                        data-tip="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
                     >
                         <i class="bi bi-file-earmark-text"></i>
                         <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
@@ -112,13 +97,5 @@
 
     <td class="cr-dim">
         @include('livewire.partials.cost-entry-bank-links', ['entry' => $entry, 'bankLinks' => $bankLinks])
-    </td>
-
-    <td class="text-end">
-        @if($sourceUrl)
-            <a href="{{ $sourceUrl }}" class="cr-source-link" title="Otwórz źródło: {{ $entry->source_type_label }}">
-                <i class="bi bi-box-arrow-up-right"></i>
-            </a>
-        @endif
     </td>
 </tr>

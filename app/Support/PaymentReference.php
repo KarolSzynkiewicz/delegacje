@@ -10,9 +10,16 @@ final class PaymentReference
 {
     public const PREFIX = 'ZZ';
 
+    public const BATCH_PREFIX = 'ZX';
+
     public static function codeFor(int $costEntryId): string
     {
         return self::PREFIX.$costEntryId;
+    }
+
+    public static function codeForBatch(int $batchId): string
+    {
+        return self::BATCH_PREFIX.$batchId;
     }
 
     /**
@@ -20,11 +27,27 @@ final class PaymentReference
      */
     public static function extractCostIds(string $haystack): array
     {
+        return self::extractPrefixedIds($haystack, self::PREFIX);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function extractBatchIds(string $haystack): array
+    {
+        return self::extractPrefixedIds($haystack, self::BATCH_PREFIX);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function extractPrefixedIds(string $haystack, string $prefix): array
+    {
         if ($haystack === '') {
             return [];
         }
 
-        if (preg_match_all('/\b'.preg_quote(self::PREFIX, '/').'\s*(\d{1,10})\b/iu', $haystack, $matches) < 1) {
+        if (preg_match_all('/\b'.preg_quote($prefix, '/').'\s*(\d{1,10})\b/iu', $haystack, $matches) < 1) {
             return [];
         }
 

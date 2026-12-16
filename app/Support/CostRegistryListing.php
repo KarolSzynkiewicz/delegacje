@@ -125,18 +125,25 @@ class CostRegistryListing
      */
     public function sortedQuery(): Builder
     {
+        $sourceMorph = function (MorphTo $morphTo) {
+            $morphTo->morphWith([
+                ProjectVariableCost::class => ['project:id,name'],
+                VehicleRepair::class => ['vehicle:id,registration_number'],
+                FixedCostEntry::class => ['template:id,name'],
+            ]);
+        };
+
         $query = $this->query()->with([
             'company:id,name',
             'concernable',
             'activeCostLinks.ksefInvoice:id,invoice_number,seller_name',
             'activeCostLinks.bankTransaction',
-            'source' => function (MorphTo $morphTo) {
-                $morphTo->morphWith([
-                    ProjectVariableCost::class => ['project:id,name'],
-                    VehicleRepair::class => ['vehicle:id,registration_number'],
-                    FixedCostEntry::class => ['template:id,name'],
-                ]);
-            },
+            'source' => $sourceMorph,
+            'paymentBatch.entries.company:id,name',
+            'paymentBatch.entries.concernable',
+            'paymentBatch.entries.activeCostLinks.ksefInvoice:id,invoice_number,seller_name',
+            'paymentBatch.entries.activeCostLinks.bankTransaction',
+            'paymentBatch.entries.source' => $sourceMorph,
         ]);
 
         $this->applySort($query);

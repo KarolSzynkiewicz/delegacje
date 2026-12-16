@@ -8,6 +8,7 @@ use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
+use App\Models\CostPaymentBatch;
 use App\Models\Employee;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
@@ -89,6 +90,13 @@ class CostRegistryTable extends Component
      */
     public array $rows = [];
 
+    /**
+     * Zaznaczenie do scalenia w przelew ZX (nie idzie do URL).
+     *
+     * @var list<int|string>
+     */
+    public array $selectedIds = [];
+
     public bool $showDraft = false;
 
     /**
@@ -150,6 +158,7 @@ class CostRegistryTable extends Component
             || $this->categoryFilter !== ''
             || $this->yearFilter !== ''
             || $this->monthFilter !== ''
+            || $this->statementFilter !== ''
             || $this->currencyFilter !== '';
     }
 
@@ -558,6 +567,70 @@ class CostRegistryTable extends Component
         $this->dispatch('cost-registry-saved', id: $entryId, field: 'bank_link');
     }
 
+    public function updatedSelectedIds(): void
+    {
+        $this->resetErrorBag('batch');
+    }
+
+    public function mergeSelectedIntoTransfer(): void
+    {
+        $this->ensureCanUpdate();
+        $this->resetErrorBag('batch');
+
+        $ids = $this->normalizedSelectedIds();
+        if (count($ids) < 2) {
+            $this->addError('batch', 'Zaznacz co najmniej dwie pozycje.');
+
+            return;
+        }
+
+        $entries = CostEntry::query()->whereIn('id', $ids)->get();
+        if ($entries->count() !== count($ids)) {
+            $this->addError('batch', 'Niektóre zaznaczone pozycje zniknęły. Odśwież listę.');
+
+            return;
+        }
+
+        try {
+            CostPaymentBatch::assembleFrom($entries, auth()->user());
+        } catch (\InvalidArgumentException $e) {
+            $this->addError('batch', $e->getMessage());
+
+            return;
+        }
+
+        $this->selectedIds = [];
+        $this->dispatch('cost-registry-saved', id: $ids[0], field: 'zx_batch');
+    }
+
+    public function dissolvePaymentBatch(int $batchId): void
+    {
+        $this->ensureCanUpdate();
+        CostPaymentBatch::query()->findOrFail($batchId)->dissolve();
+        $this->dispatch('cost-registry-saved', id: $batchId, field: 'zx_dissolve');
+    }
+
+    public function clearSelectedIds(): void
+    {
+        $this->selectedIds = [];
+        $this->resetErrorBag('batch');
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function normalizedSelectedIds(): array
+    {
+        $ids = [];
+        foreach ($this->selectedIds as $id) {
+            if (is_numeric($id) && (int) $id > 0) {
+                $ids[(int) $id] = (int) $id;
+            }
+        }
+
+        return array_values($ids);
+    }
+
     // ── Zapytanie ────────────────────────────────────────────────────────────
 
     protected function listing(): CostRegistryListing
@@ -641,15 +714,10 @@ class CostRegistryTable extends Component
         // więc nic nie ginie, a wiersz zawsze pokazuje stan po walidacji.
         $this->rows = [];
         foreach ($entries as $entry) {
-            $category = (string) ($entry->category ?: CostTaxonomy::UNCATEGORIZED);
-            $this->rows[$entry->id] = [
-                'name' => $entry->name,
-                'company_id' => $entry->company_id ? (string) $entry->company_id : '',
-                'period' => sprintf('%04d-%02d', $entry->period_year, $entry->period_month),
-                'comment' => (string) ($entry->comment ?? ''),
-                'category' => $category,
-                'category_group' => CostTaxonomy::groupOf($category) ?? 'other',
-            ];
+            $this->hydrateInlineRow($entry);
+            foreach ($entry->paymentBatch?->entries ?? [] as $child) {
+                $this->hydrateInlineRow($child);
+            }
         }
 
         if ($this->draft['period'] === '') {
@@ -663,6 +731,17 @@ class CostRegistryTable extends Component
         $minYear = min((int) ($bounds->min_year ?: $currentYear), $currentYear) - 1;
         $maxYear = max((int) ($bounds->max_year ?: $currentYear), $currentYear) + 1;
         $years = range($maxYear, $minYear);
+
+        $selectedIds = $this->normalizedSelectedIds();
+        $selectedCount = count($selectedIds);
+        $selectedTotals = [];
+        if ($selectedIds !== []) {
+            foreach (CostEntry::query()->whereIn('id', $selectedIds)->get(['amount', 'currency']) as $selected) {
+                $currency = strtoupper((string) ($selected->currency ?: 'PLN'));
+                $selectedTotals[$currency] = round(($selectedTotals[$currency] ?? 0) + (float) $selected->amount, 2);
+            }
+            ksort($selectedTotals);
+        }
 
         $companies = Company::query()->orderBy('name')->get(['id', 'name']);
         $statements = $this->statementOptions();
@@ -689,7 +768,26 @@ class CostRegistryTable extends Component
             'hasFilters' => $this->hasActiveFilters(),
             'canUpdate' => $this->canUpdate(),
             'canLink' => $this->canLinkBank(),
+            'selectedCount' => $selectedCount,
+            'selectedTotals' => $selectedTotals,
         ]);
+    }
+
+    private function hydrateInlineRow(CostEntry $entry): void
+    {
+        if (isset($this->rows[$entry->id])) {
+            return;
+        }
+
+        $category = (string) ($entry->category ?: CostTaxonomy::UNCATEGORIZED);
+        $this->rows[$entry->id] = [
+            'name' => $entry->name,
+            'company_id' => $entry->company_id ? (string) $entry->company_id : '',
+            'period' => sprintf('%04d-%02d', $entry->period_year, $entry->period_month),
+            'comment' => (string) ($entry->comment ?? ''),
+            'category' => $category,
+            'category_group' => CostTaxonomy::groupOf($category) ?? 'other',
+        ];
     }
 
     /**

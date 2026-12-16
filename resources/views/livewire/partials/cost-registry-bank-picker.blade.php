@@ -33,7 +33,7 @@
                         <div>
                             <h6 class="mb-0">Operacja z wyciągu</h6>
                             <div class="cr-cat-picker-head__hint">
-                                Obciążenia wybranego wyciągu — ten sam link co „+ Koszt z rejestru” na wyciągu.
+                                Wybierz obciążenie, które chcesz powiązać z kosztem.
                             </div>
                         </div>
                     </div>
@@ -46,25 +46,26 @@
                 </div>
 
                 <div class="cr-cat-picker-body">
-                    <select wire:model.live="statementFilter" class="form-select form-select-sm mb-2" aria-label="Wyciąg">
+                    <x-ui.input type="select" name="statementFilter" id="cr-picker-statement" wire:model.live="statementFilter" class="form-select-sm mb-2" aria-label="Wyciąg">
                         <option value="">Wybierz wyciąg</option>
                         @foreach($statements as $statement)
                             <option value="{{ $statement->id }}">{{ $statementLabels[$statement->id] ?? $statement->mappingLabel() }}</option>
                         @endforeach
-                    </select>
+                    </x-ui.input>
 
                     @if($statementFilter === '')
                         <p class="small text-muted mb-0">Najpierw wskaż wyciąg. Potem zobaczysz jego obciążenia.</p>
                     @else
-                        <input
+                        <x-ui.input
                             type="search"
-                            class="form-control form-control-sm mb-1"
+                            name="bankPickerSearch"
+                            class="form-control-sm mb-1"
                             x-model="q"
                             x-on:keydown.enter.prevent="searchServer()"
-                            placeholder="Szukaj w tym wyciągu: tytuł albo kwota… (Enter)"
+                            placeholder="Tytuł lub kwota"
                             aria-label="Szukaj w wyciągu"
                             autocomplete="off"
-                        >
+                        />
                         <div class="small text-muted mb-3">
                             Najpierw najbliższe kwotą i datą. Enter szuka w całym wyciągu.
                         </div>

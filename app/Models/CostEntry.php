@@ -36,6 +36,7 @@ class CostEntry extends Model
         'source_id',
         'company_id',
         'payment_code',
+        'payment_batch_id',
         'name',
         'amount',
         'currency',
@@ -205,6 +206,11 @@ class CostEntry extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function paymentBatch(): BelongsTo
+    {
+        return $this->belongsTo(CostPaymentBatch::class, 'payment_batch_id');
     }
 
     public function costLinks(): \Illuminate\Database\Eloquent\Relations\HasMany

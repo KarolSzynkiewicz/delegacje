@@ -1,30 +1,85 @@
 <div
     class="cr-root"
-    x-data="{ savedId: null, savedTimer: null }"
+    x-data="{
+        savedId: null, savedTimer: null, openBatches: {}, filtersOpen: false,
+        async copyCode(element) {
+            try {
+                await navigator.clipboard.writeText(element.textContent);
+                return true;
+            } catch {
+                window.getSelection().selectAllChildren(element);
+                return false;
+            }
+        }
+    }"
     x-on:cost-registry-saved.window="
         savedId = $event.detail.id;
         clearTimeout(savedTimer);
         savedTimer = setTimeout(() => savedId = null, 1400);
     "
 >
-    {{-- Rejestr = kontekst systemowy do matchingu. P&L / istotność / FV / spółka → wyciąg bankowy. --}}
-    <div class="cr-kpis mb-2">
-        <div class="cr-kpi cr-kpi--sum" title="Suma pozycji systemowych w bieżącym filtrze (nie dashboard P&L — ten buduje się z wyciągu).">
-            <span class="cr-kpi__label">Suma (system)</span>
-            <span class="cr-kpi__value">
-                @forelse($summary['totals'] as $currency => $total)
-                    <span class="font-mono">{{ number_format($total, 2, ',', ' ') }}<small>{{ $currency }}</small></span>
-                @empty
-                    <span class="font-mono text-muted">—</span>
-                @endforelse
-            </span>
-        </div>
-
-        <div class="cr-kpi">
-            <span class="cr-kpi__label">Pozycje</span>
-            <span class="cr-kpi__value font-mono">{{ $summary['count'] }}</span>
-        </div>
+    <div class="cr-summary">
+        <span class="cr-summary__label">{{ $hasFilters ? 'Suma po filtrach' : 'Suma kosztów' }}</span>
+        @forelse($summary['totals'] as $currency => $total)
+            <span class="cr-summary__total font-mono">{{ number_format($total, 2, ',', ' ') }} <small>{{ $currency }}</small></span>
+        @empty
+            <span class="text-muted">—</span>
+        @endforelse
     </div>
+
+    @if($canUpdate && ($selectedCount > 0 || $errors->has('batch')))
+        @php
+            $selectedCountLabel = match (true) {
+                $selectedCount === 1 => '1 pozycja',
+                $selectedCount % 10 >= 2 && $selectedCount % 10 <= 4 && ($selectedCount % 100 < 12 || $selectedCount % 100 > 14) => $selectedCount.' pozycje',
+                default => $selectedCount.' pozycji',
+            };
+        @endphp
+        <div class="cr-zx-bar" wire:key="cr-transfer-selection">
+            <span class="cr-zx-bar__mark" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+            <div class="cr-zx-bar__copy" aria-live="polite">
+                <span class="cr-zx-bar__title">{{ $selectedCountLabel }}</span>
+                <span class="cr-zx-bar__meta">
+                    @forelse($selectedTotals as $currency => $total)
+                        <span class="font-mono">{{ number_format($total, 2, ',', ' ') }} {{ $currency }}</span>
+                    @empty
+                        <span class="text-muted">Zaznacz koszty, które mają iść razem</span>
+                    @endforelse
+                    @if($selectedCount === 1)
+                        <span class="cr-zx-bar__hint">Zaznacz jeszcze jedną pozycję.</span>
+                    @elseif(count($selectedTotals) > 1)
+                        <span class="cr-zx-bar__hint">Wybierz koszty w jednej walucie.</span>
+                    @else
+                        <span>Utworzysz kod ZX. Przelew zlecisz w banku.</span>
+                    @endif
+                </span>
+            </div>
+            <div class="cr-zx-bar__actions">
+                <button
+                    type="button"
+                    class="btn btn-sm btn-primary cr-zx-bar__pay"
+                    wire:click="mergeSelectedIntoTransfer"
+                    wire:loading.attr="disabled"
+                    wire:target="mergeSelectedIntoTransfer"
+                    @disabled($selectedCount < 2 || count($selectedTotals) !== 1)
+                >
+                    Zapłać jednym przelewem
+                </button>
+                <button
+                    type="button"
+                    class="cr-zx-bar__clear"
+                    wire:click="clearSelectedIds"
+                    aria-label="Wyczyść zaznaczenie"
+                    data-tip="Wyczyść zaznaczenie"
+                >
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            @error('batch')
+                <span class="cr-zx-bar__error" role="alert">{{ $message }}</span>
+            @enderror
+        </div>
+    @endif
 
     <x-data-table :paginator="$entries" :has-filters="$hasFilters" class="cr-table">
         <x-slot:filters>
@@ -54,63 +109,81 @@
                         action="export"
                         routeName="cost-registry.export-csv"
                         :href="route('cost-registry.export-csv', $csvParams)"
-                        title="Pobierz pozycje z bieżącymi filtrami jako CSV"
+                        data-tip="Pobierz pozycje z bieżącymi filtrami jako CSV"
                     >
                         Eksport CSV
                     </x-ui.button>
                 </x-slot:actions>
 
-                <input
-                    type="text"
-                    wire:model.live.debounce.300ms="search"
-                    class="form-control form-control-sm cr-filter--search"
-                    placeholder="Szukaj: nazwa, komentarz, kwota…"
-                    autocomplete="off"
-                    aria-label="Szukaj"
-                >
+                <div class="cr-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <x-ui.input type="search" name="search" id="cr-search" wire:model.live.debounce.300ms="search"
+                        class="form-control-sm" placeholder="Nazwa, komentarz lub kwota" autocomplete="off" aria-label="Szukaj" />
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary cr-filter-toggle"
+                    @click="filtersOpen = !filtersOpen" :aria-expanded="filtersOpen" aria-controls="cr-filters">
+                    <i class="bi bi-sliders me-1" aria-hidden="true"></i>Filtry
+                    <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i>
+                </button>
+            </x-data-table-filters>
 
-                <select wire:model.live="categoryGroupFilter" class="form-select form-select-sm" aria-label="Grupa">
+            <div id="cr-filters" class="cr-filters" x-cloak x-show="filtersOpen" @keydown.escape="filtersOpen = false">
+                <x-ui.input type="select" name="categoryGroupFilter" wire:model.live="categoryGroupFilter" class="form-select-sm" aria-label="Grupa">
                     <option value="">Grupa</option>
                     @foreach($categoryGroupOptions as $key => $label)
                         <option value="{{ $key }}">{{ $label }}</option>
                     @endforeach
-                </select>
+                </x-ui.input>
 
-                <select wire:model.live="categoryFilter" class="form-select form-select-sm" aria-label="Kategoria">
+                <x-ui.input type="select" name="categoryFilter" wire:model.live="categoryFilter" class="form-select-sm" aria-label="Kategoria">
                     <option value="">Kategoria</option>
                     @foreach($categoryLeafOptions as $key => $label)
                         <option value="{{ $key }}">{{ $label }}</option>
                     @endforeach
-                </select>
+                </x-ui.input>
 
-                <select wire:model.live="yearFilter" class="form-select form-select-sm cr-filter--narrow" aria-label="Rok">
+                <x-ui.input type="select" name="yearFilter" wire:model.live="yearFilter" class="form-select-sm" aria-label="Rok">
                     <option value="">Rok</option>
                     @foreach($years as $year)
                         <option value="{{ $year }}">{{ $year }}</option>
                     @endforeach
-                </select>
+                </x-ui.input>
 
-                <select wire:model.live="monthFilter" class="form-select form-select-sm" aria-label="Miesiąc">
+                <x-ui.input type="select" name="monthFilter" wire:model.live="monthFilter" class="form-select-sm" aria-label="Miesiąc">
                     <option value="">Miesiąc</option>
                     @foreach($monthOptions as $num => $label)
                         <option value="{{ $num }}">{{ $label }}</option>
                     @endforeach
-                </select>
+                </x-ui.input>
 
-                <select wire:model.live="currencyFilter" class="form-select form-select-sm cr-filter--narrow" aria-label="Waluta">
+                <x-ui.input type="select" name="currencyFilter" wire:model.live="currencyFilter" class="form-select-sm" aria-label="Waluta">
                     <option value="">Waluta</option>
                     @foreach(['PLN', 'EUR', 'USD', 'GBP', 'CZK', 'NOK', 'SEK', 'DKK', 'CHF'] as $cur)
                         <option value="{{ $cur }}">{{ $cur }}</option>
                     @endforeach
-                </select>
+                </x-ui.input>
 
-                <select wire:model.live="statementFilter" class="form-select form-select-sm cr-filter--statement" aria-label="Wyciąg do mapowania">
+                <x-ui.input type="select" name="statementFilter" wire:model.live="statementFilter" class="form-select-sm" aria-label="Wyciąg do mapowania">
                     <option value="">Wyciąg do mapowania</option>
                     @foreach($statements as $statement)
                         <option value="{{ $statement->id }}">{{ $statementLabels[$statement->id] ?? $statement->mappingLabel() }}</option>
                     @endforeach
-                </select>
-            </x-data-table-filters>
+                </x-ui.input>
+                <div class="cr-card-sort">
+                    <span class="small text-muted">Sortuj:</span>
+                    @foreach(['name' => 'Nazwa', 'category' => 'Kategoria', 'period' => 'Okres'] as $field => $label)
+                        <button type="button" class="rp-sort-btn" wire:click="sortBy('{{ $field }}')">
+                            {{ $label }}
+                            @if($sortField === $field)
+                                <i class="bi bi-chevron-{{ $sortDirection === 'asc' ? 'up' : 'down' }}"></i>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+            @if($canUpdate && $showDraft)
+                @include('livewire.partials.cost-entry-draft-row')
+            @endif
         </x-slot:filters>
 
         <x-slot:activeFilters>
@@ -142,40 +215,61 @@
 
         <x-slot:head>
             <tr>
+                <th class="cr-select-head"><span class="visually-hidden">Zaznacz</span></th>
                 <th class="text-end cr-lp-head">LP</th>
-                <th class="text-start cr-zz-head" data-tip="Kod do tytułu przelewu bankowego">ZZ</th>
+                <th class="cr-zz-head" data-tip="Kod do tytułu przelewu bankowego">Kod</th>
                 <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Nazwa</x-livewire.sortable-header>
-                <x-livewire.sortable-header field="category" :sortField="$sortField" :sortDirection="$sortDirection">Kat. / podkat.</x-livewire.sortable-header>
+                <x-livewire.sortable-header field="category" class="cr-category-head" :sortField="$sortField" :sortDirection="$sortDirection">Kategoria</x-livewire.sortable-header>
                 <th class="text-start">Dotyczy</th>
-                <th class="text-start">Data</th>
-                <th class="text-end">Kwota</th>
-                <th class="text-start">Komentarz</th>
-                <th class="text-start">KSeF</th>
-                <th class="text-start">Bank</th>
-                <th class="text-end"><span class="visually-hidden">Źródło</span></th>
+                <th class="text-end cr-amount-head">Kwota / data</th>
+                <th class="cr-ksef-head">KSeF</th>
+                <th class="cr-bank-head">Bank</th>
             </tr>
         </x-slot:head>
 
         <x-slot:body>
-            @if($showDraft)
-                @include('livewire.partials.cost-entry-draft-row')
-            @endif
+            @php $shownBatches = []; @endphp
             @foreach($entries as $entry)
-                @include('livewire.partials.cost-entry-row', [
-                    'entry' => $entry,
-                    'canUpdate' => $canUpdate,
-                    'lp' => ($entries->firstItem() ?? 1) + $loop->index,
-                ])
+                @if($entry->payment_batch_id && $entry->paymentBatch)
+                    @if(isset($shownBatches[$entry->payment_batch_id]))
+                        @continue
+                    @endif
+                    @php $shownBatches[$entry->payment_batch_id] = true; @endphp
+                    @include('livewire.partials.cost-payment-batch-row', [
+                        'batch' => $entry->paymentBatch,
+                        'canUpdate' => $canUpdate,
+                        'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                    ])
+                @else
+                    @include('livewire.partials.cost-entry-row', [
+                        'entry' => $entry,
+                        'canUpdate' => $canUpdate,
+                        'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                    ])
+                @endif
             @endforeach
         </x-slot:body>
 
         <x-slot:cards>
+            @php $shownBatchCards = []; @endphp
             @foreach($entries as $entry)
-                @include('livewire.partials.cost-entry-row-card', [
-                    'entry' => $entry,
-                    'canUpdate' => $canUpdate,
-                    'lp' => ($entries->firstItem() ?? 1) + $loop->index,
-                ])
+                @if($entry->payment_batch_id && $entry->paymentBatch)
+                    @if(isset($shownBatchCards[$entry->payment_batch_id]))
+                        @continue
+                    @endif
+                    @php $shownBatchCards[$entry->payment_batch_id] = true; @endphp
+                    @include('livewire.partials.cost-payment-batch-card', [
+                        'batch' => $entry->paymentBatch,
+                        'canUpdate' => $canUpdate,
+                        'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                    ])
+                @else
+                    @include('livewire.partials.cost-entry-row-card', [
+                        'entry' => $entry,
+                        'canUpdate' => $canUpdate,
+                        'lp' => ($entries->firstItem() ?? 1) + $loop->index,
+                    ])
+                @endif
             @endforeach
         </x-slot:cards>
 
@@ -189,113 +283,184 @@
         </x-slot:empty>
     </x-data-table>
 
-    @if(($canUpdate || $canLink) && $entries->count() > 0)
-        <p class="cr-hint text-muted small mt-2 mb-0">
-            <i class="bi bi-pencil-square me-1"></i>
-            Wybierz wyciąg i przy pozycji użyj „+ Z wyciągu”, żeby spiąć koszt z obciążeniem — tak jak „+ Koszt z rejestru” na wyciągu.
-        </p>
-    @endif
-
     {{-- Vite bywa wyłączony — style krytyczne dla czytelności lokalnie. --}}
     <style>
-        /* KPI */
-        .cr-kpis {
-            display: grid;
-            grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-            gap: 0.5rem;
+        .cr-root { container: registry / inline-size; min-width: 0; }
+        .cr-root [x-cloak] { display: none !important; }
+        .cr-summary {
+            display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem;
+            padding: .25rem .25rem 1rem;
         }
-        @media (max-width: 767.98px) {
-            .cr-kpis { grid-template-columns: 1fr 1fr; }
-            .cr-kpi--sum { grid-column: 1 / -1; }
+        .cr-summary__label, .cr-summary__total small {
+            color: var(--text-muted); font-size: .72rem; font-weight: 600;
+            letter-spacing: .055em; text-transform: uppercase;
         }
-        .cr-kpi {
-            display: flex;
-            flex-direction: column;
-            gap: 0.15rem;
-            min-width: 0;
-            padding: 0.6rem 0.9rem;
-            border: 1px solid var(--glass-border);
-            border-radius: 14px;
-            background: rgba(255, 255, 255, 0.03);
-            color: var(--text-main);
-            text-align: left;
+        .cr-summary__total { font-size: 1.2rem; font-weight: 650; white-space: nowrap; }
+        .cr-summary__total + .cr-summary__total { padding-left: 1rem; border-left: 1px solid var(--glass-border); }
+        .cr-root .dt-filters-card, .cr-root .dt-table-card { padding: .75rem !important; min-width: 0; }
+        .cr-root .dt-filters-card__body { padding: 0 !important; }
+        .cr-root .dt-toolbar { flex-wrap: wrap; }
+        .cr-root .dt-toolbar__fields { flex: 1 1 21rem; flex-wrap: nowrap; overflow: visible; }
+        .cr-root .dt-toolbar__meta { flex-wrap: wrap; max-width: 100%; }
+        .cr-root .dt-toolbar__count { order: -1; margin-right: .5rem; }
+        .cr-search { position: relative; min-width: 0; flex: 1; }
+        .cr-search i { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+        .cr-root .cr-search input.form-control {
+            width: 100%; min-width: 0; max-width: none; padding-left: 2.25rem !important;
         }
-        .cr-kpi--btn { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
-        .cr-kpi--btn:hover { border-color: rgba(96, 165, 250, 0.45); background: rgba(255, 255, 255, 0.05); }
-        .cr-kpi--active { border-color: var(--primary); background: rgba(59, 130, 246, 0.12); }
-        .cr-kpi--warn .cr-kpi__value { color: #fbbf24; }
-        .cr-kpi__label {
-            font-size: 0.66rem;
-            font-weight: 650;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: var(--text-muted);
+        .cr-root .btn-sm { padding: .5rem .85rem !important; font-size: .82rem !important; }
+        .cr-filter-toggle { white-space: nowrap; }
+        .cr-filter-toggle[aria-expanded="true"] .bi-chevron-down::before { transform: rotate(180deg); }
+        .cr-filters, .cr-draft {
+            display: grid; gap: .65rem; margin-top: .75rem; padding-top: .75rem;
+            border-top: 1px solid var(--glass-border);
         }
-        .cr-kpi__value {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.2rem 0.9rem;
-            font-size: 1.15rem;
-            font-weight: 600;
-            line-height: 1.2;
-            font-variant-numeric: tabular-nums;
+        .cr-filters { grid-template-columns: 1.4fr 2fr 6rem 8rem 7rem 2fr; }
+        .cr-card-sort { display: none; grid-column: 1 / -1; flex-wrap: wrap; gap: .65rem; align-items: center; }
+        .cr-draft { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .cr-draft__amount { display: grid; gap: .35rem; grid-template-columns: minmax(0, 1fr) 5.5rem; }
+        .cr-draft__actions { display: flex; flex-wrap: wrap; align-items: center; align-self: end; gap: .45rem; }
+        .cr-draft__actions, .cr-draft__comment { grid-column: span 2; }
+        .cr-draft .form-label { display: block; font-size: .77rem; margin-bottom: .3rem; }
+        .cr-root :is(.dt-toolbar, .cr-filters, .cr-draft) :is(.form-control, .form-select) {
+            min-width: 0; height: 2.5rem; text-overflow: ellipsis;
+            padding-block: .4rem !important; font-size: .83rem !important;
         }
-        .cr-kpi__value small {
-            font-size: 0.68rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            margin-left: 0.3rem;
-            letter-spacing: 0.04em;
+        .cr-root :is(.cr-filters, .cr-draft) .form-select { padding-inline: .65rem 1.9rem !important; }
+        .cr-root .cr-draft .form-control { padding-inline: .65rem !important; }
+        .cr-root :is(.form-control, .form-select):focus {
+            box-shadow: none !important; border-color: #c4b5fd !important;
         }
-
-        /* Toolbar: pola wypełniają rząd i zawijają się zamiast poziomego scrolla */
-        .cr-root .dt-toolbar__fields { flex-wrap: wrap; overflow: visible; }
-        .cr-root .dt-toolbar__fields .form-control,
-        .cr-root .dt-toolbar__fields .form-select { flex: 1 1 7.5rem; min-width: 7.5rem; max-width: none; }
-        .cr-root .dt-toolbar__fields .cr-filter--search { flex: 2 1 12rem; min-width: 12rem; }
-        .cr-root .dt-toolbar__fields .cr-filter--narrow { flex: 0 1 6rem; min-width: 6rem; }
-        .cr-root .dt-toolbar__fields .cr-filter--statement { flex: 1.4 1 16rem; min-width: 14rem; max-width: 28rem; }
+        .cr-root :is(button, a, .cr-select input):focus-visible {
+            outline: 2px solid #c4b5fd; outline-offset: 2px;
+        }
         .cr-lp-head, .cr-lp {
-            width: 2.5rem; color: var(--text-muted); font-variant-numeric: tabular-nums;
+            width: 2rem; color: var(--text-muted); font-variant-numeric: tabular-nums;
             font-size: .78rem; white-space: nowrap;
         }
-        .cr-lp { font-weight: 650; }
-        .cr-zz-head {
-            width: 4.5rem; min-width: 4.5rem; font-size: .68rem;
-            letter-spacing: .04em; color: var(--text-muted);
+        .cr-table td.cr-lp { color: var(--text-muted) !important; }
+        .cr-zz-head { width: 6.25rem; }
+        .cr-category-head { width: 15%; }
+        .cr-amount-head { width: 9rem; }
+        .cr-ksef-head { width: 10%; }
+        .cr-bank-head { width: 17%; }
+        .cr-select-head { width: 2.4rem; }
+        .cr-root .cr-select { justify-content: center; flex-shrink: 0; }
+        .cr-root .cr-select input[type="checkbox"] { border-color: rgba(148,163,184,.48); box-shadow: none; }
+        .cr-root .cr-select input[type="checkbox"]:checked { border-color: transparent; box-shadow: none; }
+        .cr-table tbody tr:has(.cr-select input:checked), .cr-root .cr-card:has(.cr-select input:checked) {
+            background: rgba(168,85,247,.11) !important; box-shadow: inset 3px 0 #c4b5fd;
         }
-        .cr-zz-cell { white-space: nowrap; vertical-align: middle; }
+        .cr-zx-bar {
+            position: sticky; top: .5rem; z-index: 45;
+            display: flex; align-items: center; flex-wrap: wrap; gap: .65rem 1rem;
+            margin: 0 0 .75rem;
+            padding: .7rem .95rem .7rem .85rem;
+            border: 1px solid rgba(168, 85, 247, .32);
+            border-radius: 16px;
+            background:
+                linear-gradient(90deg, rgba(59, 130, 246, .10), rgba(168, 85, 247, .08) 42%, transparent), var(--bg-input);
+            color: var(--text-main);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+        }
+        .cr-zx-bar__mark {
+            width: 2.15rem; height: 2.15rem; border-radius: 11px; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: #fff; font-size: 1rem;
+        }
+        .cr-zx-bar__copy { display: flex; flex-direction: column; gap: .12rem; min-width: 0; flex: 1 1 10rem; }
+        .cr-zx-bar__title { font-size: .92rem; font-weight: 650; letter-spacing: -.01em; }
+        .cr-zx-bar__meta {
+            display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .55rem;
+            font-size: .78rem; color: var(--text-muted);
+        }
+        .cr-zx-bar__meta .font-mono { color: var(--text-main); font-weight: 650; }
+        .cr-zx-bar__hint { color: #fcd34d; font-size: .72rem; font-weight: 600; }
+        .cr-zx-bar__actions { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
+        .cr-zx-bar__pay { min-width: 0; }
+        .cr-zx-bar__pay:disabled { opacity: .45; }
+        .cr-zx-bar__clear {
+            width: 2rem; height: 2rem; border-radius: 8px;
+            border: 1px solid transparent; background: transparent;
+            color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center;
+        }
+        .cr-zx-bar__clear:hover { color: var(--text-main); background: rgba(255, 255, 255, .06); }
+        .cr-zx-bar__error { flex: 1 1 100%; color: #f87171; font-size: .78rem; }
         .cr-zz {
-            display: inline-block; padding: .12rem .35rem; border-radius: 5px;
-            border: 1px dashed rgba(148, 163, 184, .35);
-            background: rgba(148, 163, 184, .08); color: #93c5fd;
-            font-size: .72rem; font-weight: 650; letter-spacing: .02em; user-select: all;
+            display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .35rem; border-radius: 6px;
+            border: 1px solid var(--glass-border); background: rgba(255,255,255,.035);
+            color: var(--text-main); font-size: .75rem; font-weight: 600; user-select: all;
         }
-        .cr-bank-status { display: flex; flex-direction: column; align-items: flex-start; gap: .28rem; min-width: 0; }
+        .cr-zz i { color: var(--text-muted); font-size: .7rem; }
+        .cr-root :is(.cr-zz, .cr-link) > span,
+        .cr-root :is(.cr-pay, .cr-source-link, .cr-batch-dissolve, .cr-bank-link__unlink) > i {
+            color: inherit;
+        }
+        .cr-root .cr-zz .bi-check-lg { color: #86efac; }
+        button.cr-zz:hover { border-color: var(--text-muted); }
+        code.cr-zz { color: var(--text-muted); background: none; border-color: transparent; }
+        .cr-zz--zx {
+            border-style: solid;
+            border-color: rgba(168, 85, 247, .5);
+            background: linear-gradient(135deg, rgba(59, 130, 246, .22), rgba(168, 85, 247, .2));
+            color: #f3e8ff;
+            letter-spacing: .04em;
+        }
+        .cr-table tbody tr.cr-row--batch-head { background: rgba(168,85,247,.09) !important; }
+        .cr-row--batch-head td:first-child { box-shadow: inset 3px 0 #c4b5fd; }
+        .cr-row--batch-child td:first-child { box-shadow: inset 3px 0 rgba(168,85,247,.3); }
+        .cr-batch-toggle {
+            display: inline-flex; align-items: center; gap: .45rem;
+            border: 0; background: transparent; color: var(--text-main);
+            min-height: 2.25rem; max-width: 100%; padding: 0; font-weight: 650; font-size: .9rem; cursor: pointer;
+            white-space: nowrap;
+        }
+        .cr-batch-toggle i { color: #c4b5fd; }
+        .cr-batch-toggle[aria-expanded="false"] i { transform: rotate(-90deg); }
+        .cr-batch-preview { color: var(--text-muted); font-size: .8rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+        .cr-batch-toggle__count {
+            font-size: .68rem; font-weight: 650; color: #c4b5fd;
+            padding: .08rem .4rem; border-radius: 999px;
+            background: rgba(168, 85, 247, .16); border: 1px solid rgba(168, 85, 247, .28);
+        }
+        .cr-batch-dissolve {
+            border: 0; background: transparent; color: var(--text-muted);
+            font-size: .72rem; font-weight: 650; letter-spacing: .02em;
+            padding: .2rem .35rem; border-radius: 6px; white-space: nowrap;
+        }
+        .cr-batch-dissolve:hover { color: #fca5a5; background: rgba(248, 113, 113, .08); }
+        .cr-batch-mobile { display: flex; flex-direction: column; gap: .55rem; grid-column: 1 / -1; }
+        .cr-batch-mobile__head {
+            display: grid; grid-template-columns: 1fr auto; align-items: center; justify-items: start; gap: .4rem;
+            padding: .7rem .85rem;
+            border: 1px solid rgba(168, 85, 247, .32);
+            border-radius: 14px;
+            background: linear-gradient(90deg, rgba(59, 130, 246, .14), rgba(168, 85, 247, .1));
+        }
+        .cr-batch-mobile .cr-batch-dissolve { justify-self: end; }
+        .cr-card--batch-child {
+            margin-left: .55rem;
+            border-color: rgba(168, 85, 247, .22) !important;
+            box-shadow: inset 3px 0 0 rgba(168, 85, 247, .4);
+        }
+        .cr-bank-status { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; min-width: 0; max-width: 100%; }
         .cr-pay {
             display: inline-flex; align-items: center; gap: .28rem;
             font-size: .72rem; font-weight: 650; letter-spacing: .01em;
-            padding: .12rem .45rem; border-radius: 999px;
-            border: 1px solid transparent;
         }
-        .cr-pay--yes {
-            color: #86efac; background: rgba(34, 197, 94, .12);
-            border-color: rgba(34, 197, 94, .28);
-        }
-        .cr-pay--no {
-            color: #fcd34d; background: rgba(245, 158, 11, .1);
-            border-color: rgba(245, 158, 11, .28);
-        }
+        .cr-pay--yes { color: #86efac; }
+        .cr-pay--no { color: #fcd34d; }
         .cr-bank-link { display: flex; align-items: center; gap: 0.2rem; min-width: 0; }
         .cr-bank-link .cr-link { min-width: 0; }
         .cr-bank-link__unlink {
             flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted);
-            padding: 0 0.15rem; line-height: 1; font-size: 0.65rem;
+            padding: .3rem; line-height: 1; font-size: .72rem;
         }
         .cr-bank-link__unlink:hover { color: #f87171; }
         .cr-map-btn {
             display: inline-flex; align-items: center; gap: 0.2rem;
-            border: 1px dashed rgba(148, 163, 184, 0.35);
+            border: 1px solid var(--glass-border);
             background: transparent; color: var(--text-muted);
             font-size: 0.72rem; padding: 0.2rem 0.45rem; border-radius: 6px;
             width: fit-content;
@@ -303,93 +468,68 @@
         .cr-map-btn:hover { color: var(--text-main); border-color: rgba(96, 165, 250, 0.55); }
 
         /* Tabela */
-        .cr-table td { vertical-align: middle; }
-        .cr-table td, .cr-table th { padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
-        .cr-table th.text-start, .cr-table th.text-end, .cr-table th.text-center { white-space: nowrap; }
-        .cr-row { transition: background 0.4s ease; }
-        .cr-row--saved { background: rgba(34, 197, 94, 0.12) !important; }
-        .cr-row--irrelevant .cr-dim { opacity: 0.45; }
-        .cr-row--irrelevant .cr-amount { text-decoration: line-through; }
+        .cr-root .cr-table { table-layout: fixed; border-spacing: 0 .25rem; }
+        .cr-table td, .cr-table th { padding: .45rem .5rem !important; vertical-align: middle; }
+        .cr-table thead th, .cr-table thead th button {
+            color: var(--text-muted) !important; text-transform: uppercase; font-size: .69rem;
+            letter-spacing: .045em; white-space: nowrap;
+        }
+        .cr-table thead th button:hover { color: var(--text-main) !important; }
+        .cr-table thead th.text-end { text-align: end !important; }
+        .cr-table tbody tr.cr-row--saved { background: rgba(34,197,94,.1) !important; }
         .cr-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .cr-context { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
-        .cr-date { white-space: nowrap; font-size: 0.82rem; color: var(--text-muted); }
+        .cr-table .cr-amount { font-size: .87rem; }
+        .cr-table .cr-amount.small { font-size: .69rem; }
+        .cr-context { font-size: .81rem; color: var(--text-muted); overflow-wrap: anywhere; }
+        .cr-date { white-space: nowrap; font-size: .72rem; color: var(--text-muted); margin-top: .2rem; }
 
         /* Pola inline: wyglądają jak tekst, ramka pojawia się na hover/focus */
-        .cr-inline.form-control, .cr-inline.form-select {
+        .cr-entry-fields > div { flex-wrap: wrap; }
+        .cr-entry-fields .cr-inline.form-control {
+            min-width: 0; min-height: 1.65rem; flex: 1; text-overflow: ellipsis;
+            padding: .12rem .35rem !important;
             background: transparent !important;
             border-color: transparent !important;
-            border-radius: 8px !important;
+            border-radius: 6px !important;
             box-shadow: none !important;
             transition: border-color 0.15s ease, background 0.15s ease;
         }
-        .cr-inline.form-select { padding-right: 1.6rem !important; background-position: right 0.4rem center !important; }
-        .cr-table tr:hover .cr-inline.form-control,
-        .cr-table tr:hover .cr-inline.form-select { border-color: var(--glass-border) !important; }
-        .cr-inline.form-control:focus, .cr-inline.form-select:focus {
+        .cr-entry-fields .cr-inline.form-control:enabled:hover { border-color: var(--glass-border) !important; }
+        .cr-entry-fields .cr-inline.form-control:enabled:focus {
             background: var(--bg-input) !important;
-            border-color: var(--primary) !important;
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2) !important;
+            border-color: #c4b5fd !important;
         }
-        .cr-inline.is-invalid { border-color: #ef4444 !important; }
-        .cr-inline:disabled { opacity: 1; color: var(--text-main) !important; -webkit-text-fill-color: var(--text-main) !important; cursor: default; }
-        .cr-inline--name { min-width: 12rem; font-weight: 600; }
-        .cr-inline--company { min-width: 8rem; }
-        .cr-inline--period { min-width: 9rem; }
-        .cr-inline--comment { min-width: 9rem; font-size: 0.8rem !important; color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; }
-        .cr-inline--comment:focus { color: var(--text-main) !important; -webkit-text-fill-color: var(--text-main) !important; }
+        .cr-entry-fields .cr-inline.is-invalid { border-color: #ef4444 !important; }
+        .cr-inline:disabled { opacity: 1; cursor: default; }
+        .cr-inline--name { font-weight: 600; }
+        .cr-entry-fields .cr-inline--comment { font-size: .77rem !important; }
+        .cr-entry-fields .cr-inline--comment:not(:focus) { color: var(--text-muted) !important; }
         .cr-inline-error { display: block; color: #f87171; font-size: 0.7rem; margin-top: 0.15rem; }
 
-        /* Toggle istotności */
-        .cr-toggle {
-            width: 2.1rem; height: 1.2rem;
-            border-radius: 999px;
-            border: 1px solid var(--glass-border);
-            background: rgba(255, 255, 255, 0.08);
-            position: relative;
-            padding: 0;
-            transition: background 0.15s ease, border-color 0.15s ease;
-        }
-        .cr-toggle::after {
-            content: '';
-            position: absolute; top: 2px; left: 2px;
-            width: calc(1.2rem - 6px); height: calc(1.2rem - 6px);
-            border-radius: 50%;
-            background: var(--text-muted);
-            transition: transform 0.15s ease, background 0.15s ease;
-        }
-        .cr-toggle--on { background: rgba(34, 197, 94, 0.25); border-color: rgba(34, 197, 94, 0.5); }
-        .cr-toggle--on::after { transform: translateX(0.9rem); background: #22c55e; }
-        .cr-toggle:disabled { cursor: default; opacity: 0.7; }
-        .cr-source-link { color: var(--text-muted); }
-        .cr-source-link:hover { color: var(--text-main); }
-        .cr-links { display: flex; flex-direction: column; gap: 0.2rem; max-width: 12rem; }
+        .cr-source-link { padding: .25rem; font-size: .76rem; }
+        .cr-links { display: flex; flex-direction: column; gap: .2rem; max-width: 100%; }
         .cr-link {
-            display: inline-flex; align-items: center; gap: 0.35rem;
-            font-size: 0.75rem; line-height: 1.25; color: var(--primary);
-            text-decoration: none; max-width: 100%;
+            display: inline-flex; align-items: center; gap: .3rem;
+            font-size: .8rem; line-height: 1.35; max-width: 100%; overflow-wrap: anywhere;
         }
-        .cr-link:hover { color: var(--accent); text-decoration: underline; }
         .cr-link__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .cr-link i { flex: 0 0 auto; opacity: 0.85; }
-        .cr-manual-hint {
-            font-size: 0.62rem; letter-spacing: 0.04em; text-transform: uppercase;
-            color: var(--text-muted); padding-left: 0.35rem; margin-top: 0.1rem;
+        .cr-concern-cell .cr-link__text {
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal;
         }
-        .cr-row--draft td { background: rgba(59, 130, 246, 0.08); vertical-align: top; }
-        .cr-cat-cell { min-width: 9.5rem; max-width: 12rem; }
+        .cr-link i { flex: 0 0 auto; color: var(--text-muted); font-size: .72rem; }
+        .cr-category { display: grid; gap: .2rem; min-width: 0; }
         .cr-cat-trigger {
-            display: flex; flex-direction: column; align-items: flex-start; gap: 0.12rem;
+            display: flex; flex-direction: column; justify-content: center; gap: .12rem;
             width: 100%; min-width: 0; text-align: left;
-            padding: 0.35rem 0.5rem; border-radius: 8px;
-            border: 1px solid transparent; background: transparent; color: var(--text-main);
+            padding: .2rem .65rem; border-radius: 12px; min-height: 2.5rem;
+            border: 1px solid var(--glass-border); background: var(--bg-input); color: var(--text-main);
             cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
         }
         .cr-cat-trigger:hover, .cr-cat-trigger:focus-visible {
             border-color: rgba(96, 165, 250, 0.45); background: rgba(255, 255, 255, 0.04); outline: none;
         }
-        .cr-cat-trigger--readonly { cursor: default; }
         .cr-cat-trigger__group {
-            font-size: 0.72rem; font-weight: 650; letter-spacing: 0.02em;
+            font-size: .79rem; font-weight: 600;
             color: var(--text-main); line-height: 1.2;
         }
         .cr-cat-trigger__sub {
@@ -501,41 +641,45 @@
             background: rgba(59, 130, 246, 0.16);
         }
         .cr-concern-list { display: flex; flex-direction: column; gap: 0.28rem; max-height: 18rem; overflow-y: auto; }
-        .cr-concern-cell { position: relative; min-width: 8.5rem; max-width: 12rem; }
-        .cr-concern-open {
-            display: inline-flex; margin-top: 0.2rem; margin-left: 0.35rem;
-            font-size: 0.75rem; color: var(--text-muted);
+        /* Szerokość rejestru uwzględnia też miejsce zajęte przez nawigację. */
+        .cr-root .cr-card { padding: .9rem !important; min-width: 0; }
+        .cr-card .dt-card__row { grid-template-columns: 5.25rem minmax(0, 1fr); gap: .6rem; }
+        .cr-card .dt-card__value { overflow-wrap: anywhere; }
+        .cr-card .cr-entry-fields { margin-bottom: .4rem; }
+        .cr-card .cr-entry-fields .cr-inline:enabled { border-color: var(--glass-border) !important; min-height: 2.1rem; }
+        .cr-card .cr-entry-fields .cr-inline--comment { margin-top: .3rem; }
+        .cr-card .cr-bank-link__unlink { padding: .55rem; }
+        .cr-card .cr-link__text { white-space: normal; }
+        @container registry (max-width: 64rem) {
+            .cr-root .dt-shell > .dt-table-card.d-md-block { display: none !important; }
+            .cr-root .dt-shell > .d-md-none { display: block !important; }
+            .cr-root .dt-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .cr-card-sort { display: flex; }
+            .cr-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .cr-draft { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-        .cr-concern-open:hover { color: var(--text-main); }
-
-        .cr-invoice { display: flex; align-items: center; gap: 0.35rem; min-width: 0; max-width: 11rem; }
-        .cr-invoice__link, .cr-invoice__add {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3rem;
-            min-width: 0;
-            color: var(--text-muted);
-            font-size: 0.78rem;
-            text-decoration: none;
-            cursor: pointer;
+        @container registry (max-width: 44rem) {
+            .cr-root .dt-cards { grid-template-columns: minmax(0, 1fr); }
+            .cr-root .dt-toolbar__fields, .cr-root .dt-toolbar__meta { width: 100%; flex-basis: 100%; }
+            .cr-root .dt-toolbar__meta { justify-content: flex-start; margin-left: 0; }
+            .cr-root .dt-toolbar__count { order: 1; margin: 0 0 0 auto; }
+            .cr-root .dt-toolbar .btn-sm { padding-inline: .6rem !important; }
+            .cr-summary__label { flex-basis: 100%; }
+            .cr-summary__total { font-size: 1rem; }
+            .cr-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .cr-zx-bar { gap: .3rem; padding: .6rem; }
+            .cr-zx-bar__mark { display: none; }
+            .cr-zx-bar__actions { width: 100%; }
+            .cr-zx-bar__pay { flex: 1; white-space: normal; }
         }
-        .cr-invoice__link:hover, .cr-invoice__add:hover { color: var(--text-main); }
-        .cr-invoice__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .cr-invoice__remove {
-            flex: 0 0 auto;
-            border: 0;
-            background: transparent;
-            color: var(--text-muted);
-            padding: 0 0.15rem;
-            line-height: 1;
-            font-size: 0.7rem;
+        @container registry (max-width: 32rem) {
+            .cr-draft { grid-template-columns: minmax(0, 1fr); }
+            .cr-draft__actions, .cr-draft__comment { grid-column: auto; }
+            .cr-filters select[name="statementFilter"] { grid-column: 1 / -1; }
+            .cr-filters select[name="currencyFilter"] { grid-column: 1 / -1; }
+            .cr-batch-mobile__head { grid-template-columns: auto minmax(0, 1fr); }
+            .cr-batch-mobile__head .cr-amount { font-size: .8rem; }
         }
-        .cr-invoice__remove:hover { color: #f87171; }
-        .cr-card .cr-invoice { max-width: none; }
-
-        /* Karty mobilne */
-        .dt-card.cr-card--irrelevant { opacity: 0.65; }
-        .cr-card .cr-inline.form-control, .cr-card .cr-inline.form-select { border-color: var(--glass-border) !important; }
     </style>
 
     @include('livewire.partials.cost-category-picker')

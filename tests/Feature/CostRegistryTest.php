@@ -10,6 +10,7 @@ use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
+use App\Models\CostPaymentBatch;
 use App\Models\FixedCostEntry;
 use App\Models\Project;
 use App\Models\ProjectVariableCost;
@@ -691,6 +692,79 @@ class CostRegistryTest extends TestCase
             ->set('search', 'KosztHerbata')
             ->assertSee('KosztHerbata')
             ->assertDontSee('KosztBiuro');
+    }
+
+    public function test_selected_costs_merge_into_one_zx_dropdown_and_keep_zz(): void
+    {
+        $first = $this->manualEntry('Faktura A', 100);
+        $second = $this->manualEntry('Faktura B', 40);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('selectedIds', [(string) $first->id, (string) $second->id])
+            ->call('mergeSelectedIntoTransfer')
+            ->assertHasNoErrors()
+            ->assertSet('selectedIds', [])
+            ->assertSee('Jeden przelew')
+            ->assertSee('ZX')
+            ->assertSee($first->paymentCode())
+            ->assertSee($second->paymentCode())
+            ->assertSee('Faktura A')
+            ->assertSee('Faktura B')
+            ->assertSee('140,00');
+
+        $batch = CostPaymentBatch::query()->first();
+        $this->assertNotNull($batch);
+        $this->assertSame('ZX'.$batch->id, $batch->payment_code);
+        $this->assertSame($batch->id, $first->fresh()->payment_batch_id);
+        $this->assertSame($batch->id, $second->fresh()->payment_batch_id);
+        $this->assertSame('ZZ'.$first->id, $first->fresh()->payment_code);
+        $this->assertSame('ZZ'.$second->id, $second->fresh()->payment_code);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->call('dissolvePaymentBatch', $batch->id)
+            ->assertDontSee('Jeden przelew');
+
+        $this->assertDatabaseCount('cost_payment_batches', 0);
+        $this->assertNull($first->fresh()->payment_batch_id);
+        $this->assertNull($second->fresh()->payment_batch_id);
+    }
+
+    public function test_zx_merge_rejects_one_item_and_mixed_currency(): void
+    {
+        $pln = $this->manualEntry('Tylko PLN', 10, 'PLN');
+        $eur = $this->manualEntry('Tylko EUR', 10, 'EUR');
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('selectedIds', [(string) $pln->id])
+            ->call('mergeSelectedIntoTransfer')
+            ->assertHasErrors(['batch']);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->set('selectedIds', [(string) $pln->id, (string) $eur->id])
+            ->call('mergeSelectedIntoTransfer')
+            ->assertHasErrors(['batch']);
+
+        $this->assertDatabaseCount('cost_payment_batches', 0);
+        $this->assertNull($pln->fresh()->payment_batch_id);
+    }
+
+    private function manualEntry(string $name, float $amount, string $currency = 'PLN'): CostEntry
+    {
+        return CostEntry::create([
+            'name' => $name,
+            'amount' => $amount,
+            'currency' => $currency,
+            'incurred_date' => '2026-12-01',
+            'period_year' => 2026,
+            'period_month' => 12,
+            'category' => 'other.uncategorized',
+            'classification_manual' => true,
+            'financially_irrelevant' => false,
+        ]);
     }
 
     private function statement(Company $company, string $filename): BankStatementImport
