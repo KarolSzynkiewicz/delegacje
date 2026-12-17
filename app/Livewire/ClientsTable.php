@@ -60,9 +60,19 @@ class ClientsTable extends Component
         $this->search = '';
         $this->sortField = 'name';
         $this->sortDirection = 'asc';
-        $this->statusFilter = 'active';
+        $this->statusFilter = 'all';
         $this->typeFilter = 'all';
         $this->attentionFilter = 'all';
+        $this->resetPage();
+    }
+
+    public function updatedSortField(): void
+    {
+        $allowed = ['name', 'projects_count', 'overdue_followups_count', 'due_followups_count', 'created_at'];
+        if (! in_array($this->sortField, $allowed, true)) {
+            $this->sortField = 'name';
+        }
+        $this->sortDirection = 'asc';
         $this->resetPage();
     }
 
