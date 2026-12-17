@@ -82,6 +82,8 @@ class CostRegistryTable extends Component
 
     public string $ksefAmountMax = '';
 
+    public int $ksefAmountCap = 10000;
+
     public bool $ksefOnlyFree = true;
 
     #[Url(except: '')]
@@ -572,12 +574,15 @@ class CostRegistryTable extends Component
     public function openKsefPicker(int $costEntryId): void
     {
         $this->ensureCanLinkBank();
-        CostEntry::query()->findOrFail($costEntryId);
+        $entry = CostEntry::query()->findOrFail($costEntryId);
         $this->closeBankPicker();
         $this->ksefPickerFor = $costEntryId;
         $this->ksefPickerSearch = '';
-        $this->ksefAmountMin = '';
-        $this->ksefAmountMax = '';
+        $amount = round((float) $entry->amount, 2);
+        $formatted = number_format($amount, 2, ',', ' ');
+        $this->ksefAmountMin = $formatted;
+        $this->ksefAmountMax = $formatted;
+        $this->ksefAmountCap = $this->ksefAmountCapFor($amount);
         $this->ksefOnlyFree = true;
         $this->resetErrorBag('link');
     }
@@ -588,6 +593,7 @@ class CostRegistryTable extends Component
         $this->ksefPickerSearch = '';
         $this->ksefAmountMin = '';
         $this->ksefAmountMax = '';
+        $this->ksefAmountCap = 10000;
         $this->ksefOnlyFree = true;
         $this->resetErrorBag('link');
     }
@@ -993,6 +999,14 @@ class CostRegistryTable extends Component
                     ])->filter()->implode(' · '),
                 ];
             });
+    }
+
+    private function ksefAmountCapFor(float $amount): int
+    {
+        $floor = max(10000, (int) ceil(max($amount, 0)));
+        $step = $floor <= 10000 ? 1000 : ($floor <= 100000 ? 5000 : 10000);
+
+        return (int) (ceil($floor / $step) * $step);
     }
 
     private function parsePickerAmount(string $raw): ?float

@@ -616,6 +616,8 @@ class CostRegistryTest extends TestCase
             ->test(CostRegistryTable::class)
             ->assertSee('+ KSeF')
             ->call('openKsefPicker', $entry->id)
+            ->assertSet('ksefAmountMin', '3 013,50')
+            ->assertSet('ksefAmountMax', '3 013,50')
             ->assertSee('FV/DEMO/2027/01/011')
             ->call('pickKsefLink', $invoice->id)
             ->assertSet('ksefPickerFor', null);

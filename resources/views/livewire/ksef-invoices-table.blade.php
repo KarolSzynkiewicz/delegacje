@@ -1,4 +1,4 @@
-<div x-on:ksef-company-filtered.window="document.getElementById('ksef-ops')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+<div class="ksef-root" x-data="{ filtersOpen: false }" x-on:ksef-company-filtered.window="document.getElementById('ksef-ops')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
     @php $companyLabels = $companies->pluck('name', 'id'); @endphp
 
     <div class="bank-month-nav mb-3">
@@ -251,12 +251,32 @@
     <x-data-table :paginator="$invoices" :has-filters="$hasFilters">
         <x-slot:filters>
             <x-data-table-filters :count="$invoices->total()">
-                <x-data-table-search
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Szukaj: numer, kontrahent, NIP, numer KSeF…"
-                    wide
-                />
+                <div class="ksef-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <x-ui.input
+                        type="search"
+                        name="search"
+                        id="ksef-search"
+                        wire:model.live.debounce.300ms="search"
+                        class="form-control-sm"
+                        placeholder="Szukaj: numer, kontrahent, NIP, numer KSeF…"
+                        autocomplete="off"
+                        aria-label="Szukaj"
+                    />
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary ksef-filter-toggle"
+                    @click="filtersOpen = !filtersOpen"
+                    :aria-expanded="filtersOpen"
+                    aria-controls="ksef-filters"
+                >
+                    <i class="bi bi-sliders me-1" aria-hidden="true"></i>Filtry
+                    <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i>
+                </button>
+            </x-data-table-filters>
 
+            <div id="ksef-filters" class="ksef-filters" x-cloak x-show="filtersOpen" @keydown.escape.window="filtersOpen = false">
                 <select wire:model.live="companyFilter" class="form-select form-select-sm" aria-label="Spółka">
                     <option value="">Spółka</option>
                     @foreach($companies as $company)
@@ -284,7 +304,7 @@
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
                 </select>
-            </x-data-table-filters>
+            </div>
         </x-slot:filters>
 
         <x-slot:activeFilters>
@@ -343,6 +363,40 @@
 
     {{-- Vite bywa wyłączony — style krytyczne dla czytelności lokalnie. --}}
     <style>
+        .ksef-root { min-width: 0; width: 100%; }
+        .ksef-root [x-cloak] { display: none !important; }
+        .ksef-root .dt-filters-card,
+        .ksef-root .dt-table-card { min-width: 0; padding: .75rem !important; }
+        .ksef-root .dt-filters-card__body { padding: 0 !important; }
+        .ksef-root .dt-toolbar { flex-wrap: wrap; align-items: center; }
+        .ksef-root .dt-toolbar__fields { flex: 1 1 21rem; flex-wrap: nowrap; overflow: visible; min-width: 0; }
+        .ksef-root .dt-toolbar__meta { flex-wrap: wrap; max-width: 100%; }
+        .ksef-search { position: relative; min-width: 0; flex: 1; }
+        .ksef-search i { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; z-index: 2; }
+        .ksef-root .ksef-search input.form-control {
+            width: 100%; min-width: 0; max-width: none; height: 2.5rem;
+            padding-left: 2.25rem !important; font-size: .83rem !important;
+        }
+        .ksef-root .ksef-filter-toggle { white-space: nowrap; padding: .5rem .85rem !important; font-size: .82rem !important; }
+        .ksef-filter-toggle[aria-expanded="true"] .bi-chevron-down { transform: rotate(180deg); }
+        .ksef-filters {
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: .65rem; margin-top: .75rem; padding-top: .75rem;
+            border-top: 1px solid var(--glass-border);
+        }
+        .ksef-root .ksef-filters .form-select {
+            width: 100%; min-width: 0; max-width: none; height: 2.5rem;
+            padding-block: .4rem !important; font-size: .83rem !important;
+        }
+        .ksef-root .table { width: 100%; }
+        @media (max-width: 64rem) {
+            .ksef-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 44rem) {
+            .ksef-root .dt-toolbar__fields, .ksef-root .dt-toolbar__meta { width: 100%; flex-basis: 100%; }
+            .ksef-root .dt-toolbar__meta { justify-content: flex-start; margin-left: 0; }
+            .ksef-filters { grid-template-columns: minmax(0, 1fr); }
+        }
         .bank-month-nav {
             display: flex; align-items: center; gap: 0.55rem; width: 100%;
             padding: 0.55rem 0.75rem;

@@ -8,7 +8,7 @@
             x-on:keydown.escape.window="$wire.closeKsefPicker()"
         >
             <div
-                class="cr-cat-picker-panel cr-concern-panel"
+                class="cr-cat-picker-panel cr-concern-panel ksef-pick-dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Powiąż fakturę KSeF"
@@ -34,31 +34,99 @@
                 </div>
 
                 <div class="cr-cat-picker-body">
-                    <div class="bank-cost-pick">
-                        <div class="bank-cost-pick__range">
-                            <label>
-                                <span>Od</span>
-                                <input type="text" inputmode="decimal" class="form-control form-control-sm" wire:model.live.debounce.300ms="ksefAmountMin" placeholder="0,00" aria-label="Kwota od">
-                            </label>
-                            <label>
-                                <span>Do</span>
-                                <input type="text" inputmode="decimal" class="form-control form-control-sm" wire:model.live.debounce.300ms="ksefAmountMax" placeholder="0,00" aria-label="Kwota do">
-                            </label>
+                    <div class="ksef-pick">
+                        <div
+                            class="ksef-pick__amount"
+                            wire:ignore
+                            wire:key="ksef-amt-{{ $ksefPickerFor }}"
+                            x-data="{
+                                cap: {{ (int) $ksefAmountCap }},
+                                minText: @js($ksefAmountMin),
+                                maxText: @js($ksefAmountMax),
+                                lo: 0,
+                                hi: {{ (int) $ksefAmountCap }},
+                                timer: null,
+                                parse(v) {
+                                    const s = String(v ?? '').trim().replace(/\s/g, '').replace(',', '.');
+                                    if (s === '' || Number.isNaN(Number(s))) return null;
+                                    return Math.max(0, Number(s));
+                                },
+                                format(n) {
+                                    return Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                },
+                                fromFields() {
+                                    const min = this.parse(this.minText);
+                                    const max = this.parse(this.maxText);
+                                    this.lo = min === null ? 0 : Math.min(this.cap, min);
+                                    this.hi = max === null ? this.cap : Math.min(this.cap, Math.max(this.lo, max));
+                                },
+                                onLo() {
+                                    if (this.lo > this.hi) this.lo = this.hi;
+                                    this.minText = this.lo <= 0 ? '' : this.format(this.lo);
+                                },
+                                onHi() {
+                                    if (this.hi < this.lo) this.hi = this.lo;
+                                    this.maxText = this.hi >= this.cap ? '' : this.format(this.hi);
+                                },
+                                onMinInput() {
+                                    const n = this.parse(this.minText);
+                                    this.lo = n === null ? 0 : Math.min(this.hi, n);
+                                },
+                                onMaxInput() {
+                                    const n = this.parse(this.maxText);
+                                    this.hi = n === null ? this.cap : Math.min(this.cap, Math.max(this.lo, n));
+                                },
+                                track() {
+                                    const a = (this.lo / this.cap) * 100;
+                                    const b = (this.hi / this.cap) * 100;
+                                    return `linear-gradient(90deg, rgba(255,255,255,.14) ${a}%, #3b82f6 ${a}%, #a855f7 ${b}%, rgba(255,255,255,.14) ${b}%)`;
+                                },
+                                push() {
+                                    clearTimeout(this.timer);
+                                    this.timer = setTimeout(() => {
+                                        $wire.set('ksefAmountMin', this.minText);
+                                        $wire.set('ksefAmountMax', this.maxText);
+                                    }, 280);
+                                },
+                            }"
+                            x-init="fromFields()"
+                        >
+                            <div class="ksef-pick__label">Zakres kwot</div>
+                            <div class="ksef-pick__slider">
+                                <div class="ksef-pick__track" :style="`background:${track()}`"></div>
+                                <input type="range" min="0" :max="cap" step="1" x-model.number="lo" @input="onLo(); push()" :style="`z-index:${lo >= hi ? 4 : 2}`" aria-label="Kwota od, suwak">
+                                <input type="range" min="0" :max="cap" step="1" x-model.number="hi" @input="onHi(); push()" :style="`z-index:${hi > lo ? 4 : 3}`" aria-label="Kwota do, suwak">
+                            </div>
+                            <div class="ksef-pick__scale">
+                                <span>0,00</span>
+                                <span x-text="format(cap)"></span>
+                            </div>
+                            <div class="ksef-pick__fields">
+                                <label>
+                                    <span>Od</span>
+                                    <input type="text" inputmode="decimal" x-model="minText" @input="onMinInput(); push()" placeholder="0,00" aria-label="Kwota od">
+                                </label>
+                                <label>
+                                    <span>Do</span>
+                                    <input type="text" inputmode="decimal" x-model="maxText" @input="onMaxInput(); push()" placeholder="0,00" aria-label="Kwota do">
+                                </label>
+                            </div>
+                        </div>
+                        <div class="ksef-pick__tools">
                             <button
                                 type="button"
-                                class="bank-yn__opt {{ $ksefOnlyFree ? 'is-on' : '' }}"
+                                class="ksef-pick__free {{ $ksefOnlyFree ? 'is-on' : '' }}"
                                 wire:click="$toggle('ksefOnlyFree')"
-                                data-tip="Tylko faktury bez pełnego pokrycia"
+                                aria-pressed="{{ $ksefOnlyFree ? 'true' : 'false' }}"
                             >Wolne</button>
+                            <input
+                                type="search"
+                                wire:model.live.debounce.300ms="ksefPickerSearch"
+                                placeholder="Kontrahent, numer FV, NIP…"
+                                aria-label="Szukaj faktury KSeF"
+                                autocomplete="off"
+                            >
                         </div>
-                        <input
-                            type="search"
-                            class="form-control form-control-sm"
-                            wire:model.live.debounce.300ms="ksefPickerSearch"
-                            placeholder="Kontrahent, numer FV, NIP…"
-                            aria-label="Szukaj faktury KSeF"
-                            autocomplete="off"
-                        >
                     </div>
 
                     <div class="cr-concern-list bank-cost-list">
@@ -81,7 +149,7 @@
                                 </span>
                             </button>
                         @empty
-                            <p class="small text-muted mb-0">Brak faktur KSeF. Zawęź szukanie albo wyłącz „Wolne”.</p>
+                            <p class="ksef-pick__empty">Brak faktur KSeF w tym zakresie. Poszerz „od–do” albo wyłącz „Wolne”.</p>
                         @endforelse
                     </div>
 
@@ -97,35 +165,5 @@
                 </div>
             </div>
         </div>
-        <style>
-            .bank-yn__opt {
-                appearance: none; border: 1px solid rgba(255,255,255,0.1);
-                background: rgba(255,255,255,0.03); color: var(--text-muted);
-                border-radius: 999px; padding: 0.12rem 0.5rem;
-                font-size: 0.72rem; font-weight: 650; cursor: pointer; line-height: 1.3;
-            }
-            .bank-yn__opt:hover { color: var(--text-main); border-color: rgba(255,255,255,0.2); }
-            .bank-yn__opt.is-on {
-                color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45);
-                background: rgba(168, 85, 247, 0.16);
-            }
-            .bank-cost-pick { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.65rem; }
-            .bank-cost-pick__range { display: flex; align-items: flex-end; gap: 0.4rem; }
-            .bank-cost-pick__range label { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
-            .bank-cost-pick__range label span {
-                font-size: 0.62rem; font-weight: 650; letter-spacing: 0.04em;
-                text-transform: uppercase; color: var(--text-muted);
-            }
-            .bank-cost-list { max-height: 16rem; overflow: auto; }
-            .bank-cost-row { width: 100%; text-align: left; }
-            .bank-cost-row__main { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
-            .bank-cost-row__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .bank-cost-row__amt { flex-shrink: 0; font-size: 0.78rem; }
-            .bank-cost-row__meta {
-                display: flex; gap: 0.45rem; margin-top: 0.1rem;
-                font-size: 0.68rem; color: var(--text-muted);
-            }
-            .bank-cost-row__src { color: #c4b5fd; font-weight: 650; letter-spacing: 0.02em; }
-        </style>
     @endteleport
 @endif
