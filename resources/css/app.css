@@ -17991,10 +17991,25 @@ tr:hover button.tg-remind.is-off,
 }
 
 .org-branches {
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: flex-start;
     gap: 0.85rem;
+}
+
+.org-branch > .org-branches {
+    margin-top: 1.15rem;
+}
+
+.org-branch > .org-branches::before {
+    content: "";
+    position: absolute;
+    top: -1.15rem;
+    left: 50%;
+    width: 1px;
+    height: 1.15rem;
+    background: rgba(255, 255, 255, 0.22);
 }
 
 .org-branch {
@@ -18003,7 +18018,7 @@ tr:hover button.tg-remind.is-off,
     flex-direction: column;
     align-items: center;
     width: max-content;
-    min-width: 13.75rem;
+    min-width: 16.75rem;
     padding-top: 1.35rem;
 }
 
@@ -18045,24 +18060,7 @@ tr:hover button.tg-remind.is-off,
     display: none;
 }
 
-.org-branch__below {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.45rem;
-    width: 100%;
-    margin-top: 0.15rem;
-}
-
-.org-branch__below::before {
-    content: "";
-    width: 1px;
-    height: 0.85rem;
-    background: rgba(255, 255, 255, 0.22);
-}
-
 .org-tile,
-.org-leaf,
 .org-report {
     position: relative;
     border: 1px solid var(--glass-border);
@@ -18072,7 +18070,7 @@ tr:hover button.tg-remind.is-off,
 }
 
 .org-tile {
-    width: 13.75rem;
+    width: 16.75rem;
     border-radius: 16px;
     padding: 0.7rem 0.8rem 0.65rem;
     cursor: pointer;
@@ -18084,7 +18082,6 @@ tr:hover button.tg-remind.is-off,
 }
 
 .org-tile.is-selected,
-.org-leaf.is-selected,
 .org-report:hover {
     border-color: transparent;
     background:
@@ -18123,7 +18120,7 @@ tr:hover button.tg-remind.is-off,
 }
 
 .org-tile__name,
-.org-leaf__name {
+.org-roster__name {
     font-weight: 650;
     line-height: 1.2;
 }
@@ -18175,22 +18172,55 @@ tr:hover button.tg-remind.is-off,
     font-weight: 650;
 }
 
-.org-leaf {
+.org-roster {
+    margin-top: 0.7rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    padding: 0.3rem 0.35rem 0.35rem;
+}
+
+.org-roster__label {
+    padding: 0.15rem 0.4rem 0.25rem;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+}
+
+.org-roster__row {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    width: 13.75rem;
-    border-radius: 12px;
-    padding: 0.4rem 0.55rem;
+    width: 100%;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    padding: 0.28rem 0.35rem;
+}
+
+button.org-roster__row {
     cursor: pointer;
 }
 
-.org-leaf__name {
+.org-roster__row.is-selected,
+button.org-roster__row:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.org-roster__name {
+    display: block;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.86rem;
+}
+
+.org-roster__role {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--text-muted);
 }
 
 .org-empty {
@@ -18276,7 +18306,7 @@ tr:hover button.tg-remind.is-off,
 }
 
 .org-tile:focus-visible,
-.org-leaf:focus-visible,
+.org-roster__row:focus-visible,
 .org-report:focus-visible,
 .org-plus:focus-visible {
     outline: 2px solid var(--primary);

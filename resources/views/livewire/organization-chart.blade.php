@@ -35,7 +35,11 @@
                             </div>
                         @endif
                     </div>
-                    <div class="org-tile__meta">{{ $this->countLabel(count($nodes), 'dział', 'działy', 'działów') }}</div>
+                    <div class="org-tile__meta">
+                        {{ $this->countLabel(count($nodes), 'poddział', 'poddziały', 'poddziałów') }}
+                        •
+                        {{ $this->countLabel($ceo ? 1 : 0, 'osoba', 'osoby', 'osób') }}
+                    </div>
                     @if ($canUpdate)
                         <button type="button" class="org-plus" wire:click.stop="startAdd('')" aria-label="Dodaj dział pod CEO">+</button>
                     @endif
