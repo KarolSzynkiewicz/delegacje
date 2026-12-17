@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\CostPaymentBatch;
+use App\Models\KsefInvoice;
 use App\Models\Employee;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
@@ -72,6 +73,16 @@ class CostRegistryTable extends Component
     public ?int $bankPickerFor = null;
 
     public string $bankPickerSearch = '';
+
+    public ?int $ksefPickerFor = null;
+
+    public string $ksefPickerSearch = '';
+
+    public string $ksefAmountMin = '';
+
+    public string $ksefAmountMax = '';
+
+    public bool $ksefOnlyFree = true;
 
     #[Url(except: '')]
     public string $attachmentFilter = '';
@@ -496,6 +507,7 @@ class CostRegistryTable extends Component
     {
         $this->ensureCanLinkBank();
         CostEntry::query()->findOrFail($costEntryId);
+        $this->closeKsefPicker();
         $this->bankPickerFor = $costEntryId;
         $this->bankPickerSearch = '';
         $this->resetErrorBag('link');
@@ -555,6 +567,68 @@ class CostRegistryTable extends Component
         $savedId = (int) $entry->id;
         $this->closeBankPicker();
         $this->dispatch('cost-registry-saved', id: $savedId, field: 'bank_link');
+    }
+
+    public function openKsefPicker(int $costEntryId): void
+    {
+        $this->ensureCanLinkBank();
+        CostEntry::query()->findOrFail($costEntryId);
+        $this->closeBankPicker();
+        $this->ksefPickerFor = $costEntryId;
+        $this->ksefPickerSearch = '';
+        $this->ksefAmountMin = '';
+        $this->ksefAmountMax = '';
+        $this->ksefOnlyFree = true;
+        $this->resetErrorBag('link');
+    }
+
+    public function closeKsefPicker(): void
+    {
+        $this->ksefPickerFor = null;
+        $this->ksefPickerSearch = '';
+        $this->ksefAmountMin = '';
+        $this->ksefAmountMax = '';
+        $this->ksefOnlyFree = true;
+        $this->resetErrorBag('link');
+    }
+
+    public function pickKsefLink(int $invoiceId, CostMatchingService $matching): void
+    {
+        $this->ensureCanLinkBank();
+        abort_unless($this->ksefPickerFor !== null, 400);
+
+        $entry = CostEntry::query()->findOrFail($this->ksefPickerFor);
+        $invoice = KsefInvoice::query()->findOrFail($invoiceId);
+        $actor = auth()->user();
+        abort_unless($actor !== null, 403);
+
+        try {
+            $matching->linkCostToInvoice($entry, $invoice, $actor);
+        } catch (ValidationException $e) {
+            $this->addError('link', $e->validator->errors()->first() ?: 'Nie udało się powiązać faktury KSeF.');
+
+            return;
+        }
+
+        $savedId = (int) $entry->id;
+        $this->closeKsefPicker();
+        $this->dispatch('cost-registry-saved', id: $savedId, field: 'ksef_link');
+    }
+
+    public function unlinkKsefLink(int $linkId): void
+    {
+        $this->ensureCanLinkBank();
+        $link = CostLink::query()->findOrFail($linkId);
+        abort_unless($link->cost_entry_id !== null && $link->ksef_invoice_id !== null, 404);
+        $entryId = (int) $link->cost_entry_id;
+
+        if ($link->bank_transaction_id === null) {
+            $link->delete();
+        } else {
+            $link->forceFill(['ksef_invoice_id' => null])->save();
+        }
+
+        $this->dispatch('cost-registry-saved', id: $entryId, field: 'ksef_link');
     }
 
     public function unlinkBankLink(int $linkId, CostMatchingService $matching): void
@@ -758,6 +832,7 @@ class CostRegistryTable extends Component
             'statements' => $statements,
             'statementLabels' => $statementLabels,
             'bankPickerOptions' => $this->bankPickerOptions(app(CostMatchingService::class)),
+            'ksefPickerOptions' => $this->ksefPickerOptions(),
             'sourceTypeOptions' => CostEntry::sourceTypeOptions(),
             'categoryGroupOptions' => CostTaxonomy::groups(),
             'categoryLeafOptions' => CostTaxonomy::leafOptions(),
@@ -840,5 +915,97 @@ class CostRegistryTable extends Component
                     'wolne '.number_format($matching->remainingAmount($tx), 2, ',', ' '),
                 ])->filter()->implode(' · '),
             ]);
+    }
+
+    /**
+     * @return Collection<int, array{id: int, label: string, amount: string, source: string, meta: string}>
+     */
+    private function ksefPickerOptions(): Collection
+    {
+        if ($this->ksefPickerFor === null) {
+            return collect();
+        }
+
+        $entry = CostEntry::query()->find($this->ksefPickerFor);
+        if (! $entry) {
+            return collect();
+        }
+
+        $min = $this->parsePickerAmount($this->ksefAmountMin);
+        $max = $this->parsePickerAmount($this->ksefAmountMax);
+        $term = trim($this->ksefPickerSearch);
+
+        $query = KsefInvoice::query()
+            ->when($entry->company_id, fn (Builder $q) => $q->where('company_id', $entry->company_id))
+            ->when($min !== null, fn (Builder $q) => $q->where('gross_amount', '>=', $min))
+            ->when($max !== null, fn (Builder $q) => $q->where('gross_amount', '<=', $max))
+            ->when($term !== '', function (Builder $q) use ($term) {
+                $nip = preg_replace('/\D/', '', $term) ?? '';
+                $q->where(function (Builder $inner) use ($term, $nip) {
+                    $inner->where('invoice_number', 'like', '%'.$term.'%')
+                        ->orWhere('ksef_number', 'like', '%'.$term.'%')
+                        ->orWhere('seller_name', 'like', '%'.$term.'%')
+                        ->orWhere('buyer_name', 'like', '%'.$term.'%')
+                        ->orWhere('seller_nip', 'like', '%'.$term.'%')
+                        ->orWhere('buyer_identifier', 'like', '%'.$term.'%');
+                    if ($nip !== '' && $nip !== $term) {
+                        $inner->orWhere('seller_nip', 'like', '%'.$nip.'%')
+                            ->orWhere('buyer_identifier', 'like', '%'.$nip.'%');
+                    }
+                });
+            })
+            ->withSum(['costLinks as linked_sum' => function (Builder $q) {
+                $q->where('status', '!=', CostLink::STATUS_REJECTED);
+            }], 'amount')
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id')
+            ->limit(60);
+
+        return $query->get()
+            ->filter(function (KsefInvoice $invoice) {
+                if (! $this->ksefOnlyFree) {
+                    return true;
+                }
+                $gross = (float) $invoice->gross_amount;
+                $linked = (float) ($invoice->linked_sum ?? 0);
+
+                return $gross - $linked > 0.009;
+            })
+            ->take(30)
+            ->values()
+            ->map(function (KsefInvoice $invoice) {
+                $gross = (float) $invoice->gross_amount;
+                $linked = (float) ($invoice->linked_sum ?? 0);
+                $free = round(max(0, $gross - $linked), 2);
+                $ccy = $invoice->currency ?: '';
+
+                return [
+                    'id' => $invoice->id,
+                    'label' => (string) $invoice->invoice_number,
+                    'amount' => number_format($gross, 2, ',', ' ').($ccy !== '' ? ' '.$ccy : ''),
+                    'source' => (string) ($invoice->counterpartyName() ?: '—'),
+                    'meta' => collect([
+                        $invoice->issue_date?->format('Y-m-d'),
+                        $invoice->counterpartyNip(),
+                        $linked > 0.009
+                            ? 'wolne '.number_format($free, 2, ',', ' ')
+                            : 'nieprzypisana',
+                    ])->filter()->implode(' · '),
+                ];
+            });
+    }
+
+    private function parsePickerAmount(string $raw): ?float
+    {
+        $raw = trim(str_replace(["\u{00A0}", ' '], '', $raw));
+        if ($raw === '') {
+            return null;
+        }
+        $raw = str_replace(',', '.', $raw);
+        if (! is_numeric($raw)) {
+            return null;
+        }
+
+        return round((float) $raw, 2);
     }
 }

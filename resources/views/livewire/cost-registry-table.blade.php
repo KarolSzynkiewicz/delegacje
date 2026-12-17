@@ -466,6 +466,7 @@
             width: fit-content;
         }
         .cr-map-btn:hover { color: var(--text-main); border-color: rgba(96, 165, 250, 0.55); }
+        .cr-ksef { display: flex; flex-direction: column; align-items: flex-start; gap: .28rem; min-width: 0; }
 
         /* Tabela */
         .cr-root .cr-table { table-layout: fixed; border-spacing: 0 .25rem; }
@@ -685,4 +686,5 @@
     @include('livewire.partials.cost-category-picker')
     @include('livewire.partials.cost-concernable-picker')
     @include('livewire.partials.cost-registry-bank-picker')
+    @include('livewire.partials.cost-registry-ksef-picker')
 </div>

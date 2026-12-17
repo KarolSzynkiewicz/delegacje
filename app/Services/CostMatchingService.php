@@ -165,6 +165,49 @@ class CostMatchingService
         return $link;
     }
 
+    /**
+     * Faktura KSeF dopięta do kosztu, zanim istnieje przelew.
+     */
+    public function linkCostToInvoice(CostEntry $costEntry, KsefInvoice $invoice, User $actor): CostLink
+    {
+        if ($costEntry->company_id && (int) $costEntry->company_id !== (int) $invoice->company_id) {
+            throw ValidationException::withMessages(['ksef' => 'Faktura KSeF należy do innej spółki.']);
+        }
+
+        $exists = CostLink::query()
+            ->where('cost_entry_id', $costEntry->id)
+            ->where('ksef_invoice_id', $invoice->id)
+            ->where('status', '!=', CostLink::STATUS_REJECTED)
+            ->exists();
+        if ($exists) {
+            throw ValidationException::withMessages(['ksef' => 'Ta faktura jest już powiązana z tym kosztem.']);
+        }
+
+        $amount = $costEntry->amount();
+        if ($amount === null || (float) $amount <= 0.009) {
+            $amount = (float) $invoice->gross_amount;
+        }
+        $amount = round((float) $amount, 2);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Kwota powiązania musi być większa od zera.']);
+        }
+
+        return CostLink::create([
+            'company_id' => $costEntry->company_id ?: $invoice->company_id,
+            'bank_transaction_id' => null,
+            'bank_transaction_split_id' => null,
+            'ksef_invoice_id' => $invoice->id,
+            'cost_entry_id' => $costEntry->id,
+            'amount' => $amount,
+            'currency' => $costEntry->currency() ?: ($invoice->currency ?: 'PLN'),
+            'status' => CostLink::STATUS_CONFIRMED,
+            'match_method' => 'manual',
+            'created_by' => $actor->id,
+            'confirmed_by' => $actor->id,
+            'confirmed_at' => now(),
+        ]);
+    }
+
     public function confirm(CostLink $link, User $actor): CostLink
     {
         $link->forceFill([

@@ -8,9 +8,6 @@
     $context = $entry->sourceContext();
     $concernableUrl = $entry->concernableUrl();
     $sourceUrl = $entry->sourceUrl();
-    $ksefLinks = $entry->activeCostLinks
-        ->filter(fn ($l) => $l->ksef_invoice_id && $l->ksefInvoice)
-        ->unique('ksef_invoice_id');
     $bankLinks = $entry->activeCostLinks
         ->filter(fn ($l) => $l->bank_transaction_id && $l->bankTransaction)
         ->unique('bank_transaction_id');
@@ -77,22 +74,7 @@
     </td>
 
     <td class="cr-dim">
-        @if($ksefLinks->isNotEmpty())
-            <div class="cr-links">
-                @foreach($ksefLinks as $link)
-                    <a
-                        href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}"
-                        class="table-link cr-link"
-                        data-tip="FV KSeF: {{ $link->ksefInvoice->invoice_number }}"
-                    >
-                        <i class="bi bi-file-earmark-text"></i>
-                        <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
-                    </a>
-                @endforeach
-            </div>
-        @else
-            <span class="text-muted small">—</span>
-        @endif
+        @include('livewire.partials.cost-entry-ksef', ['layout' => 'row'])
     </td>
 
     <td class="cr-dim">

@@ -8,9 +8,6 @@
     $context = $entry->sourceContext();
     $concernableUrl = $entry->concernableUrl();
     $sourceUrl = $entry->sourceUrl();
-    $ksefLinks = $entry->activeCostLinks
-        ->filter(fn ($l) => $l->ksef_invoice_id && $l->ksefInvoice)
-        ->unique('ksef_invoice_id');
     $bankLinks = $entry->activeCostLinks
         ->filter(fn ($l) => $l->bank_transaction_id && $l->bankTransaction)
         ->unique('bank_transaction_id');
@@ -64,19 +61,12 @@
         </span>
     </div>
 
-    @if($ksefLinks->isNotEmpty())
     <div class="dt-card__row">
         <span class="dt-card__label">KSeF</span>
-        <span class="dt-card__value">
-            @foreach($ksefLinks as $link)
-                <a href="{{ route('ksef-invoices.show', $link->ksefInvoice) }}" class="table-link cr-link">
-                    <i class="bi bi-file-earmark-text"></i>
-                    <span class="cr-link__text">{{ $link->ksefInvoice->invoice_number }}</span>
-                </a>
-            @endforeach
-        </span>
+        <div class="dt-card__value">
+            @include('livewire.partials.cost-entry-ksef', ['layout' => 'card'])
+        </div>
     </div>
-    @endif
 
     <div class="dt-card__row">
         <span class="dt-card__label">Bank</span>

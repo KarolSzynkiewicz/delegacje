@@ -65,9 +65,7 @@ return [
         'items' => [
             'dashboard',
             'finance_dashboard',
-            'cost_match_studio',
             'cost_registry',
-            'cost_matching',
             'ksef_invoices',
             'bank_transactions',
         ],

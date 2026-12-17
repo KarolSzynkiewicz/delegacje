@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\CostPaymentBatch;
+use App\Models\KsefInvoice;
 use App\Models\FixedCostEntry;
 use App\Models\Project;
 use App\Models\ProjectVariableCost;
@@ -581,6 +582,56 @@ class CostRegistryTest extends TestCase
             'period_end' => '2026-03-31',
             'accounting_date' => '2026-03-05',
         ], $overrides));
+    }
+
+    public function test_registry_links_a_ksef_invoice_to_a_cost_before_any_bank_transfer(): void
+    {
+        $company = Company::create(['name' => 'Alfa', 'nip' => '5265877635']);
+        $entry = $this->manualEntry('Leasing przed przelewem', 3013.5);
+        $entry->update(['company_id' => $company->id]);
+
+        $invoice = KsefInvoice::create([
+            'company_id' => $company->id,
+            'environment' => 'test',
+            'subject_role' => KsefInvoice::ROLE_BUYER,
+            'ksef_number' => '5265877635-20270111-BBBBBBBBBBBB-AF',
+            'invoice_number' => 'FV/DEMO/2027/01/011',
+            'invoice_type' => 'Vat',
+            'issue_date' => '2027-01-11',
+            'seller_nip' => '1111111111',
+            'seller_name' => 'BusRent',
+            'buyer_identifier_type' => 'Nip',
+            'buyer_identifier' => '5265877635',
+            'buyer_name' => 'Alfa',
+            'net_amount' => 2450,
+            'gross_amount' => 3013.5,
+            'vat_amount_pln' => 563.5,
+            'currency' => 'PLN',
+            'invoice_hash' => base64_encode('ksef-cost'),
+            'metadata' => [],
+            'xml_status' => KsefInvoice::XML_PENDING,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->assertSee('+ KSeF')
+            ->call('openKsefPicker', $entry->id)
+            ->assertSee('FV/DEMO/2027/01/011')
+            ->call('pickKsefLink', $invoice->id)
+            ->assertSet('ksefPickerFor', null);
+
+        $link = CostLink::query()->where('cost_entry_id', $entry->id)->first();
+        $this->assertNotNull($link);
+        $this->assertSame($invoice->id, $link->ksef_invoice_id);
+        $this->assertNull($link->bank_transaction_id);
+        $this->assertSame(CostLink::STATUS_CONFIRMED, $link->status);
+
+        Livewire::actingAs($this->admin)
+            ->test(CostRegistryTable::class)
+            ->assertSee('FV/DEMO/2027/01/011')
+            ->call('unlinkKsefLink', $link->id);
+
+        $this->assertDatabaseMissing('cost_links', ['id' => $link->id]);
     }
 
     public function test_registry_maps_a_cost_only_to_a_debit_on_the_chosen_statement(): void
