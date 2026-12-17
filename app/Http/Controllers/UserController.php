@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Services\OrganizationRoster;
 use App\Support\ProfileDevices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -81,12 +82,14 @@ class UserController extends Controller
         $permissionGroups = $this->groupPermissions($permissionSource);
         $sessions = ProfileDevices::sessions($user, includeCurrentFallback: false);
         $pushDevices = ProfileDevices::pushDevices($user);
+        $organizationProfile = app(OrganizationRoster::class)->profile($user);
 
         return view('users.show', compact(
             'user',
             'permissionGroups',
             'sessions',
             'pushDevices',
+            'organizationProfile',
         ));
     }
 

@@ -328,6 +328,12 @@ return [
         'label' => 'Dokumenty pracowników',
     ],
 
+    'organization' => [
+        'route' => 'organization.index',
+        'icon' => 'bi bi-diagram-3',
+        'label' => 'Działy',
+    ],
+
     'users' => [
         'route' => 'users.index',
         'icon' => 'bi bi-person-gear',

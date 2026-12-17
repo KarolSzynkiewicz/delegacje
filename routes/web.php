@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeDocumentController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectAssignmentController;
 use App\Http\Controllers\ProjectController;
@@ -629,6 +630,13 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
 
         // Users Management
         Route::resource('users', UserController::class);
+
+        Route::get('organization', [OrganizationController::class, 'index'])
+            ->name('organization.index')
+            ->defaults('resource', 'organization');
+        Route::put('organization', [OrganizationController::class, 'update'])
+            ->name('organization.update')
+            ->defaults('resource', 'organization');
 
         // Equipment
         Route::get('equipment/tab/stock', [\App\Http\Controllers\EquipmentController::class, 'index'])

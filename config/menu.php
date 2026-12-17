@@ -101,6 +101,7 @@ return [
         'label' => 'Administracja',
         'icon' => 'bi bi-shield-lock',
         'items' => [
+            'organization',
             'users',
             'user_roles',
             'system_actions',

@@ -172,6 +172,70 @@
                 </x-ui.card>
             </div>
 
+            <div class="col-lg-6">
+                <x-ui.card class="h-100" label="Organizacja">
+                    @if(! $organizationProfile['is_ceo'] && $organizationProfile['seats'] === [])
+                        <p class="text-muted small mb-3">Brak miejsca w strukturze.</p>
+                    @endif
+
+                    <div class="user-show__facts">
+                        @if($organizationProfile['is_ceo'] || $organizationProfile['seats'] !== [])
+                            <div class="user-show__fact org-profile__fact">
+                                <span class="user-show__fact-label">Miejsce</span>
+                                <div class="user-show__fact-value d-flex flex-wrap gap-1">
+                                    @if($organizationProfile['is_ceo'])
+                                        <x-ui.badge variant="accent">CEO</x-ui.badge>
+                                    @endif
+                                    @foreach($organizationProfile['seats'] as $seat)
+                                        <x-ui.badge :variant="$seat['role'] === 'Kierownik' ? 'info' : 'secondary'">
+                                            {{ $seat['name'] }} · {{ $seat['role'] }}
+                                        </x-ui.badge>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="user-show__fact org-profile__fact org-profile__reports">
+                            <span class="user-show__fact-label">Raportuje do</span>
+                            <div class="user-show__fact-value org-profile__people">
+                                @forelse($organizationProfile['reports_to'] as $line)
+                                    <div>
+                                        <div class="small text-muted">{{ $line['department'] }}</div>
+                                        @if($line['manager'])
+                                            <x-ui.person :user="$line['manager']" :show-email="false" avatar-size="32px" link />
+                                        @else
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </div>
+                                @empty
+                                    <span class="text-muted">—</span>
+                                @endforelse
+                            </div>
+                        </div>
+
+                        <div class="user-show__fact org-profile__fact">
+                            <span class="user-show__fact-label">Pracuje z</span>
+                            <div class="user-show__fact-value org-profile__people org-profile__peers">
+                                @forelse($organizationProfile['works_with'] as $peer)
+                                    <x-ui.person :user="$peer" :show-email="false" avatar-size="32px" link />
+                                @empty
+                                    <span class="text-muted">—</span>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                    <!-- org-profile-peers-end -->
+
+                    @if(auth()->user()?->hasPermission('organization.view'))
+                        <div class="mt-3">
+                            <a href="{{ route('organization.index') }}" class="btn btn-sm btn-outline-secondary">
+                                Działy
+                            </a>
+                        </div>
+                    @endif
+                </x-ui.card>
+            </div>
+
             {{-- Sesje i urządzenia --}}
             <div class="col-lg-6">
                 <x-ui.card class="h-100" label="Sesje i urządzenia">

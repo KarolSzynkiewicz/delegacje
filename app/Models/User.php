@@ -74,6 +74,16 @@ class User extends Authenticatable
         return $this->hasOne(OfficeProfile::class);
     }
 
+    public function headedDepartments(): HasMany
+    {
+        return $this->hasMany(Department::class, 'head_user_id');
+    }
+
+    public function departments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'department_user')->withTimestamps();
+    }
+
     /**
      * Get the projects managed by this user.
      */
