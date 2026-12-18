@@ -22,15 +22,29 @@
 
 <div
     class="wo-radar"
-    :class="{ 'wo-radar--boot': booting }"
+    :class="{ 'wo-radar--boot': booting, 'is-open': listOpen }"
     x-data="deadlineRadar(@js([
         'lanes' => collect($lanes)->pluck('key')->all(),
         'clusters' => $clusters,
         'items' => $items,
     ]))"
 >
+    @php
+        $radarTermLabel = $kpis['monitored'] === 1
+            ? 'termin'
+            : ($kpis['monitored'] >= 2 && $kpis['monitored'] <= 4 ? 'terminy' : 'terminów');
+    @endphp
     <div class="wo-radar__head">
-        <div>
+        {{-- Telefon: cały nagłówek (Argus + tytuł) jest przyciskiem. Lista startuje zwinięta. --}}
+        <button
+            type="button"
+            class="wo-radar__toggle"
+            @click="listOpen = !listOpen"
+            aria-expanded="false"
+            :aria-expanded="listOpen ? 'true' : 'false'"
+            aria-controls="wo-radar-list"
+            aria-label="Radar terminów"
+        >
             <div class="wo-radar__title-row mb-1">
                 <span class="wo-radar__argus" title="Argus skanuje terminy" aria-hidden="true">
                     <x-ask-chrono-bot
@@ -43,22 +57,55 @@
                     <h3 class="wo-radar__title mb-0">Radar terminów</h3>
                     <p class="wo-radar__argus-caption mb-0" x-text="booting ? 'Argus skanuje…' : 'Argus'"></p>
                 </div>
+                <i class="bi bi-chevron-down wo-radar__chevron" aria-hidden="true"></i>
             </div>
             <p class="wo-radar__sub mb-0 mt-1">
-                Następne {{ $forwardDays }} dni · {{ $kpis['monitored'] }}
-                {{ $kpis['monitored'] === 1 ? 'termin' : ($kpis['monitored'] >= 2 && $kpis['monitored'] <= 4 ? 'terminy' : 'terminów') }}
+                Następne {{ $forwardDays }} dni · {{ $kpis['monitored'] }} {{ $radarTermLabel }}
             </p>
-        </div>
-        <div class="wo-radar__kpis">
-            <span class="wo-radar__kpi wo-radar__kpi--warn" title="Terminy od poniedziałku tygodnia do +7 dni">
-                Wygasa w 7 dni: <strong>{{ $kpis['within_7'] }}</strong>
-            </span>
-            <span class="wo-radar__kpi wo-radar__kpi--danger" title="Terminy przed poniedziałkiem przeglądanego tygodnia">
-                Po terminie: <strong>{{ $kpis['overdue'] }}</strong>
-            </span>
-            <span class="wo-radar__kpi" title="Wszystkie terminy w oknie radaru">
-                Monitorowane: <strong>{{ $kpis['monitored'] }}</strong>
-            </span>
+            <div class="wo-radar__kpis">
+                <span class="wo-radar__kpi wo-radar__kpi--warn" title="Terminy od poniedziałku tygodnia do +7 dni">
+                    Wygasa w 7 dni: <strong>{{ $kpis['within_7'] }}</strong>
+                </span>
+                <span class="wo-radar__kpi wo-radar__kpi--danger" title="Terminy przed poniedziałkiem przeglądanego tygodnia">
+                    Po terminie: <strong>{{ $kpis['overdue'] }}</strong>
+                </span>
+                <span class="wo-radar__kpi" title="Wszystkie terminy w oknie radaru">
+                    Monitorowane: <strong>{{ $kpis['monitored'] }}</strong>
+                </span>
+            </div>
+        </button>
+
+        {{-- md+: Argus zostaje dekoracją, wykres i lista bez zwijania. --}}
+        <div class="wo-radar__head-static">
+            <div>
+                <div class="wo-radar__title-row mb-1">
+                    <span class="wo-radar__argus" title="Argus skanuje terminy" aria-hidden="true">
+                        <x-ask-chrono-bot
+                            variant="lens"
+                            :size="44"
+                            x-bind:class="booting ? 'ac-bot--thinking' : ''"
+                        />
+                    </span>
+                    <div>
+                        <h3 class="wo-radar__title mb-0">Radar terminów</h3>
+                        <p class="wo-radar__argus-caption mb-0" x-text="booting ? 'Argus skanuje…' : 'Argus'"></p>
+                    </div>
+                </div>
+                <p class="wo-radar__sub mb-0 mt-1">
+                    Następne {{ $forwardDays }} dni · {{ $kpis['monitored'] }} {{ $radarTermLabel }}
+                </p>
+            </div>
+            <div class="wo-radar__kpis">
+                <span class="wo-radar__kpi wo-radar__kpi--warn" title="Terminy od poniedziałku tygodnia do +7 dni">
+                    Wygasa w 7 dni: <strong>{{ $kpis['within_7'] }}</strong>
+                </span>
+                <span class="wo-radar__kpi wo-radar__kpi--danger" title="Terminy przed poniedziałkiem przeglądanego tygodnia">
+                    Po terminie: <strong>{{ $kpis['overdue'] }}</strong>
+                </span>
+                <span class="wo-radar__kpi" title="Wszystkie terminy w oknie radaru">
+                    Monitorowane: <strong>{{ $kpis['monitored'] }}</strong>
+                </span>
+            </div>
         </div>
     </div>
 
@@ -124,7 +171,7 @@
         </div>
     </div>
 
-    <div class="wo-radar__mobile d-xl-none">
+    <div class="wo-radar__mobile d-xl-none" id="wo-radar-list">
         @forelse($items as $item)
             <a
                 href="{{ $item['url'] }}"
@@ -197,6 +244,7 @@ document.addEventListener('alpine:init', () => {
         items: payload.items || [],
         activeKey: null,
         booting: false,
+        listOpen: false,
         init() {
             const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (reduce || typeof IntersectionObserver === 'undefined') {
