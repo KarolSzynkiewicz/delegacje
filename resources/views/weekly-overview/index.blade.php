@@ -47,10 +47,14 @@
     @endif
 
     <!-- Nawigacja między tygodniami -->
-    <x-ui.period-nav class="cl-reveal mb-4">
+    @php
+        $weekIsCurrent = $navigation['current']['start']->isSameDay(now()->startOfWeek());
+        $currentWeekParams = $projectId ? ['project_id' => $projectId] : [];
+    @endphp
+    <x-ui.period-nav class="cl-reveal mb-4 ui-period-nav--week">
         <x-slot name="prev">
-            <x-ui.button variant="ghost" href="{{ $navigation['prevUrl'] }}" class="w-100">
-                <i class="bi bi-chevron-left"></i>
+            <x-ui.button variant="ghost" href="{{ $navigation['prevUrl'] }}" class="w-100" aria-label="Poprzedni tydzień">
+                <i class="bi bi-chevron-left" aria-hidden="true"></i>
                 <span>Poprzedni tydzień</span>
             </x-ui.button>
         </x-slot>
@@ -58,14 +62,25 @@
             <h3 class="fs-5 fw-bold mb-0">
                 Tydzień {{ $navigation['current']['number'] }}
             </h3>
-            <p class="small text-muted mb-0">
-                {{ $navigation['current']['start']->format('d.m.Y') }} – {{ $navigation['current']['end']->format('d.m.Y') }}
+            <p class="small text-muted mb-0 ui-period-nav__meta">
+                <span>{{ $navigation['current']['start']->format('d.m.Y') }} – {{ $navigation['current']['end']->format('d.m.Y') }}</span>
+                @if($weekIsCurrent)
+                    <span class="wo-week-now d-md-none" aria-current="date">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        Bieżący
+                    </span>
+                @else
+                    <a href="{{ route('weekly-overview.index', $currentWeekParams) }}" class="wo-week-now d-md-none" title="Pokaż bieżący tydzień">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        Bieżący
+                    </a>
+                @endif
             </p>
         </div>
         <x-slot name="next">
-            <x-ui.button variant="primary" href="{{ $navigation['nextUrl'] }}" class="w-100">
+            <x-ui.button variant="primary" href="{{ $navigation['nextUrl'] }}" class="w-100" aria-label="Następny tydzień">
                 <span>Następny tydzień</span>
-                <i class="bi bi-chevron-right"></i>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
             </x-ui.button>
         </x-slot>
     </x-ui.period-nav>
