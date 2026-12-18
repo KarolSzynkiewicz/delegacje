@@ -93,7 +93,9 @@ class WeeklyOverviewAssignedRatesTest extends TestCase
             'project_id' => $project->id,
         ]))
             ->assertOk()
-            ->assertSee('śr. 13e', false)
+            ->assertSee('śr. stawka 13e', false)
+            ->assertSee('2 osoby', false)
+            ->assertDontSee('śr. —', false)
             ->assertSee('>14e<', false)
             ->assertSee('>12e<', false)
             ->assertSee('Stawka', false);
@@ -159,7 +161,8 @@ class WeeklyOverviewAssignedRatesTest extends TestCase
             'project_id' => $project->id,
         ]))
             ->assertOk()
-            ->assertSee('śr. 25e', false)
+            ->assertSee('śr. stawka 25e', false)
+            ->assertDontSee('wo-assigned-avg-rate--empty', false)
             ->assertDontSee('śr. 20e', false)
             ->assertSee('>25e<', false)
             ->assertSee('>15zł<', false);

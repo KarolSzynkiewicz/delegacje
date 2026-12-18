@@ -48,6 +48,14 @@
         line-height: 1.35;
         color: var(--text-main) !important;
         font-variant-numeric: tabular-nums;
+        text-wrap: balance;
+    }
+    @media (max-width: 767.98px) {
+        .weekly-logistics-metric__sentence {
+            font-size: 0.82rem;
+            line-height: 1.3;
+            letter-spacing: -0.01em;
+        }
     }
     .weekly-logistics-metric__hint {
         font-size: 0.68rem;
@@ -357,10 +365,7 @@
                 >
                     <i class="bi bi-arrow-left-right weekly-logistics-metric__icon" aria-hidden="true"></i>
                     <div class="weekly-logistics-metric__label">Transfery</div>
-                    <div class="weekly-logistics-metric__sentence">
-                        Transfer: {{ $transferPeopleCount }} {{ $pl($transferPeopleCount, 'osoba', 'osoby', 'osób') }}
-                        / {{ $transferEventsCount }} {{ $pl($transferEventsCount, 'transfer', 'transfery', 'transferów') }}
-                    </div>
+                    <div class="weekly-logistics-metric__sentence">{{ $transferPeopleCount }} {{ $pl($transferPeopleCount, 'osoba', 'osoby', 'osób') }} · {{ $transferEventsCount }} {{ $pl($transferEventsCount, 'transfer', 'transfery', 'transferów') }}</div>
                 </button>
             </div>
             <div class="col-6 col-lg-3">
@@ -372,10 +377,7 @@
                 >
                     <i class="bi bi-arrow-right-circle weekly-logistics-metric__icon" aria-hidden="true"></i>
                     <div class="weekly-logistics-metric__label">Wyjazdy</div>
-                    <div class="weekly-logistics-metric__sentence">
-                        Wyjeżdża: {{ $departurePeopleCount }} {{ $pl($departurePeopleCount, 'osoba', 'osoby', 'osób') }}
-                        / {{ $departureEventsCount }} {{ $pl($departureEventsCount, 'wyjazd', 'wyjazdy', 'wyjazdów') }}
-                    </div>
+                    <div class="weekly-logistics-metric__sentence">{{ $departurePeopleCount }} {{ $pl($departurePeopleCount, 'osoba', 'osoby', 'osób') }} · {{ $departureEventsCount }} {{ $pl($departureEventsCount, 'wyjazd', 'wyjazdy', 'wyjazdów') }}</div>
                 </button>
             </div>
             <div class="col-6 col-lg-3">
@@ -387,10 +389,7 @@
                 >
                     <i class="bi bi-arrow-return-left weekly-logistics-metric__icon" aria-hidden="true"></i>
                     <div class="weekly-logistics-metric__label">Zjazdy</div>
-                    <div class="weekly-logistics-metric__sentence">
-                        Zjeżdża: {{ $returnPeopleCount }} {{ $pl($returnPeopleCount, 'osoba', 'osoby', 'osób') }}
-                        / {{ $returnEventsCount }} {{ $pl($returnEventsCount, 'zjazd', 'zjazdy', 'zjazdów') }}
-                    </div>
+                    <div class="weekly-logistics-metric__sentence">{{ $returnPeopleCount }} {{ $pl($returnPeopleCount, 'osoba', 'osoby', 'osób') }} · {{ $returnEventsCount }} {{ $pl($returnEventsCount, 'zjazd', 'zjazdy', 'zjazdów') }}</div>
                 </button>
             </div>
             <div class="col-6 col-lg-3">

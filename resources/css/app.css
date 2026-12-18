@@ -424,12 +424,6 @@ a.table-link--muted:hover {
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
 }
-.wo-assigned-avg-rate--empty {
-    background: rgba(148, 163, 184, 0.12) !important;
-    border-color: rgba(148, 163, 184, 0.35);
-    color: var(--text-muted) !important;
-}
-
 /* Weekly overview: sortable column headers */
 .weekly-overview-assigned-table th.wo-sortable {
     padding: 0;
@@ -687,6 +681,118 @@ a.table-link--muted:hover {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     color: var(--text-main);
+    white-space: nowrap;
+}
+.wo-demand-matrix-frame {
+    position: relative;
+}
+.wo-demand-matrix-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+.wo-demand-matrix__pad {
+    width: 0;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+.wo-demand-matrix-hint {
+    display: none;
+}
+.wo-demand-trend__hint-touch {
+    display: none;
+}
+@media (max-width: 767.98px), ((hover: none) and (pointer: coarse)) {
+    .wo-demand-trend__hint-hover { display: none; }
+    .wo-demand-trend__hint-touch { display: inline; }
+}
+@media (max-width: 767.98px) {
+    .wo-demand-matrix {
+        width: max-content;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+    .wo-demand-matrix th.wo-demand-matrix__project,
+    .wo-demand-matrix td.wo-demand-matrix__project {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        width: 6.75rem;
+        min-width: 6.25rem;
+        max-width: 7.25rem;
+        background-color: #0e1528 !important;
+        background-image: none !important;
+        box-shadow: 8px 0 10px -6px rgba(0, 0, 0, 0.72);
+    }
+    .wo-demand-matrix thead th.wo-demand-matrix__project {
+        z-index: 3;
+    }
+    .wo-demand-matrix__project-link {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        white-space: normal;
+        line-height: 1.2;
+        font-size: 0.72rem;
+    }
+    .wo-demand-matrix thead th.wo-demand-matrix__week,
+    .wo-demand-matrix td.wo-demand-cell {
+        padding-left: 0.4rem !important;
+        padding-right: 0.4rem !important;
+    }
+    .wo-demand-matrix thead th.wo-demand-matrix__week--current {
+        font-size: 0.72rem;
+        padding-top: 0.45rem !important;
+        padding-bottom: 0.45rem !important;
+    }
+    .wo-demand-matrix tbody td.wo-demand-cell--current-week,
+    .wo-demand-matrix tfoot td.wo-demand-cell--current-week {
+        font-size: 0.86rem;
+    }
+    .wo-demand-matrix__pad {
+        width: 1.35rem;
+        min-width: 1.35rem;
+    }
+    .wo-demand-matrix-frame::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 1.15rem;
+        pointer-events: none;
+        background: linear-gradient(90deg, rgba(14, 21, 40, 0), #0e1528);
+        opacity: 1;
+    }
+    .wo-demand-matrix-frame.is-fit::after,
+    .wo-demand-matrix-frame.is-scrolled-end::after {
+        opacity: 0;
+    }
+    .wo-demand-matrix-hint {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: absolute;
+        top: 0.55rem;
+        right: 0.05rem;
+        width: 1.1rem;
+        height: 1.1rem;
+        margin-top: 0;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.72);
+        color: #e2e8f0;
+        font-size: 0.75rem;
+        pointer-events: none;
+        z-index: 4;
+    }
+    .wo-demand-matrix-frame.is-fit .wo-demand-matrix-hint,
+    .wo-demand-matrix-frame.is-scrolled-end .wo-demand-matrix-hint {
+        display: none;
+    }
 }
 
 .wo-demand-trend {
@@ -1145,6 +1251,36 @@ a.table-link--muted:hover {
         display: flex;
     }
 }
+.wo-radar__more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    margin-top: 0.35rem;
+}
+.wo-radar__more-btn,
+.wo-radar__more-all {
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-main);
+    border-radius: 999px;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+.wo-radar__more-btn {
+    background: rgba(59, 130, 246, 0.1);
+    border-color: rgba(96, 165, 250, 0.35);
+}
+.wo-radar__more-all {
+    background: transparent;
+    color: var(--text-muted);
+}
+.wo-radar__more-count {
+    margin-left: 0.2rem;
+    font-weight: 600;
+}
 .wo-radar__overlay {
     position: fixed;
     inset: 0;
@@ -1525,8 +1661,17 @@ a.table-link--muted:hover {
     .wo-delta-grid {
         grid-template-columns: 1fr;
     }
+    .wo-delta-btn {
+        flex-direction: column;
+        gap: 0.12rem;
+        padding: 0.28rem 0.38rem;
+        border-radius: 10px;
+    }
     .wo-delta-btn__label {
-        display: none;
+        display: block;
+        font-size: 0.56rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
     }
 }
 
@@ -2303,6 +2448,48 @@ tr:focus-within .sp-progress-cell {
 .wo-stat-track {
     width: 60px;
 }
+.wo-stat-caption {
+    display: none;
+}
+.wo-planner-btn.btn {
+    padding: 0.4rem 0.9rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.08);
+    color: #c4b5fd;
+    border: 1px solid rgba(168, 85, 247, 0.32);
+    box-shadow: none;
+}
+.wo-planner-btn.btn:hover,
+.wo-planner-btn.btn:focus-visible {
+    background: rgba(168, 85, 247, 0.16);
+    color: #fff;
+    border-color: rgba(168, 85, 247, 0.55);
+    box-shadow: none;
+    filter: none;
+    transform: none;
+}
+.wo-icon-btn.btn {
+    width: 2rem;
+    height: 2rem;
+    min-width: 2rem;
+    padding: 0;
+    border-radius: 8px;
+    justify-content: center;
+    gap: 0;
+    box-shadow: none;
+}
+.wo-icon-btn.btn i {
+    font-size: 0.85rem;
+    margin: 0;
+    line-height: 1;
+}
+.wo-icon-btn.btn:hover,
+.wo-icon-btn.btn:focus-visible {
+    transform: none;
+    box-shadow: none;
+}
 .wo-project-head__loc {
     flex: 1 0 100%;
 }
@@ -2349,6 +2536,16 @@ tr:focus-within .sp-progress-cell {
         font-size: 0.68rem;
         line-height: 1.15;
         white-space: nowrap;
+    }
+    .wo-stat-caption {
+        display: block;
+        margin-bottom: 0.08rem;
+        font-size: 0.58rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        line-height: 1.1;
     }
     .wo-project-head__stat .wo-stat-track {
         width: 100%;
