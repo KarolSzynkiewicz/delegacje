@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Kontrahenci">
+        <x-ui.page-header title="Kontrahenci" mobile="inline">
             <x-slot name="right">
                 <x-ui.button variant="primary" href="{{ route('clients.create') }}" routeName="clients.create" action="create">
                     Dodaj kontrahenta

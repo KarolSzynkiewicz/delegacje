@@ -7,6 +7,7 @@ use App\Enums\ClientContactOutcome;
 use App\Enums\ClientContactPurpose;
 use App\Enums\ClientType;
 use App\Livewire\ClientProjectsTimeline;
+use App\Livewire\ClientsTable;
 use App\Livewire\ClientTabs;
 use App\Models\Client;
 use App\Models\ClientContact;
@@ -423,5 +424,54 @@ class ClientCrmTest extends TestCase
             ->assertSee('Kupujemy')
             ->assertSee('Alfa')
             ->assertSee('5555555555-20261005-AAAAAAAAAAAA-AF');
+    }
+
+    public function test_clients_index_is_usable_on_mobile_and_keeps_filters(): void
+    {
+        Client::factory()->create([
+            'name' => 'Aktywny Kontrahent Mobile',
+            'short_name' => 'AKM',
+            'city' => 'Gdańsk',
+            'nip' => '5250001009',
+            'is_active' => true,
+        ]);
+        Client::factory()->create([
+            'name' => 'Nieaktywny Kontrahent Mobile',
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($this->user)
+            ->get(route('clients.index'))
+            ->assertOk()
+            ->assertSee('Kontrahenci')
+            ->assertSee('ui-page-header--inline')
+            ->assertSee('Dodaj kontrahenta')
+            ->assertSee('Aktywny Kontrahent Mobile')
+            ->assertDontSee('Nieaktywny Kontrahent Mobile');
+
+        Livewire::actingAs($this->user)
+            ->test(ClientsTable::class)
+            ->assertSee('Aktywny Kontrahent Mobile')
+            ->assertSee('clients-card')
+            ->assertSee('Gdańsk')
+            ->assertSee('5250001009')
+            ->assertSee('Kontakt główny')
+            ->assertDontSee('Nieaktywny Kontrahent Mobile')
+            ->set('search', 'Brak takiego')
+            ->assertSee('Nie znaleziono kontrahentów spełniających kryteria.')
+            ->call('clearFilters')
+            ->assertSet('search', '')
+            ->assertSet('statusFilter', 'all')
+            ->assertSet('typeFilter', 'all')
+            ->assertSet('attentionFilter', 'all')
+            ->assertSee('Nieaktywny Kontrahent Mobile')
+            ->assertSee('Aktywny Kontrahent Mobile')
+            ->call('sortBy', 'projects_count')
+            ->assertSet('sortField', 'projects_count')
+            ->assertSet('sortDirection', 'asc')
+            ->call('sortBy', 'projects_count')
+            ->assertSet('sortDirection', 'desc')
+            ->set('typeFilter', 'service_provider')
+            ->assertDontSee('Aktywny Kontrahent Mobile');
     }
 }
