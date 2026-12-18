@@ -338,7 +338,7 @@
                 @endif
 
                 <div class="wo-project-head__planner">
-                    <x-ui.button variant="warning" href="{{ $planner2Url }}" action="view" class="btn-sm">
+                    <x-ui.button variant="ghost" href="{{ $planner2Url }}" action="view" class="btn-sm wo-planner-btn">
                         Zobacz planer dzienny
                     </x-ui.button>
                 </div>
@@ -372,6 +372,7 @@
                                 <i class="bi bi-people text-primary fs-5"></i>
                             </x-tooltip>
                             <div class="small wo-stat-figure">
+                                <div class="wo-stat-caption">Osoby</div>
                                 <div class="fw-semibold">{{ $totalAssigned }} / {{ $totalNeeded }}</div>
                                 <div class="mt-1 wo-stat-track">
                                     <x-ui.progress value="{{ $peopleProgress }}" max="100" variant="{{ $peopleProgress == 100 ? 'success' : ($peopleProgress >= 70 ? 'warning' : 'danger') }}" />
@@ -384,6 +385,7 @@
                                 <i class="bi bi-car-front text-info fs-5"></i>
                             </x-tooltip>
                             <div class="small wo-stat-figure">
+                                <div class="wo-stat-caption">Auta</div>
                                 <div class="fw-semibold">{{ $employeesWithVehicle }} / {{ $totalAssigned }}</div>
                                 <div class="mt-1 wo-stat-track">
                                     <x-ui.progress value="{{ $vehiclesProgress }}" max="100" variant="{{ $vehiclesProgress == 100 ? 'success' : ($vehiclesProgress >= 70 ? 'warning' : 'danger') }}" />
@@ -396,6 +398,7 @@
                                  <i class="bi bi-house text-info fs-5"></i>
                             </x-tooltip>
                             <div class="small wo-stat-figure">
+                                <div class="wo-stat-caption">Domy</div>
                                 <div class="fw-semibold">{{ $employeesWithAccommodation }} / {{ $totalAssigned }}</div>
                                 <div class="mt-1 wo-stat-track">
                                     <x-ui.progress value="{{ $accommodationsProgress }}" max="100" variant="{{ $accommodationsProgress == 100 ? 'success' : ($accommodationsProgress >= 70 ? 'warning' : 'danger') }}" />
@@ -423,9 +426,10 @@
                                 <x-ui.button 
                                     variant="ghost" 
                                     href="{{ route('projects.demands.create', ['project' => $project, 'start_date' => $weeks[0]['start']->format('Y-m-d'), 'end_date' => $weeks[0]['end']->format('Y-m-d')]) }}" 
-                                    class="btn-sm" 
+                                    class="wo-icon-btn" 
                                     action="edit"
                                     title="Edytuj zapotrzebowanie"
+                                    aria-label="Edytuj zapotrzebowanie"
                                 />
                             </div>
                             
@@ -794,21 +798,27 @@
                             'EUR'
                         )
                         : null;
+                    $assignedCount = $assignedList->count();
+                    $assignedPeopleLabel = match (true) {
+                        $assignedCount === 1 => '1 osoba',
+                        $assignedCount % 10 >= 2 && $assignedCount % 10 <= 4 && ($assignedCount % 100 < 12 || $assignedCount % 100 > 14) => $assignedCount.' osoby',
+                        default => $assignedCount.' osób',
+                    };
                 @endphp
                 <div class="mt-4">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="wo-assigned-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <h5 class="mb-0 text-dark">Przypisani pracownicy</h5>
                             @if($assignedList->isNotEmpty())
-                                <span class="badge rounded-pill text-bg-secondary">{{ $assignedList->count() }}</span>
-                                <span
-                                    class="badge rounded-pill wo-assigned-avg-rate {{ $assignedAvgRateLabel ? '' : 'wo-assigned-avg-rate--empty' }}"
-                                    title="{{ $assignedAvgRateLabel
-                                        ? 'Średnia stawka EUR przypisanych ('.$assignedEurRates->count().'/'.$assignedList->count().' w euro)'
-                                        : 'Brak stawek w EUR u przypisanych w tym tygodniu (inne waluty nie wchodzą do średniej)' }}"
-                                >
-                                    śr. {{ $assignedAvgRateLabel ?? '—' }}
-                                </span>
+                                <span class="badge rounded-pill text-bg-secondary" title="Liczba przypisanych w tym tygodniu">{{ $assignedPeopleLabel }}</span>
+                                @if($assignedAvgRateLabel)
+                                    <span
+                                        class="badge rounded-pill wo-assigned-avg-rate"
+                                        title="Średnia stawka godzinowa w euro ({{ $assignedEurRates->count() }}/{{ $assignedCount }} osób ma stawkę EUR)"
+                                    >
+                                        śr. stawka {{ $assignedAvgRateLabel }}
+                                    </span>
+                                @endif
                             @endif
                             <button
                                 type="button"
@@ -1037,6 +1047,7 @@
                             if (!showAll && !showHover) return;
 
                             const meta = chartInstance.getDatasetMeta(datasetIndex);
+                            const area = chartInstance.chartArea;
                             meta.data.forEach((point, index) => {
                                 const value = dataset.data[index];
                                 if (value == null || Number.isNaN(value)) return;
@@ -1046,13 +1057,34 @@
                                 }
                                 const emphasize = showHover && (hoverPointIndex == null || index === hoverPointIndex);
                                 const above = dataset.woLabelSide !== 'below';
+                                const text = String(value);
                                 ctx.font = emphasize
                                     ? "700 12px 'JetBrains Mono', 'Space Grotesk', monospace"
                                     : "600 11px 'JetBrains Mono', 'Space Grotesk', monospace";
                                 ctx.fillStyle = dataset.woBorderOn || dataset.borderColor || '#fff';
-                                ctx.textAlign = 'center';
-                                ctx.textBaseline = above ? 'bottom' : 'top';
-                                ctx.fillText(String(value), point.x, point.y + (above ? -9 : 9));
+                                const half = ctx.measureText(text).width / 2;
+                                const gap = 6;
+                                let x = point.x;
+                                let align = 'center';
+                                let baseline = above ? 'bottom' : 'top';
+                                let y = point.y + (above ? -16 : 14);
+                                if (area && point.x - half < area.left + gap) {
+                                    align = 'left';
+                                    x = area.left + gap;
+                                } else if (area && point.x + half > area.right - gap) {
+                                    align = 'right';
+                                    x = area.right - gap;
+                                }
+                                if (area && !above && point.y > area.bottom - 36) {
+                                    baseline = 'bottom';
+                                    y = Math.max(area.top + 12, point.y - 16);
+                                }
+                                if (area && above && y < area.top + 12) {
+                                    y = area.top + 12;
+                                }
+                                ctx.textAlign = align;
+                                ctx.textBaseline = baseline;
+                                ctx.fillText(text, x, y);
                             });
                         });
                         ctx.restore();
@@ -1184,6 +1216,10 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        clip: false,
+                        layout: {
+                            padding: { top: 28, right: 16, bottom: 6, left: 4 },
+                        },
                         interaction: { mode: 'index', intersect: false },
                         animation: { duration: 450 },
                         onHover(event) {
@@ -1208,19 +1244,31 @@
                         },
                         scales: {
                             x: {
+                                offset: true,
                                 grid: { display: false },
                                 ticks: {
                                     color: 'rgba(148, 163, 184, 0.85)',
+                                    maxRotation: 0,
+                                    minRotation: 0,
+                                    autoSkip: false,
                                     font: { size: 11, family: "'Space Grotesk', system-ui, sans-serif" },
+                                    callback(value) {
+                                        const label = this.getLabelForValue(value);
+                                        if (canvas.clientWidth < 720) {
+                                            return String(label).split(' · ')[0];
+                                        }
+                                        return label;
+                                    },
                                 },
                             },
                             y: {
                                 beginAtZero: true,
-                                grace: '12%',
+                                grace: '28%',
                                 grid: { color: 'rgba(148, 163, 184, 0.12)' },
                                 ticks: {
                                     color: 'rgba(148, 163, 184, 0.75)',
                                     precision: 0,
+                                    padding: 14,
                                     font: { size: 11, family: "'JetBrains Mono', monospace" },
                                 },
                             },

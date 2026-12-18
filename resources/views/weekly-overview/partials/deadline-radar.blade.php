@@ -176,7 +176,10 @@
             <a
                 href="{{ $item['url'] }}"
                 class="wo-radar__mobile-row"
-                x-show="laneOn['{{ $item['lane'] }}']"
+                data-radar-index="{{ (int) $loop->index }}"
+                data-radar-lane="{{ $item['lane'] }}"
+                @if($loop->index >= 8) x-cloak @endif
+                x-show="rowVisible(Number($el.dataset.radarIndex), $el.dataset.radarLane)"
             >
                 <span class="wo-radar__swatch" style="--lane: {{ collect($lanes)->firstWhere('key', $item['lane'])['color'] ?? '#94a3b8' }}"></span>
                 <span class="wo-radar__mobile-main">
@@ -194,6 +197,15 @@
         @empty
             <p class="text-muted small mb-0">Brak terminów w najbliższe {{ $forwardDays }} dni.</p>
         @endforelse
+        <div class="wo-radar__more d-md-none" x-show="hiddenCount() > 0" x-cloak>
+            <button type="button" class="wo-radar__more-btn" @click="showMore()">
+                Pokaż więcej
+                <span class="wo-radar__more-count font-mono" x-text="'(' + hiddenCount() + ')'"></span>
+            </button>
+            <button type="button" class="wo-radar__more-all" @click="showEvery()" x-show="hiddenCount() > 8">
+                Pokaż wszystkie
+            </button>
+        </div>
     </div>
 
     {{-- Teleport do body: .card ma backdrop-filter i więzi position:fixed — panel lądował pod kolejną kartą. --}}
@@ -245,7 +257,16 @@ document.addEventListener('alpine:init', () => {
         activeKey: null,
         booting: false,
         listOpen: false,
+        narrow: window.matchMedia('(max-width: 767.98px)').matches,
+        mobileLimit: 8,
+        showAllMobile: false,
         init() {
+            const mq = window.matchMedia('(max-width: 767.98px)');
+            const syncNarrow = () => { this.narrow = mq.matches; };
+            syncNarrow();
+            if (mq.addEventListener) {
+                mq.addEventListener('change', syncNarrow);
+            }
             const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (reduce || typeof IntersectionObserver === 'undefined') {
                 return;
@@ -267,6 +288,35 @@ document.addEventListener('alpine:init', () => {
         },
         toggleLane(key) {
             this.laneOn[key] = !this.laneOn[key];
+        },
+        rowVisible(index, lane) {
+            if (!this.laneOn[lane]) return false;
+            if (!this.narrow || this.showAllMobile) return true;
+            let seen = 0;
+            const items = this.items || [];
+            for (let i = 0; i < index; i++) {
+                if (this.laneOn[items[i]?.lane]) seen++;
+            }
+            return seen < this.mobileLimit;
+        },
+        hiddenCount() {
+            if (!this.narrow || this.showAllMobile) return 0;
+            const items = this.items || [];
+            let total = 0;
+            for (let i = 0; i < items.length; i++) {
+                if (this.laneOn[items[i]?.lane]) total++;
+            }
+            return Math.max(0, total - this.mobileLimit);
+        },
+        showMore() {
+            if (this.hiddenCount() <= 8) {
+                this.showAllMobile = true;
+                return;
+            }
+            this.mobileLimit += 8;
+        },
+        showEvery() {
+            this.showAllMobile = true;
         },
         openCluster(key) {
             this.activeKey = key;

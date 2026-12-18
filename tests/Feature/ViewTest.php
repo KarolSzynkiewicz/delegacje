@@ -227,8 +227,11 @@ class ViewTest extends TestCase
         $response->assertViewIs('weekly-overview.index');
         $response->assertSee('Transfery', false);
         $response->assertSee('kończy rotację', false);
-        $response->assertSee('Wyjeżdża:', false);
-        $response->assertSee('Zjeżdża:', false);
+        $response->assertSee('0 osób · 0 transferów', false);
+        $response->assertSee('0 osób · 0 wyjazdów', false);
+        $response->assertSee('0 osób · 0 zjazdów', false);
+        $response->assertDontSee('Wyjeżdża:', false);
+        $response->assertDontSee('Zjeżdża:', false);
         $response->assertSee('Ławka', false);
         $response->assertSee('Do dosłania', false);
         $response->assertSee("openPanel('transfers'", false);
@@ -275,8 +278,8 @@ class ViewTest extends TestCase
             ->get(route('weekly-overview.index'));
 
         $response->assertOk();
-        $response->assertSee('Wyjeżdża: 1 osoba', false);
-        $response->assertSee('/ 1 wyjazd', false);
+        $response->assertSee('1 osoba · 1 wyjazd', false);
+        $response->assertDontSee('Wyjeżdża:', false);
     }
 
     /**
