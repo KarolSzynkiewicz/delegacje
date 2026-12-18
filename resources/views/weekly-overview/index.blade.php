@@ -64,17 +64,11 @@
             </h3>
             <p class="small text-muted mb-0 ui-period-nav__meta">
                 <span>{{ $navigation['current']['start']->format('d.m.Y') }} – {{ $navigation['current']['end']->format('d.m.Y') }}</span>
-                @if($weekIsCurrent)
-                    <span class="wo-week-now d-md-none" aria-current="date">
-                        <i class="bi bi-calendar3" aria-hidden="true"></i>
-                        Bieżący
-                    </span>
-                @else
-                    <a href="{{ route('weekly-overview.index', $currentWeekParams) }}" class="wo-week-now d-md-none" title="Pokaż bieżący tydzień">
-                        <i class="bi bi-calendar3" aria-hidden="true"></i>
-                        Bieżący
+                @unless($weekIsCurrent)
+                    <a href="{{ route('weekly-overview.index', $currentWeekParams) }}" class="wo-week-back d-md-none">
+                        Wróć do bieżącego
                     </a>
-                @endif
+                @endunless
             </p>
         </div>
         <x-slot name="next">
@@ -316,105 +310,103 @@
         @endphp
 
         <x-ui.card reveal class="mb-4">
-            <!-- Row1: Nazwa projektu/lokalizacja + statystyki -->
-            <div class="mb-3">
-                <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            {{-- Telefon: nazwa, lokalizacja, kierownik, planer na całą szerokość, trzy statystyki w jednym rzędzie.
+                 md+: ten sam rząd co wcześniej (nazwa, kierownik, planer na środku, statystyki do prawej, lokalizacja pod spodem). --}}
+            <div class="wo-project-head mb-3">
+                <div class="wo-project-head__identity">
                     <span class="badge bg-primary rounded-circle" style="width: 8px; height: 8px; padding: 0;"></span>
                     <h3 class="fs-5 fw-bold mb-0 text-dark">
                         <a href="{{ route('projects.show', $project) }}" class="text-decoration-underline">{{ $project->name }}</a>
                     </h3>
-                    @php
-                        $weekSiteLeads = $weekData['site_leads'] ?? collect();
-                    @endphp
-                    @if($weekSiteLeads->isNotEmpty())
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            @foreach($weekSiteLeads as $siteLead)
-                                @if($siteLead->employee)
-                                    <span class="d-inline-flex align-items-center gap-1">
-                                        <x-project-site-lead-badge />
-                                        <a href="{{ route('employees.show', $siteLead->employee) }}" class="small text-decoration-none">
-                                            {{ $siteLead->employee->full_name }}
-                                        </a>
-                                    </span>
-                                @endif
-                            @endforeach
-                        </div>
-                    @endif
-                    
-                    <!-- Przycisk Planer dzienny -->
-                    <div class="flex-grow-1 text-center">
-                        <x-ui.button variant="warning" href="{{ $planner2Url }}" action="view" class="btn-sm">
-                            Zobacz planer dzienny
-                        </x-ui.button>
-                    </div>
-                    
-                    @if($weekData && $weekData['has_data'] && $summary)
-                        @php
-                            $reqSummary = $weekData['requirements_summary'] ?? [];
-                            $totalNeeded = $reqSummary['total_needed'] ?? 0;
-                            $totalAssigned = $reqSummary['total_assigned_max'] ?? $reqSummary['total_assigned'] ?? 0;
-                            
-                            // Licz osoby z autem i domem z przypisanych do projektu
-                            $employeesWithoutVehicle = $summary->getEmployeesWithoutVehicle();
-                            $employeesWithVehicle = $totalAssigned - $employeesWithoutVehicle->count();
-                            
-                            $employeesWithoutAccommodation = $summary->getEmployeesWithoutAccommodation();
-                            $employeesWithAccommodation = $totalAssigned - $employeesWithoutAccommodation->count();
-                            
-                            $peopleProgress = $totalNeeded > 0 ? round(($totalAssigned / $totalNeeded) * 100) : 0;
-                            $vehiclesProgress = $totalAssigned > 0 ? round(($employeesWithVehicle / $totalAssigned) * 100) : 0;
-                            $accommodationsProgress = $totalAssigned > 0 ? round(($employeesWithAccommodation / $totalAssigned) * 100) : 0;
-                        @endphp
-                        
-                        <div class="d-flex align-items-center gap-3 ms-auto flex-wrap">
-                            <!-- Ludzie -->
-                            <div class="d-flex align-items-center gap-2">
-                                @livewire('project-staffing-delta', [
-                                    'projectId' => $project->id,
-                                    'weekStart' => $weeks[0]['start']->toDateString(),
-                                    'projectName' => $project->name,
-                                ], key('staffing-delta-'.$project->id.'-'.$weeks[0]['start']->toDateString()))
-                                <x-tooltip title="Ilu jest przypisanych do projektu / na ilu było zapotrzebowanie">
-                                    <i class="bi bi-people text-primary fs-5"></i>
-                                </x-tooltip>
-                                <div class="small">
-                                    <div class="fw-semibold">{{ $totalAssigned }} / {{ $totalNeeded }}</div>
-                                    <div class="mt-1" style="width: 60px;">
-                                        <x-ui.progress value="{{ $peopleProgress }}" max="100" variant="{{ $peopleProgress == 100 ? 'success' : ($peopleProgress >= 70 ? 'warning' : 'danger') }}" />
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <!-- Auta -->
-                            <div class="d-flex align-items-center gap-2">
-                                <x-tooltip title="Ilu ma przypisane auto / z ilu przypisanych do projektu">
-                                    <i class="bi bi-car-front text-info fs-5"></i>
-                                </x-tooltip>
-                                <div class="small">
-                                    <div class="fw-semibold">{{ $employeesWithVehicle }} / {{ $totalAssigned }}</div>
-                                    <div class="mt-1" style="width: 60px;">
-                                        <x-ui.progress value="{{ $vehiclesProgress }}" max="100" variant="{{ $vehiclesProgress == 100 ? 'success' : ($vehiclesProgress >= 70 ? 'warning' : 'danger') }}" />
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <!-- Domy -->
-                            <div class="d-flex align-items-center gap-2">
-                                <x-tooltip title="Ilu ma przypisany dom / z ilu przypisanych do projektu">
-                                     <i class="bi bi-house text-info fs-5"></i>
-                                </x-tooltip>
-                                <div class="small">
-                                    <div class="fw-semibold">{{ $employeesWithAccommodation }} / {{ $totalAssigned }}</div>
-                                    <div class="mt-1" style="width: 60px;">
-                                        <x-ui.progress value="{{ $accommodationsProgress }}" max="100" variant="{{ $accommodationsProgress == 100 ? 'success' : ($accommodationsProgress >= 70 ? 'warning' : 'danger') }}" />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    @endif
                 </div>
+                @php
+                    $weekSiteLeads = $weekData['site_leads'] ?? collect();
+                @endphp
+                @if($weekSiteLeads->isNotEmpty())
+                    <div class="wo-project-head__leads">
+                        @foreach($weekSiteLeads as $siteLead)
+                            @if($siteLead->employee)
+                                <span class="d-inline-flex align-items-center gap-1">
+                                    <x-project-site-lead-badge />
+                                    <a href="{{ route('employees.show', $siteLead->employee) }}" class="small text-decoration-none">
+                                        {{ $siteLead->employee->full_name }}
+                                    </a>
+                                </span>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="wo-project-head__planner">
+                    <x-ui.button variant="warning" href="{{ $planner2Url }}" action="view" class="btn-sm">
+                        Zobacz planer dzienny
+                    </x-ui.button>
+                </div>
+
+                @if($weekData && $weekData['has_data'] && $summary)
+                    @php
+                        $reqSummary = $weekData['requirements_summary'] ?? [];
+                        $totalNeeded = $reqSummary['total_needed'] ?? 0;
+                        $totalAssigned = $reqSummary['total_assigned_max'] ?? $reqSummary['total_assigned'] ?? 0;
+
+                        // Licz osoby z autem i domem z przypisanych do projektu
+                        $employeesWithoutVehicle = $summary->getEmployeesWithoutVehicle();
+                        $employeesWithVehicle = $totalAssigned - $employeesWithoutVehicle->count();
+
+                        $employeesWithoutAccommodation = $summary->getEmployeesWithoutAccommodation();
+                        $employeesWithAccommodation = $totalAssigned - $employeesWithoutAccommodation->count();
+
+                        $peopleProgress = $totalNeeded > 0 ? round(($totalAssigned / $totalNeeded) * 100) : 0;
+                        $vehiclesProgress = $totalAssigned > 0 ? round(($employeesWithVehicle / $totalAssigned) * 100) : 0;
+                        $accommodationsProgress = $totalAssigned > 0 ? round(($employeesWithAccommodation / $totalAssigned) * 100) : 0;
+                    @endphp
+
+                    <div class="wo-project-head__stats">
+                        <div class="wo-project-head__stat">
+                            @livewire('project-staffing-delta', [
+                                'projectId' => $project->id,
+                                'weekStart' => $weeks[0]['start']->toDateString(),
+                                'projectName' => $project->name,
+                            ], key('staffing-delta-'.$project->id.'-'.$weeks[0]['start']->toDateString()))
+                            <x-tooltip title="Ilu jest przypisanych do projektu / na ilu było zapotrzebowanie">
+                                <i class="bi bi-people text-primary fs-5"></i>
+                            </x-tooltip>
+                            <div class="small wo-stat-figure">
+                                <div class="fw-semibold">{{ $totalAssigned }} / {{ $totalNeeded }}</div>
+                                <div class="mt-1 wo-stat-track">
+                                    <x-ui.progress value="{{ $peopleProgress }}" max="100" variant="{{ $peopleProgress == 100 ? 'success' : ($peopleProgress >= 70 ? 'warning' : 'danger') }}" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="wo-project-head__stat">
+                            <x-tooltip title="Ilu ma przypisane auto / z ilu przypisanych do projektu">
+                                <i class="bi bi-car-front text-info fs-5"></i>
+                            </x-tooltip>
+                            <div class="small wo-stat-figure">
+                                <div class="fw-semibold">{{ $employeesWithVehicle }} / {{ $totalAssigned }}</div>
+                                <div class="mt-1 wo-stat-track">
+                                    <x-ui.progress value="{{ $vehiclesProgress }}" max="100" variant="{{ $vehiclesProgress == 100 ? 'success' : ($vehiclesProgress >= 70 ? 'warning' : 'danger') }}" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="wo-project-head__stat">
+                            <x-tooltip title="Ilu ma przypisany dom / z ilu przypisanych do projektu">
+                                 <i class="bi bi-house text-info fs-5"></i>
+                            </x-tooltip>
+                            <div class="small wo-stat-figure">
+                                <div class="fw-semibold">{{ $employeesWithAccommodation }} / {{ $totalAssigned }}</div>
+                                <div class="mt-1 wo-stat-track">
+                                    <x-ui.progress value="{{ $accommodationsProgress }}" max="100" variant="{{ $accommodationsProgress == 100 ? 'success' : ($accommodationsProgress >= 70 ? 'warning' : 'danger') }}" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 @if($project->location)
-                    <div class="small text-muted">
+                    <div class="wo-project-head__loc small text-muted">
                         <i class="bi bi-geo-alt"></i> {{ $project->location->name }}
                     </div>
                 @endif
@@ -922,7 +914,8 @@
                     </div>
                 </div>
             @else
-                <x-ui.empty-state 
+                <x-ui.empty-state
+                    class="wo-project-empty"
                     icon="folder"
                     message="Brak danych dla tego projektu w tym tygodniu."
                 >
