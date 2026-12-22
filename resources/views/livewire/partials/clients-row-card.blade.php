@@ -96,6 +96,15 @@
         </span>
     </div>
 
+    <div class="dt-card__row">
+        <span class="dt-card__label">Faktury</span>
+        <span class="dt-card__value font-mono">
+            <a href="{{ route('clients.show', $client) }}?tab=invoices" class="clients-card__link">
+                {{ (int) ($client->invoices_count ?? 0) }}
+            </a>
+        </span>
+    </div>
+
     <div class="dt-card__actions">
         <x-ui.button
             variant="ghost"

@@ -29,6 +29,15 @@
         'assigned' => $chartAssigned,
         'projects' => $chartProjects,
     ];
+
+    $currentWeekIndex = 0;
+    foreach ($weeks as $weekIndex => $week) {
+        if ($week['is_current'] ?? false) {
+            $currentWeekIndex = $weekIndex;
+            break;
+        }
+    }
+    $mobileWeekIndexes = array_slice(array_keys($weeks), $currentWeekIndex, 3);
 @endphp
 
 @if(count($weeks) > 0 && count($rows) > 0)
@@ -40,7 +49,42 @@
             </p>
         </div>
 
-        <div class="wo-demand-matrix-frame" data-wo-matrix>
+        <div class="wo-demand-cards d-md-none">
+            @foreach($rows as $row)
+                <article class="wo-demand-card">
+                    <a href="{{ route('projects.show', $row['project_id']) }}" class="wo-demand-card__name">{{ $row['project_name'] }}</a>
+                    <div class="wo-demand-card__weeks">
+                        @foreach($mobileWeekIndexes as $weekIndex)
+                            @php
+                                $cell = $row['cells'][$weekIndex] ?? ['assigned' => 0, 'needed' => 0];
+                                $week = $weeks[$weekIndex];
+                            @endphp
+                            <div @class(['wo-demand-card__week', 'is-current' => $week['is_current'] ?? false])>
+                                <span class="wo-demand-card__label">T{{ $week['number'] }}</span>
+                                <span class="wo-demand-card__value font-mono">{{ (int) $cell['assigned'] }}/{{ (int) $cell['needed'] }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                </article>
+            @endforeach
+            <article class="wo-demand-card wo-demand-card--total">
+                <div class="wo-demand-card__name">Razem</div>
+                <div class="wo-demand-card__weeks">
+                    @foreach($mobileWeekIndexes as $weekIndex)
+                        @php
+                            $cell = $totals[$weekIndex] ?? ['assigned' => 0, 'needed' => 0];
+                            $week = $weeks[$weekIndex];
+                        @endphp
+                        <div @class(['wo-demand-card__week', 'is-current' => $week['is_current'] ?? false])>
+                            <span class="wo-demand-card__label">T{{ $week['number'] }}</span>
+                            <span class="wo-demand-card__value font-mono">{{ (int) $cell['assigned'] }}/{{ (int) $cell['needed'] }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </article>
+        </div>
+
+        <div class="wo-demand-matrix-frame d-none d-md-block" data-wo-matrix>
             <p class="visually-hidden">Tabela tygodni przewija się w poziomie. Nazwa projektu zostaje po lewej, bieżący tydzień jest wyróżniony.</p>
             <div class="wo-demand-matrix-scroll">
             <table class="table table-sm align-middle mb-0 wo-demand-matrix" data-cl-reveal-rows>
@@ -109,9 +153,11 @@
             <div class="mb-3">
                 <h3 class="wo-demand-trend__title mb-1">Popyt w czasie</h3>
                 <p class="small text-muted mb-0 wo-demand-trend__hint">
-                    <span class="wo-demand-trend__hint-hover">Najedź na linię — podświetli się na liście.</span><span class="wo-demand-trend__hint-touch">Dotknij linię — podświetli się na liście.</span>
-                    Checkboxem włączasz / wyłączasz konkretną warstwę.
+                    <span class="wo-demand-trend__hint-hover">Najedź na linię — podświetli się na liście.</span><span class="wo-demand-trend__hint-touch">Na telefonie widać sumy. Warstwy projektów włączysz przyciskiem.</span>
                 </p>
+                <button type="button" class="wo-demand-trend__layers-toggle d-md-none" data-wo-layers-toggle aria-expanded="false">
+                    Warstwy
+                </button>
             </div>
             <div class="wo-demand-trend__layout">
                 <div class="wo-demand-trend__canvas-wrap">
@@ -178,6 +224,17 @@
             scroller.addEventListener('scroll', function () { syncMatrix(frame); }, { passive: true });
         });
     }
+
+    document.querySelectorAll('[data-wo-layers-toggle]').forEach(function (button) {
+        if (button.dataset.woLayersReady === '1') return;
+        button.dataset.woLayersReady = '1';
+        button.addEventListener('click', function () {
+            var trend = button.closest('.wo-demand-trend');
+            if (!trend) return;
+            var open = trend.classList.toggle('is-layers-open');
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    });
 
     function boot() { bootMatrix(document); }
     if (document.readyState === 'loading') {

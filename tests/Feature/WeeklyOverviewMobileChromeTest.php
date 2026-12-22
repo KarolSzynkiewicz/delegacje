@@ -150,7 +150,8 @@ class WeeklyOverviewMobileChromeTest extends TestCase
         $response->assertSee('class="d-md-none">T51', false);
         $response->assertSee('__woMatrixScrollBound', false);
         $response->assertSee('Najedź na linię', false);
-        $response->assertSee('Dotknij linię', false);
+        $response->assertSee('Warstwy projektów włączysz przyciskiem', false);
+        $response->assertSee('wo-demand-cards', false);
 
         $response->assertSee('data-cl-tooltip', false);
         $response->assertSee('__clTooltipBound', false);

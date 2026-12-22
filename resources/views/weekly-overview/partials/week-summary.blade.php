@@ -32,21 +32,21 @@
         font-weight: 600;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--text-muted) !important;
+        color: #cbd5e1 !important;
         margin-bottom: 0.35rem;
     }
     .weekly-logistics-metric__value {
         font-size: 1.65rem;
-        font-weight: 600;
+        font-weight: 700;
         line-height: 1.2;
-        color: var(--text-main) !important;
+        color: #f8fafc !important;
         font-variant-numeric: tabular-nums;
     }
     .weekly-logistics-metric__sentence {
         font-size: 0.95rem;
-        font-weight: 600;
+        font-weight: 700;
         line-height: 1.35;
-        color: var(--text-main) !important;
+        color: #f8fafc !important;
         font-variant-numeric: tabular-nums;
         text-wrap: balance;
     }
@@ -58,9 +58,14 @@
         }
     }
     .weekly-logistics-metric__hint {
-        font-size: 0.68rem;
-        color: var(--text-muted);
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #e2e8f0;
         margin-top: 0.3rem;
+    }
+    .weekly-logistics-metric__icon {
+        color: #cbd5e1;
+        opacity: 1;
     }
     .weekly-summary-popover-backdrop {
         position: fixed;

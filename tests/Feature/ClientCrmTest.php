@@ -474,4 +474,70 @@ class ClientCrmTest extends TestCase
             ->set('typeFilter', 'service_provider')
             ->assertDontSee('Aktywny Kontrahent Mobile');
     }
+
+    public function test_clients_table_shows_sortable_invoice_counts_matched_by_nip(): void
+    {
+        $few = Client::factory()->create([
+            'name' => 'Kontrahent Jeden',
+            'nip' => '1111111111',
+            'is_active' => true,
+        ]);
+        $many = Client::factory()->serviceProvider()->create([
+            'name' => 'Kontrahent Trzy',
+            'nip' => '2222222222',
+            'is_active' => true,
+        ]);
+        Client::factory()->create([
+            'name' => 'Kontrahent Zero',
+            'nip' => null,
+            'is_active' => true,
+        ]);
+        $company = Company::create(['name' => 'Alfa', 'nip' => '5265877635']);
+
+        $this->makeKsefInvoice($company, 'FV/FEW/1', '1111111111', '5265877635');
+        $this->makeKsefInvoice($company, 'FV/MANY/1', '2222222222', '5265877635');
+        $this->makeKsefInvoice($company, 'FV/MANY/2', '5265877635', '2222222222');
+        $this->makeKsefInvoice($company, 'FV/MANY/3', '2222222222', '5265877635');
+
+        Livewire::actingAs($this->user)
+            ->test(ClientsTable::class)
+            ->assertSee('Faktury')
+            ->assertSee('Kontrahent Jeden')
+            ->assertSee('Kontrahent Trzy')
+            ->call('sortBy', 'invoices_count')
+            ->assertSet('sortField', 'invoices_count')
+            ->assertSet('sortDirection', 'asc')
+            ->assertSeeInOrder(['Kontrahent Zero', 'Kontrahent Jeden', 'Kontrahent Trzy'])
+            ->call('sortBy', 'invoices_count')
+            ->assertSet('sortDirection', 'desc')
+            ->assertSeeInOrder(['Kontrahent Trzy', 'Kontrahent Jeden', 'Kontrahent Zero']);
+
+        $this->assertSame(1, $few->ksefInvoicesQuery()->count());
+        $this->assertSame(3, $many->ksefInvoicesQuery()->count());
+    }
+
+    private function makeKsefInvoice(Company $company, string $number, string $sellerNip, string $buyerNip): void
+    {
+        KsefInvoice::create([
+            'company_id' => $company->id,
+            'environment' => 'test',
+            'subject_role' => KsefInvoice::ROLE_BUYER,
+            'ksef_number' => $sellerNip.'-20261005-'.substr(md5($number), 0, 12).'-AF',
+            'invoice_number' => $number,
+            'invoice_type' => 'Vat',
+            'issue_date' => '2026-10-05',
+            'seller_nip' => $sellerNip,
+            'seller_name' => 'Sprzedawca '.$number,
+            'buyer_identifier_type' => 'Nip',
+            'buyer_identifier' => $buyerNip,
+            'buyer_name' => 'Nabywca '.$number,
+            'net_amount' => 100,
+            'gross_amount' => 123,
+            'vat_amount_pln' => 23,
+            'currency' => 'PLN',
+            'invoice_hash' => base64_encode($number),
+            'metadata' => [],
+            'xml_status' => KsefInvoice::XML_PENDING,
+        ]);
+    }
 }

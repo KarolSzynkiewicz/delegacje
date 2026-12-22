@@ -18,6 +18,7 @@
             'name' => 'Nazwa',
             'overdue_followups_count' => 'Follow-upy',
             'projects_count' => 'Projekty',
+            'invoices_count' => 'Faktury',
         ];
         $hasNarrowing = $search !== '' || $typeFilter !== 'all' || $attentionFilter !== 'all' || $statusFilter !== 'all';
     @endphp
@@ -137,6 +138,7 @@
                 <th class="text-start">Ostatni kontakt</th>
                 <x-livewire.sortable-header field="overdue_followups_count" :sortField="$sortField" :sortDirection="$sortDirection" title="Zaległe i nadchodzące terminy oddzwonienia">Follow-upy</x-livewire.sortable-header>
                 <x-livewire.sortable-header field="projects_count" :sortField="$sortField" :sortDirection="$sortDirection" title="Liczba projektów przypisanych do kontrahenta">Projekty</x-livewire.sortable-header>
+                <x-livewire.sortable-header field="invoices_count" :sortField="$sortField" :sortDirection="$sortDirection" title="Liczba faktur KSeF powiązanych po NIP">Faktury</x-livewire.sortable-header>
                 <th class="text-start">Akcje</th>
             </tr>
         </x-slot:head>
@@ -200,6 +202,11 @@
                         @else
                             <span class="text-muted">—</span>
                         @endif
+                    </td>
+                    <td class="font-mono">
+                        <a href="{{ route('clients.show', $client) }}?tab=invoices" class="text-decoration-none">
+                            {{ (int) ($client->invoices_count ?? 0) }}
+                        </a>
                     </td>
                     <td>
                         <x-action-buttons

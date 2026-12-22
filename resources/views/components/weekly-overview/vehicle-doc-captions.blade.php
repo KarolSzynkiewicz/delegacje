@@ -4,8 +4,8 @@
     $todayStart = \Carbon\Carbon::today();
     $rows = [];
     foreach ([
-        'insurance_valid_to' => 'Dni do końca OC',
-        'inspection_valid_to' => 'Dni do końca przeglądu',
+        'insurance_valid_to' => 'OC',
+        'inspection_valid_to' => 'Przegląd',
     ] as $field => $label) {
         $date = $vehicle->{$field} ?? null;
         if (! $date) {
@@ -13,20 +13,23 @@
         }
         $d = (int) $todayStart->diffInDays($date->copy()->startOfDay(), false);
         if ($d < 0) {
-            $rows[] = ['text' => $label.': po terminie', 'class' => 'text-danger'];
+            $rows[] = ['label' => $label, 'value' => 'po terminie', 'tone' => 'danger'];
         } elseif ($d === 0) {
-            $rows[] = ['text' => $label.': ostatni dzień', 'class' => 'text-warning'];
+            $rows[] = ['label' => $label, 'value' => 'ostatni dzień', 'tone' => 'warn'];
         } else {
             $dayWord = $d === 1 ? 'dzień' : 'dni';
-            $rows[] = ['text' => $label.': '.$d.' '.$dayWord, 'class' => 'text-muted'];
+            $rows[] = ['label' => $label, 'value' => $d.' '.$dayWord, 'tone' => $d <= 14 ? 'warn' : 'ok'];
         }
     }
 @endphp
 
 @if(count($rows) > 0)
-    <div class="small mt-1">
+    <div class="wo-doc-captions">
         @foreach($rows as $row)
-            <div class="{{ $row['class'] }}">{{ $row['text'] }}</div>
+            <div class="wo-doc-caption wo-doc-caption--{{ $row['tone'] }}">
+                <span>{{ $row['label'] }}</span>
+                <strong>{{ $row['value'] }}</strong>
+            </div>
         @endforeach
     </div>
 @endif

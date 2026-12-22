@@ -728,56 +728,39 @@
                     
                     @if($hasBraki || $hasNadmiary)
                         <x-ui.card label="Alerty" class="mt-4 mb-4">
-                            <div class="row g-3">
-                                <!-- Kolumna 1: Braki -->
-                                <div class="col-md-6">
-                                    @if($hasBraki)
-                                        <x-ui.alert variant="danger" title="Braki">
+                            <div class="wo-alerts">
+                                @if($hasBraki)
+                                    <div class="wo-alert wo-alert--danger">
+                                        <div class="wo-alert__title">Braki</div>
+                                        <ul class="wo-alert__list">
                                             @if($summary->getTotalMissing() > 0)
-                                                <div class="mb-1 small">
-                                                    Brakuje {{ $summary->getTotalMissing() }} {{ $summary->getTotalMissing() == 1 ? 'osoby' : 'osób' }}
-                                                </div>
+                                                <li>Brakuje {{ $summary->getTotalMissing() }} {{ $summary->getTotalMissing() == 1 ? 'osoby' : 'osób' }}</li>
                                             @endif
                                             @if($summary->getEmployeesWithoutVehicle()->isNotEmpty())
-                                                <div class="mb-1 small">
-                                                    {{ $summary->getEmployeesWithoutVehicle()->count() }} {{ $summary->getEmployeesWithoutVehicle()->count() == 1 ? 'osobie' : 'osobom' }} brakuje auta
-                                                </div>
+                                                <li>{{ $summary->getEmployeesWithoutVehicle()->count() }} {{ $summary->getEmployeesWithoutVehicle()->count() == 1 ? 'osobie' : 'osobom' }} brakuje auta</li>
                                             @endif
                                             @if($summary->getEmployeesWithoutAccommodation()->isNotEmpty())
-                                                <div class="mb-1 small">
-                                                    {{ $summary->getEmployeesWithoutAccommodation()->count() }} {{ $summary->getEmployeesWithoutAccommodation()->count() == 1 ? 'osobie' : 'osobom' }} brakuje domu
-                                                </div>
+                                                <li>{{ $summary->getEmployeesWithoutAccommodation()->count() }} {{ $summary->getEmployeesWithoutAccommodation()->count() == 1 ? 'osobie' : 'osobom' }} brakuje domu</li>
                                             @endif
-                                        </x-ui.alert>
-                                    @else
-                                        <div class="small text-muted">Brak braków</div>
-                                    @endif
-                                </div>
-                                
-                                <!-- Kolumna 2: Nadmiary -->
-                                <div class="col-md-6">
-                                    @if($hasNadmiary)
-                                        <x-ui.alert variant="warning" title="Nadmiary">
+                                        </ul>
+                                    </div>
+                                @endif
+                                @if($hasNadmiary)
+                                    <div class="wo-alert wo-alert--warn">
+                                        <div class="wo-alert__title">Nadmiary</div>
+                                        <ul class="wo-alert__list">
                                             @if($summary->getTotalExcess() > 0)
-                                                <div class="mb-1 small">
-                                                    Nadmiar {{ $summary->getTotalExcess() }} {{ $summary->getTotalExcess() == 1 ? 'osoby' : 'osób' }}
-                                                </div>
+                                                <li>Nadmiar {{ $summary->getTotalExcess() }} {{ $summary->getTotalExcess() == 1 ? 'osoby' : 'osób' }}</li>
                                             @endif
                                             @if($summary->getOvercrowdedVehicles()->isNotEmpty())
-                                                <div class="mb-1 small">
-                                                    {{ $summary->getOvercrowdedVehicles()->count() }} {{ $summary->getOvercrowdedVehicles()->count() == 1 ? 'auto' : 'aut' }} przepełnione
-                                                </div>
+                                                <li>{{ $summary->getOvercrowdedVehicles()->count() }} {{ $summary->getOvercrowdedVehicles()->count() == 1 ? 'auto przepełnione' : 'auta przepełnione' }}</li>
                                             @endif
                                             @if($summary->getOvercrowdedAccommodations()->isNotEmpty())
-                                                <div class="mb-1 small">
-                                                    {{ $summary->getOvercrowdedAccommodations()->count() }} {{ $summary->getOvercrowdedAccommodations()->count() == 1 ? 'dom' : 'domów' }} przepełnionych
-                                                </div>
+                                                <li>{{ $summary->getOvercrowdedAccommodations()->count() }} {{ $summary->getOvercrowdedAccommodations()->count() == 1 ? 'dom przepełniony' : 'domy przepełnione' }}</li>
                                             @endif
-                                        </x-ui.alert>
-                                    @else
-                                        <div class="small text-muted">Brak nadmiarów</div>
-                                    @endif
-                                </div>
+                                        </ul>
+                                    </div>
+                                @endif
                             </div>
                         </x-ui.card>
                     @endif
@@ -806,23 +789,12 @@
                     };
                 @endphp
                 <div class="mt-4">
-                    <div class="wo-assigned-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <h5 class="mb-0 text-dark">Przypisani pracownicy</h5>
-                            @if($assignedList->isNotEmpty())
-                                <span class="badge rounded-pill text-bg-secondary" title="Liczba przypisanych w tym tygodniu">{{ $assignedPeopleLabel }}</span>
-                                @if($assignedAvgRateLabel)
-                                    <span
-                                        class="badge rounded-pill wo-assigned-avg-rate"
-                                        title="Średnia stawka godzinowa w euro ({{ $assignedEurRates->count() }}/{{ $assignedCount }} osób ma stawkę EUR)"
-                                    >
-                                        śr. stawka {{ $assignedAvgRateLabel }}
-                                    </span>
-                                @endif
-                            @endif
+                    <div class="wo-assigned-bar mb-2">
+                        <div class="wo-assigned-bar__title">
+                            <h5 class="mb-0">Przypisani pracownicy</h5>
                             <button
                                 type="button"
-                                class="weekly-overview-assigned-toggle btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                                class="weekly-overview-assigned-toggle wo-assigned-bar__toggle"
                                 data-bs-toggle="collapse"
                                 data-bs-target="#{{ $assignedCollapseId }}"
                                 aria-expanded="true"
@@ -830,17 +802,22 @@
                                 title="Pokaż lub ukryj listę pracowników"
                             >
                                 <i class="bi bi-chevron-down collapse-chevron"></i>
-                                <span class="small">Lista</span>
+                                <span>Lista</span>
                             </button>
                         </div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <x-ui.button variant="primary" href="{{ route('project-assignments.create', ['project_id' => $project->id, 'date_from' => $weeks[0]['start']->format('Y-m-d'), 'date_to' => $weeks[0]['end']->format('Y-m-d')]) }}" action="create" class="btn-sm">
-                                Przypisz osoby
-                            </x-ui.button>
-                            <x-ui.button variant="success" href="{{ route('departures.create-v2', ['departure_date' => $weeks[0]['start']->format('Y-m-d'), 'end_date' => $weeks[0]['end']->format('Y-m-d')]) }}" action="create" class="btn-sm">
-                                Utwórz wyjazd
-                            </x-ui.button>
-                        </div>
+                        @if($assignedList->isNotEmpty())
+                            <div class="wo-assigned-bar__meta">
+                                <span class="wo-assigned-chip" title="Liczba przypisanych w tym tygodniu">{{ $assignedPeopleLabel }}</span>
+                                @if($assignedAvgRateLabel)
+                                    <span
+                                        class="wo-assigned-chip wo-assigned-avg-rate"
+                                        title="Średnia stawka godzinowa w euro ({{ $assignedEurRates->count() }}/{{ $assignedCount }} osób ma stawkę EUR)"
+                                    >
+                                        śr. stawka {{ $assignedAvgRateLabel }}
+                                    </span>
+                                @endif
+                            </div>
+                        @endif
                     </div>
 
                     <div class="collapse show" id="{{ $assignedCollapseId }}">
@@ -1028,7 +1005,8 @@
                     assigned: true,
                     gap: true,
                 };
-                projects.forEach((_, i) => { layerOn['project:' + i] = true; });
+                const hideProjectLayers = window.matchMedia('(max-width: 767.98px)').matches;
+                projects.forEach((_, i) => { layerOn['project:' + i] = !hideProjectLayers; });
 
                 let hoverKey = null;
                 let hoverPointIndex = null;
@@ -1110,10 +1088,11 @@
                         pointBorderWidth: 1.5,
                         tension: 0.25,
                         fill: false,
+                        hidden: hideProjectLayers,
                         order: 3,
                         woKey: 'project:' + i,
                         woKind: 'project',
-                        woOn: true,
+                        woOn: !hideProjectLayers,
                         woLabelSide: 'above',
                         woBorderOn: color,
                         woBorderOff: `rgba(${r},${g},${b},0.14)`,
@@ -1303,7 +1282,7 @@
                         return `
                         <li>
                             <label class="form-check form-check-compact wo-demand-trend__layer" data-wo-layer="${item.key}" for="${safeId}">
-                                <input type="checkbox" class="form-check-input" id="${safeId}" data-wo-layer-check="${item.key}" checked>
+                                <input type="checkbox" class="form-check-input" id="${safeId}" data-wo-layer-check="${item.key}" ${layerOn[item.key] ? 'checked' : ''}>
                                 <span class="wo-demand-trend__layer-swatch ${swatchClass}" style="${swatchStyle}" aria-hidden="true"></span>
                                 <span class="wo-demand-trend__layer-label" title="${item.label.replace(/"/g, '&quot;')}">${item.label}</span>
                             </label>
@@ -1357,9 +1336,10 @@
                         if (dataset.woKind === 'project') {
                             const on = dataset.woOn !== false;
                             const isHover = hoverKey === dataset.woKey;
-                            dataset.borderWidth = !on ? 1 : (isHover ? 3 : 1.75);
+                            dataset.hidden = !on;
+                            dataset.borderWidth = !on ? 0 : (isHover ? 3 : 1.75);
                             dataset.pointRadius = !on ? 0 : (isHover ? 5 : 3.5);
-                            dataset.pointHoverRadius = isHover ? 7 : 6;
+                            dataset.pointHoverRadius = !on ? 0 : (isHover ? 7 : 6);
                             if (!on) {
                                 dataset.borderColor = dataset.woBorderOff;
                                 dataset.pointBackgroundColor = 'transparent';
@@ -1406,9 +1386,11 @@
                         } else if (dataset.woKind === 'project') {
                             const on = !!layerOn[dataset.woKey];
                             dataset.woOn = on;
-                            dataset.borderColor = on ? dataset.woBorderOn : dataset.woBorderOff;
-                            dataset.borderWidth = on ? 1.75 : 1;
+                            dataset.hidden = !on;
+                            dataset.borderColor = on ? dataset.woBorderOn : 'transparent';
+                            dataset.borderWidth = on ? 1.75 : 0;
                             dataset.pointRadius = on ? 3.5 : 0;
+                            dataset.pointHoverRadius = on ? 6 : 0;
                             dataset.pointBackgroundColor = on ? dataset.woBorderOn : 'transparent';
                             dataset.pointBorderColor = on ? '#0b1220' : 'transparent';
                         }

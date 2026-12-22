@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\ClientType;
 use App\Models\Client;
+use App\Models\KsefInvoice;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -68,7 +69,7 @@ class ClientsTable extends Component
 
     public function updatedSortField(): void
     {
-        $allowed = ['name', 'projects_count', 'overdue_followups_count', 'due_followups_count', 'created_at'];
+        $allowed = ['name', 'projects_count', 'invoices_count', 'overdue_followups_count', 'due_followups_count', 'created_at'];
         if (! in_array($this->sortField, $allowed, true)) {
             $this->sortField = 'name';
         }
@@ -94,6 +95,16 @@ class ClientsTable extends Component
 
     public function render()
     {
+        $invoiceCount = KsefInvoice::query()
+            ->selectRaw('count(*)')
+            ->where(function (Builder $q) {
+                $q->whereColumn('ksef_invoices.seller_nip', 'clients.nip')
+                    ->orWhere(function (Builder $buyer) {
+                        $buyer->whereRaw('LOWER(ksef_invoices.buyer_identifier_type) = ?', ['nip'])
+                            ->whereColumn('ksef_invoices.buyer_identifier', 'clients.nip');
+                    });
+            });
+
         $query = Client::query()
             ->with(['primaryContact'])
             ->withCount('projects')
@@ -107,7 +118,8 @@ class ClientsTable extends Component
                         ->where('next_action_at', '<', now());
                 },
             ])
-            ->withMax('contactAttempts as last_contact_at', 'contacted_at');
+            ->withMax('contactAttempts as last_contact_at', 'contacted_at')
+            ->selectSub($invoiceCount, 'invoices_count');
 
         if ($this->statusFilter === 'active') {
             $query->where('is_active', true);
@@ -142,7 +154,7 @@ class ClientsTable extends Component
             });
         }
 
-        $allowedSort = ['name', 'created_at', 'projects_count', 'overdue_followups_count', 'due_followups_count'];
+        $allowedSort = ['name', 'created_at', 'projects_count', 'invoices_count', 'overdue_followups_count', 'due_followups_count'];
         $sortField = in_array($this->sortField, $allowedSort, true) ? $this->sortField : 'name';
 
         if ($this->attentionFilter === 'followups') {
