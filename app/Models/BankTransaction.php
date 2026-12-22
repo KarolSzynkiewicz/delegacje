@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCostMpk;
 use App\Services\Bank\Mt940Parser;
+use App\Support\CostMpk;
 use App\Support\CostTaxonomy;
 use App\Support\Mt940TypeCodes;
 use App\Support\StoredInvoice;
@@ -16,6 +18,8 @@ use InvalidArgumentException;
 
 class BankTransaction extends Model
 {
+    use HasCostMpk;
+
     public const DEBIT = 'D';
 
     public const CREDIT = 'C';
@@ -49,6 +53,8 @@ class BankTransaction extends Model
         'category',
         'concernable_type',
         'concernable_id',
+        'mpk_type',
+        'mpk_id',
         'classification_manual',
         'invoice_path',
         'invoice_original_name',
@@ -65,6 +71,7 @@ class BankTransaction extends Model
         'classification_manual' => 'boolean',
         'period_year' => 'integer',
         'period_month' => 'integer',
+        'mpk_id' => 'integer',
     ];
 
     public function periodKey(): ?string
@@ -234,7 +241,9 @@ class BankTransaction extends Model
                     'invoice_path' => null,
                     'invoice_original_name' => null,
                 ]);
-                $created->push($this->splits()->create(array_merge($row, $docs)));
+                $split = $this->splits()->create(array_merge($row, $docs));
+                CostMpk::refresh($split);
+                $created->push($split);
             }
 
             // FV z rodzica → pierwsza podpozycja bez własnego pliku.
@@ -257,6 +266,8 @@ class BankTransaction extends Model
                 'category' => null,
                 'concernable_type' => null,
                 'concernable_id' => null,
+                'mpk_type' => null,
+                'mpk_id' => null,
                 'classification_manual' => true,
             ])->save();
         });
@@ -438,6 +449,11 @@ class BankTransaction extends Model
         return CostTaxonomy::label($this->category);
     }
 
+    public function resolvedMpkLabel(): ?string
+    {
+        return CostMpk::label($this);
+    }
+
     public function concernableLabel(): ?string
     {
         if (! $this->concernable) {
@@ -518,11 +534,20 @@ class BankTransaction extends Model
      */
     public function absorbClassificationFrom(CostEntry $entry): void
     {
-        if ($this->classification_manual) {
-            return;
+        $updates = [];
+
+        if ($entry->mpk_type) {
+            $updates['mpk_type'] = $entry->mpk_type;
+            $updates['mpk_id'] = $entry->mpk_id;
         }
 
-        $updates = [];
+        if ($this->classification_manual) {
+            if ($updates !== []) {
+                $this->forceFill($updates)->saveQuietly();
+            }
+
+            return;
+        }
 
         if (! $this->category) {
             $cat = CostTaxonomy::normalizeLeaf($entry->category);

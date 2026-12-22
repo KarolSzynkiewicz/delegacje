@@ -334,6 +334,13 @@ return [
         'label' => 'Działy',
     ],
 
+    'organization_costs' => [
+        'route' => 'organization.costs',
+        'icon' => 'bi bi-pie-chart',
+        'label' => 'Koszty działów',
+        'permission' => 'organization.view',
+    ],
+
     'users' => [
         'route' => 'users.index',
         'icon' => 'bi bi-person-gear',

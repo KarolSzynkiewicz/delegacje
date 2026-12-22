@@ -30,7 +30,7 @@ class BankTransactionSplitIntoTest extends TestCase
             'period_year' => 2026,
             'period_month' => 11,
             'value_date' => '2026-11-10',
-            'category' => 'project.tools',
+            'category' => 'project.material',
             'concernable_type' => null,
             'concernable_id' => null,
         ]);
@@ -39,7 +39,7 @@ class BankTransactionSplitIntoTest extends TestCase
         $this->assertCount(12, $tx->captured);
         $this->assertSame('100.00', $tx->captured[0]['amount']);
         $this->assertSame('100.00', $tx->captured[11]['amount']);
-        $this->assertSame('project.tools', $tx->captured[0]['category']);
+        $this->assertSame('project.material', $tx->captured[0]['category']);
         $this->assertArrayNotHasKey('category', $tx->captured[1]);
         $this->assertSame('2026-11', $tx->captured[0]['period']);
         $this->assertSame('2027-10', $tx->captured[11]['period']);

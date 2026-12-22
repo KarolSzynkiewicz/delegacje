@@ -164,6 +164,7 @@ class AppServiceProvider extends ServiceProvider
         VehicleRepair::observe(SyncsCostRegistry::class);
         Payroll::observe(SyncsCostRegistry::class);
         Advance::observe(SyncsCostRegistry::class);
+        \App\Models\AccommodationLease::observe(SyncsCostRegistry::class);
 
         Relation::enforceMorphMap([
             'project_assignment' => \App\Models\ProjectAssignment::class,
@@ -200,6 +201,8 @@ class AppServiceProvider extends ServiceProvider
             'vehicle_repair' => \App\Models\VehicleRepair::class,
             'payroll' => \App\Models\Payroll::class,
             'advance' => \App\Models\Advance::class,
+            'accommodation_lease' => \App\Models\AccommodationLease::class,
+            'transport' => \App\Models\Transport::class,
             // Future assignments (e.g., EquipmentAssignment) must be added here
         ]);
 

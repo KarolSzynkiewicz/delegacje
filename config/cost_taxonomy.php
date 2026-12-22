@@ -37,12 +37,6 @@ return [
         'rent.utilities' => ['group' => 'rent', 'label' => 'Media / utrzymanie lokalu'],
 
         'project.material' => ['group' => 'project', 'label' => 'Materiały'],
-        'project.equipment' => ['group' => 'project', 'label' => 'Sprzęt jednorazowy'],
-        'project.subcontractor' => ['group' => 'project', 'label' => 'Podwykonawcy'],
-        'project.food' => ['group' => 'project', 'label' => 'Wyżywienie / catering'],
-        'project.tools' => ['group' => 'project', 'label' => 'Narzędzia'],
-        'project.permits' => ['group' => 'project', 'label' => 'Pozwolenia / opłaty'],
-        'project.other' => ['group' => 'project', 'label' => 'Inne projektowe'],
 
         'labor.payroll' => ['group' => 'labor', 'label' => 'Wynagrodzenie'],
         'labor.advance' => ['group' => 'labor', 'label' => 'Zaliczka'],

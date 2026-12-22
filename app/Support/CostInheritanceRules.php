@@ -24,21 +24,21 @@ final class CostInheritanceRules
                 'source' => CostEntry::SOURCE_PAYROLL,
                 'source_label' => 'Lista płac',
                 'icon' => 'bi-person-badge',
-                'concernable' => 'Pracownik',
+                'concernable' => 'Pracownik, wypłata, jeden projekt z okresu',
                 'rules' => [['when' => 'Każda wypłata', 'leaf' => 'labor.payroll']],
             ],
             [
                 'source' => CostEntry::SOURCE_ADVANCE,
                 'source_label' => 'Zaliczka',
                 'icon' => 'bi-cash-coin',
-                'concernable' => 'Pracownik',
+                'concernable' => 'Pracownik, zaliczka, wypłata',
                 'rules' => [['when' => 'Każda zaliczka', 'leaf' => 'labor.advance']],
             ],
             [
                 'source' => CostEntry::SOURCE_TRANSPORT,
                 'source_label' => 'Koszt transportu',
                 'icon' => 'bi-fuel-pump',
-                'concernable' => 'Pracownik, pojazd albo wyjazd',
+                'concernable' => 'Uczestnicy, pojazd, wyjazd/zjazd, bilet',
                 'rules' => collect(TransportCost::costTypeLabels())
                     ->map(fn (string $label, string $type) => ['when' => $label, 'leaf' => CostTaxonomy::fromTransportCostType($type)])
                     ->values()->all(),
@@ -47,7 +47,7 @@ final class CostInheritanceRules
                 'source' => CostEntry::SOURCE_REPAIR,
                 'source_label' => 'Serwis pojazdu',
                 'icon' => 'bi-wrench-adjustable',
-                'concernable' => 'Pojazd',
+                'concernable' => 'Pojazd i projekt',
                 'rules' => collect(ServiceActionType::cases())
                     ->map(fn (ServiceActionType $type) => ['when' => $type->label(), 'leaf' => CostTaxonomy::fromRepairAction($type)])
                     ->values()->all(),
@@ -65,10 +65,17 @@ final class CostInheritanceRules
                 'source' => CostEntry::SOURCE_FIXED,
                 'source_label' => 'Koszt stały firmy',
                 'icon' => 'bi-building',
-                'concernable' => null,
+                'concernable' => 'Cała firma',
                 'rules' => collect(FixedCostTemplate::categoryOptions())
                     ->map(fn (string $label, string $category) => ['when' => $label, 'leaf' => CostTaxonomy::fromFixedCategory($category)])
                     ->values()->all(),
+            ],
+            [
+                'source' => CostEntry::SOURCE_LEASE,
+                'source_label' => 'Najem mieszkania',
+                'icon' => 'bi-house',
+                'concernable' => 'Mieszkanie',
+                'rules' => [['when' => 'Najem z czynszem', 'leaf' => 'rent.housing']],
             ],
             [
                 'source' => '',

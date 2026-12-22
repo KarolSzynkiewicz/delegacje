@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\TransportMode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Enums\TransportMode;
 
 /**
  * Transport - szczegóły transportu publicznego
@@ -40,5 +40,14 @@ class Transport extends Model
     public function logisticsEvent(): BelongsTo
     {
         return $this->belongsTo(LogisticsEvent::class);
+    }
+
+    public function concernableLabel(): string
+    {
+        $mode = $this->mode?->label() ?? 'Bilet';
+        $when = $this->departure_datetime?->format('Y-m-d H:i');
+        $ticket = trim((string) $this->ticket_number);
+
+        return trim($mode.($ticket !== '' ? ' · '.$ticket : '').($when ? ' · '.$when : ''));
     }
 }

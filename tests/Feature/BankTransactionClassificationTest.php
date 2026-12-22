@@ -77,7 +77,7 @@ class BankTransactionClassificationTest extends TestCase
         $other = Company::create(['name' => 'Manual Co', 'nip' => '7010007000']);
         $manual = $this->debit($other, 80, '2026-11-12', 'Serwis ręczny');
         $manual->update(['category' => 'transport.fuel', 'classification_manual' => true]);
-        $otherEntry = $entry->replicate()->fill(['company_id' => $other->id]);
+        $otherEntry = $entry->replicate()->fill(['company_id' => $other->id, 'payment_code' => null]);
         $otherEntry->save();
         $proposed = app(CostMatchingService::class)->link($manual, null, $otherEntry, 80, $admin);
         $this->assertNull(CostLink::find($proposed->id)->confirmed_at);
@@ -108,7 +108,7 @@ class BankTransactionClassificationTest extends TestCase
             ->test(BankTransactionsTable::class)
             ->set('period', '2026-11')
             ->assertSee('Operacje z miesiąca')
-            ->assertSee('Bank — co się stało')
+            ->assertSee('Klasyfikacja')
             ->assertSee('Faktury')
             ->assertSee('Kontekst')
             ->assertSee('Bez kategorii')

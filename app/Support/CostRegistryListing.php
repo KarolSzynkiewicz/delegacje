@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\AccommodationLease;
 use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\FixedCostEntry;
@@ -130,17 +131,20 @@ class CostRegistryListing
                 ProjectVariableCost::class => ['project:id,name'],
                 VehicleRepair::class => ['vehicle:id,registration_number'],
                 FixedCostEntry::class => ['template:id,name'],
+                AccommodationLease::class => ['accommodation:id,name'],
             ]);
         };
 
         $query = $this->query()->with([
             'company:id,name',
             'concernable',
+            'concerns.concernable',
             'activeCostLinks.ksefInvoice:id,invoice_number,seller_name',
             'activeCostLinks.bankTransaction',
             'source' => $sourceMorph,
             'paymentBatch.entries.company:id,name',
             'paymentBatch.entries.concernable',
+            'paymentBatch.entries.concerns.concernable',
             'paymentBatch.entries.activeCostLinks.ksefInvoice:id,invoice_number,seller_name',
             'paymentBatch.entries.activeCostLinks.bankTransaction',
             'paymentBatch.entries.source' => $sourceMorph,

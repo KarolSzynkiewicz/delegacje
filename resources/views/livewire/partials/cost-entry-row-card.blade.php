@@ -46,18 +46,7 @@
     <div class="dt-card__row">
         <span class="dt-card__label">Dotyczy</span>
         <span class="dt-card__value">
-            @if($context)
-                @if($concernableUrl)
-                    <a href="{{ $concernableUrl }}" class="table-link cr-link">
-                        <span>{{ $context }}</span>
-                        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                    </a>
-                @else
-                    {{ $context }}
-                @endif
-            @else
-                —
-            @endif
+            @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
         </span>
     </div>
 

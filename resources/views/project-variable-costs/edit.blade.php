@@ -90,7 +90,7 @@
                                 name="category" 
                                 label="Kategoria"
                             >
-                                <option value="">— Brak / nie wybrano —</option>
+                                <option value="">Niesklasyfikowane</option>
                                 @foreach(\App\Models\ProjectVariableCost::categoryOptions() as $key => $label)
                                     <option value="{{ $key }}" {{ old('category', $projectVariableCost->category) === $key ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach

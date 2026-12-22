@@ -55,6 +55,12 @@
                 @endif
             </div>
         </div>
+        <div>
+            <div class="bank-field-label">MPK</div>
+            <div class="bank-tx-class__value">
+                <span>{{ $transaction->resolvedMpkLabel() ?: '—' }}</span>
+            </div>
+        </div>
     </div>
 
     <div class="bank-tx-class__invoice">

@@ -36,6 +36,7 @@ class CostRegistryController extends Controller
         $cost_registry->load([
             'company:id,name',
             'concernable',
+            'concerns.concernable',
             'activeCostLinks.bankTransaction',
             'activeCostLinks.ksefInvoice',
         ]);

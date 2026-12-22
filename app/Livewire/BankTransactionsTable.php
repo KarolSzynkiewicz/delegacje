@@ -20,6 +20,7 @@ use App\Services\Bank\BankImportAttemptLogger;
 use App\Services\Bank\PaymentCodeProposer;
 use App\Services\CostMatchingService;
 use App\Support\AmountSearch;
+use App\Support\CostMpk;
 use App\Support\CostTaxonomy;
 use App\Support\Export\BankTransactionCsv;
 use App\Support\Export\Csv;
@@ -711,14 +712,21 @@ class BankTransactionsTable extends Component
             BankTransactionSplit::query()
                 ->where('bank_transaction_id', $parentId)
                 ->update(['category' => $leaf]);
+            BankTransactionSplit::query()
+                ->where('bank_transaction_id', $parentId)
+                ->with('activeCostLinks.costEntry')
+                ->get()
+                ->each(fn (BankTransactionSplit $split) => CostMpk::refresh($split));
         } elseif ($target['kind'] === 'split') {
             $target['split']->update(['category' => $leaf]);
+            CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
             $target['transaction']->update([
                 'category' => $leaf,
                 'classification_manual' => true,
             ]);
+            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['transaction']->id;
         }
         $this->categoryPickerFor = null;
@@ -999,7 +1007,9 @@ class BankTransactionsTable extends Component
             'bankAccount:id,name,iban,account_identification,bank_code,currency',
             'import:id,format,original_filename',
             'concernable',
+            'mpkProject:id,name',
             'splits.concernable',
+            'splits.mpkProject:id,name',
         ], $this->bankListLinkRelations());
     }
 
@@ -1012,10 +1022,10 @@ class BankTransactionsTable extends Component
     {
         return [
             'splits.activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-            'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id',
+            'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id',
             'splits.activeCostLinks.costEntry.paymentBatch:id,payment_code',
             'activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-            'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id',
+            'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id',
             'activeCostLinks.costEntry.paymentBatch:id,payment_code',
         ];
     }
@@ -1100,6 +1110,7 @@ class BankTransactionsTable extends Component
                 'concernable_type' => null,
                 'concernable_id' => null,
             ]);
+            CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
             $target['transaction']->update([
@@ -1107,6 +1118,7 @@ class BankTransactionsTable extends Component
                 'concernable_id' => null,
                 'classification_manual' => true,
             ]);
+            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['transaction']->id;
         }
         $this->concernablePickerFor = null;
@@ -1129,6 +1141,7 @@ class BankTransactionsTable extends Component
                 'concernable_type' => $type,
                 'concernable_id' => $targetId,
             ]);
+            CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
             $target['transaction']->update([
@@ -1136,6 +1149,7 @@ class BankTransactionsTable extends Component
                 'concernable_id' => $targetId,
                 'classification_manual' => true,
             ]);
+            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['transaction']->id;
         }
         $this->concernablePickerFor = null;

@@ -9,8 +9,8 @@ use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\CostPaymentBatch;
-use App\Models\KsefInvoice;
 use App\Models\Employee;
+use App\Models\KsefInvoice;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
@@ -460,6 +460,8 @@ class CostRegistryTable extends Component
             'financially_irrelevant' => false,
             'comment' => trim((string) $this->draft['comment']) !== '' ? trim($this->draft['comment']) : null,
         ]);
+
+        app(\App\Services\CostConcernSync::class)->seedFromPrimary($entry);
 
         $this->showDraft = false;
         $this->resetPage();

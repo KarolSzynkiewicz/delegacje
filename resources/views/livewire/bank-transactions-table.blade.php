@@ -621,6 +621,12 @@
                         <span class="bank-zone-head__hint">P&amp;L</span>
                     </div>
                 </th>
+                <th class="bank-zone bank-zone--mpk bank-zone--head bank-zone--group">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone-head">
+                        <i class="bi bi-diagram-3" aria-hidden="true"></i> MPK
+                    </div>
+                </th>
                 <th class="bank-zone bank-zone--docs bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
@@ -784,6 +790,14 @@
                                     <i class="bi bi-funnel{{ $colFiltered['irrelevant'] ? '-fill' : '' }}" aria-hidden="true"></i>
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </th>
+                <th class="bank-zone bank-zone--mpk bank-zone--head bank-zone--cols">
+                    <div class="bank-zone__fade" aria-hidden="true"></div>
+                    <div class="bank-zone__body bank-zone__body--cols">
+                        <div class="bank-col-head">
+                            <span class="bank-col-label bank-col-label--static">MPK</span>
                         </div>
                     </div>
                 </th>
@@ -1138,7 +1152,7 @@
             .bank-coverage__actions { justify-content: flex-start; }
         }
 
-        /* 4-strefowy grid — bez poziomego scrolla */
+        /* 5-strefowy grid — bez poziomego scrolla */
         .dt-table-card:has(.bank-ops-table) { padding: 0.55rem !important; }
         .dt-table-card:has(.bank-ops-table) .table-responsive {
             overflow: visible;
@@ -1301,7 +1315,7 @@
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) clamp(9rem, 12cqi, 14rem) clamp(16rem, 21cqi, 23rem) clamp(11rem, 13cqi, 16rem);
+            grid-template-columns: minmax(0, 1fr) clamp(8.5rem, 11cqi, 13rem) clamp(14rem, 18cqi, 20rem) clamp(8rem, 11cqi, 13rem) clamp(10rem, 12cqi, 15rem);
             align-items: stretch;
         }
         .bank-ops-table > thead > tr.bank-ops-head > th,
@@ -1326,6 +1340,7 @@
         .bank-zone--bank { --zone: 96, 165, 250; --zone-ink: #bfdbfe; }
         .bank-zone--sys { --zone: 129, 140, 248; --zone-ink: #c7d2fe; }
         .bank-zone--pnl { --zone: 245, 158, 11; --zone-ink: #fcd88a; }
+        .bank-zone--mpk { --zone: 244, 114, 182; --zone-ink: #fbcfe8; }
         .bank-zone--docs { --zone: 168, 85, 247; --zone-ink: #e9d5ff; }
         .bank-zone__fade {
             position: absolute; inset: 0; pointer-events: none;
@@ -1923,6 +1938,13 @@
         }
         .bank-concern-line:hover { color: #93c5fd; }
         .bank-concern-line--readonly { cursor: default; }
+        .bank-mpk-cell { min-width: 0; width: 100%; }
+        .bank-mpk-cell__value {
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+            overflow: hidden; word-break: break-word;
+            font-size: 0.78rem; font-weight: 600; line-height: 1.25; color: var(--text-main);
+        }
+        .bank-mpk-cell__hint { font-size: 0.72rem; color: var(--text-muted); }
         .bank-pnl-period, .bank-pnl-flag {
             display: flex; align-items: center; justify-content: center; min-width: 0;
         }
@@ -2280,7 +2302,14 @@
             padding: 0.55rem 0.65rem;
         }
         .bank-pnl-band__label--sys { color: #c7d2fe; }
+        .bank-pnl-band__label--mpk { color: #fbcfe8; }
         .bank-pnl-band__label--docs { color: #e9d5ff; }
+        .bank-mpk-band {
+            border: 1px solid rgba(244, 114, 182, .28);
+            background: rgba(244, 114, 182, .06);
+            border-radius: 12px;
+            padding: 0.55rem 0.65rem;
+        }
 
         .cr-toggle {
             width: 1.85rem; height: 1.05rem;
@@ -2641,7 +2670,7 @@
         }
         @container operations (max-width: 1180px) {
             .bank-ops-table > tbody > tr.bank-ops-row {
-                grid-template-columns: minmax(0, 1fr) minmax(16rem, 1.4fr) minmax(11rem, 1fr);
+                grid-template-columns: 1fr 1fr;
             }
             .bank-ops-row > .bank-zone--bank { grid-column: 1 / -1; }
             .bank-ops-row:not(.bank-ops-row--child, .bank-ops-row--split-foot) { margin-top: .75rem; }

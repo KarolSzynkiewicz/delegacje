@@ -12,6 +12,7 @@
         ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : ''))
         : null;
     $context = $transaction->concernableLabel();
+    $mpkLabel = $transaction->resolvedMpkLabel();
     $account = $transaction->bankAccount;
     $companyLabel = $transaction->company?->name ?: null;
     $rawAccount = ltrim(preg_replace('/\s+/', '', (string) ($account?->iban ?: $account?->account_identification ?: '')) ?? '', '/');
@@ -26,6 +27,8 @@
     $sharedSplitCategory = null;
     $sharedSplitGroupLabel = null;
     $sharedSplitLeafLabel = null;
+    $sharedSplitMpk = null;
+    $splitMpkHint = null;
     if ($isSplit) {
         $sharedCats = $transaction->splits->pluck('category')->unique()->values();
         if ($sharedCats->count() === 1 && filled($sharedCats->first())) {
@@ -33,6 +36,12 @@
             $sharedSplitGroupKey = \App\Support\CostTaxonomy::groupOf($sharedSplitCategory) ?? 'other';
             $sharedSplitGroupLabel = $categoryGroupOptions[$sharedSplitGroupKey] ?? $sharedSplitGroupKey;
             $sharedSplitLeafLabel = \App\Support\CostTaxonomy::shortLabel($sharedSplitCategory);
+        }
+        $sharedMpks = $transaction->splits->map(fn ($split) => $split->resolvedMpkLabel())->unique()->values();
+        if ($sharedMpks->count() === 1 && filled($sharedMpks->first())) {
+            $sharedSplitMpk = (string) $sharedMpks->first();
+        } elseif ($sharedMpks->filter()->isNotEmpty()) {
+            $splitMpkHint = 'Na podpozycjach';
         }
     }
 @endphp
@@ -215,6 +224,16 @@
         </div>
     </td>
 
+    <td class="bank-zone bank-zone--mpk" data-zone="MPK">
+        <div class="bank-zone__fade" aria-hidden="true"></div>
+        <div class="bank-zone__body">
+            @include('livewire.partials.bank-mpk-cell', [
+                'mpkLabel' => $isSplit ? $sharedSplitMpk : $mpkLabel,
+                'mpkHint' => $isSplit ? $splitMpkHint : null,
+            ])
+        </div>
+    </td>
+
     {{-- FAKTURY — linki mogą być na rodzicu nawet po podziale P&L --}}
     <td class="bank-zone bank-zone--docs" data-zone="Faktury">
         <div class="bank-zone__fade" aria-hidden="true"></div>
@@ -244,7 +263,7 @@
         x-show="!isSplitCollapsed({{ $id }})"
         x-cloak
     >
-        <td class="bank-zone bank-zone--foot" colspan="4">
+        <td class="bank-zone bank-zone--foot" colspan="5">
             @include('livewire.partials.bank-split-foot')
         </td>
     </tr>

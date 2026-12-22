@@ -49,18 +49,7 @@
     </td>
 
     <td class="cr-dim cr-concern-cell">
-        @if($context)
-            @if($concernableUrl)
-                <a href="{{ $concernableUrl }}" class="table-link cr-link" data-tip="{{ $context }}">
-                    <span class="cr-link__text">{{ $context }}</span>
-                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                </a>
-            @else
-                <span class="cr-context">{{ $context }}</span>
-            @endif
-        @else
-            <span class="text-muted small">—</span>
-        @endif
+        @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
     </td>
 
     <td class="text-end cr-dim">

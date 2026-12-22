@@ -9,6 +9,7 @@
         ? \App\Support\CostTaxonomy::shortLabel($transaction->category)
         : ($transaction->isDebit() ? 'Ustaw…' : '—');
     $context = $transaction->concernableLabel();
+    $mpkLabel = $transaction->resolvedMpkLabel();
     $account = $transaction->bankAccount;
     $companyLabel = $transaction->company?->name ?: '—';
     $accountLabel = $account?->shortLabel();
@@ -140,6 +141,13 @@
         @endif
     </div>
 
+    @unless($isSplit)
+        <div class="bank-mpk-band mb-2">
+            <div class="bank-pnl-band__label bank-pnl-band__label--mpk">MPK</div>
+            @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $mpkLabel])
+        </div>
+    @endunless
+
     <div class="mb-2">
         <div class="bank-pnl-band__label bank-pnl-band__label--docs">Faktury</div>
         @include('livewire.partials.bank-doc-icons', ['transaction' => $transaction, 'canUpdate' => $canUpdate])
@@ -162,6 +170,7 @@
                         ? \App\Support\CostTaxonomy::shortLabel($split->category)
                         : '+ Ustaw kategorię';
                     $splitContext = $split->concernableLabel();
+                    $splitMpk = $split->resolvedMpkLabel();
                 @endphp
                 <div class="bank-card-child" wire:key="bank-tx-card-split-{{ $sid }}">
                     @include('livewire.partials.bank-split-fields')
@@ -190,6 +199,10 @@
                             'value' => $splitRows[$sid]['period'] ?? $split->periodKey(),
                             'canUpdate' => $canUpdate,
                         ])
+                    </div>
+                    <div class="bank-mpk-band mb-2">
+                        <div class="bank-pnl-band__label bank-pnl-band__label--mpk">MPK</div>
+                        @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $splitMpk])
                     </div>
                     <div class="mb-2">
                         <div class="bank-pnl-band__label bank-pnl-band__label--sys">Kontekst</div>

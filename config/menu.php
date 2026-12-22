@@ -102,6 +102,7 @@ return [
         'icon' => 'bi bi-shield-lock',
         'items' => [
             'organization',
+            'organization_costs',
             'users',
             'user_roles',
             'system_actions',

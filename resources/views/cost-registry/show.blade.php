@@ -49,12 +49,11 @@
                     <x-ui.detail-item label="Data:">{{ $entry->sourceDate()?->format('Y-m-d') ?? '—' }}</x-ui.detail-item>
                     <x-ui.detail-item label="Spółka:">{{ $entry->company?->name ?? '—' }}</x-ui.detail-item>
                     <x-ui.detail-item label="Dotyczy:">
-                        @if($context && $concernableUrl)
-                            <a href="{{ $concernableUrl }}" class="table-link">{{ $context }}</a>
-                        @else
-                            {{ $context ?? '—' }}
-                        @endif
+                        @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
                     </x-ui.detail-item>
+                    @if($entry->mpkLabel())
+                        <x-ui.detail-item label="MPK:">{{ $entry->mpkLabel() }}</x-ui.detail-item>
+                    @endif
                     @if($entry->comment)
                         <x-ui.detail-item label="Komentarz:" :full-width="true">{{ $entry->comment }}</x-ui.detail-item>
                     @endif

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ProjectVariableCost;
 use App\Models\Project;
+use App\Models\ProjectVariableCost;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Illuminate\Http\RedirectResponse;
 
 class ProjectVariableCostController extends Controller
 {
@@ -24,6 +24,7 @@ class ProjectVariableCostController extends Controller
     public function create(): View
     {
         $projects = Project::orderBy('name')->get();
+
         return view('project-variable-costs.create', compact('projects'));
     }
 
@@ -38,7 +39,7 @@ class ProjectVariableCostController extends Controller
             'amount' => ['required', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'size:3'],
             'incurred_date' => ['required', 'date'],
-            'category' => ['nullable', 'string', 'max:64'],
+            'category' => ['nullable', 'string', 'in:material'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -55,6 +56,7 @@ class ProjectVariableCostController extends Controller
     public function show(ProjectVariableCost $projectVariableCost): View
     {
         $projectVariableCost->load('project');
+
         return view('project-variable-costs.show', compact('projectVariableCost'));
     }
 
@@ -64,6 +66,7 @@ class ProjectVariableCostController extends Controller
     public function edit(ProjectVariableCost $projectVariableCost): View
     {
         $projects = Project::orderBy('name')->get();
+
         return view('project-variable-costs.edit', compact('projectVariableCost', 'projects'));
     }
 
@@ -78,7 +81,7 @@ class ProjectVariableCostController extends Controller
             'amount' => ['required', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'size:3'],
             'incurred_date' => ['required', 'date'],
-            'category' => ['nullable', 'string', 'max:64'],
+            'category' => ['nullable', 'string', 'in:material'],
             'notes' => ['nullable', 'string'],
         ]);
 

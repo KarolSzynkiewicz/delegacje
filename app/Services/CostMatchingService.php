@@ -476,6 +476,10 @@ class CostMatchingService
                 $updates['concernable_type'] = $entry->concernable_type;
                 $updates['concernable_id'] = $entry->concernable_id;
             }
+            if ($entry->mpk_type) {
+                $updates['mpk_type'] = $entry->mpk_type;
+                $updates['mpk_id'] = $entry->mpk_id;
+            }
             if ($updates !== []) {
                 $split->forceFill($updates)->save();
             }

@@ -47,6 +47,7 @@ class PayrollAdvanceCostRegistryTest extends TestCase
         $this->assertSame('labor.payroll', $entry->category);
         $this->assertSame('employee', $entry->concernable_type);
         $this->assertSame($employee->id, (int) $entry->concernable_id);
+        $this->assertNull($entry->mpk_type);
         $this->assertSame(4000.0, (float) $entry->amount);
         $this->assertSame('PLN', $entry->currency);
         $this->assertSame(2026, $entry->period_year);

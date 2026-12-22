@@ -41,17 +41,24 @@ class CostTaxonomyTest extends TestCase
 
     public function test_maps_legacy_fixed_categories(): void
     {
-        $this->assertSame('rent.office', CostTaxonomy::fromFixedCategory('office'));
-        $this->assertSame('fleet.leasing', CostTaxonomy::fromFixedCategory('leasing'));
-        $this->assertSame('fleet.insurance', CostTaxonomy::fromFixedCategory('insurance'));
-        $this->assertSame(CostTaxonomy::UNCATEGORIZED, CostTaxonomy::fromFixedCategory(null));
+        $this->assertSame('overhead.other', CostTaxonomy::fromFixedCategory('office'));
+        $this->assertSame('overhead.other', CostTaxonomy::fromFixedCategory('leasing'));
+        $this->assertSame('overhead.other', CostTaxonomy::fromFixedCategory('insurance'));
+        $this->assertSame('overhead.accounting', CostTaxonomy::fromFixedCategory('accounting'));
+        $this->assertSame('overhead.other', CostTaxonomy::fromFixedCategory(null));
+        $this->assertSame(CostTaxonomy::UNCATEGORIZED, CostTaxonomy::fromTransportCostType('parking'));
+        $this->assertSame('transport.fuel', CostTaxonomy::fromTransportCostType('fuel'));
+        $this->assertSame('transport.ticket', CostTaxonomy::fromTransportCostType('ticket'));
     }
 
     public function test_leaf_labels_are_grouped(): void
     {
         $this->assertStringContainsString('Transport', CostTaxonomy::label('transport.fuel'));
         $this->assertStringContainsString('Praca', CostTaxonomy::label('labor.payroll'));
-        $this->assertTrue(CostTaxonomy::isValid('project.tools'));
+        $this->assertTrue(CostTaxonomy::isValid('project.material'));
+        $this->assertFalse(CostTaxonomy::isValid('project.tools'));
+        $this->assertSame(CostTaxonomy::UNCATEGORIZED, CostTaxonomy::fromProjectCategory('tools'));
+        $this->assertSame(CostTaxonomy::UNCATEGORIZED, CostTaxonomy::normalizeLeaf('project.tools'));
         $this->assertTrue(CostTaxonomy::isValid('fleet.leasing'));
         $this->assertTrue(CostTaxonomy::isValid('labor.advance'));
         $this->assertFalse(CostTaxonomy::isValid('transport.parking'));

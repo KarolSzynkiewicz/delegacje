@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\LogisticsEvent;
 use App\Models\Project;
 use App\Models\Vehicle;
+use App\Support\CostMpk;
 use App\Support\CostTaxonomy;
 use Illuminate\Support\Collection;
 use Livewire\Component;
@@ -65,10 +66,12 @@ class BankTransactionClassification extends Component
         $this->assertCanUpdate();
         abort_unless(CostTaxonomy::isValid($leaf), 422);
 
-        $this->transaction()->update([
+        $tx = $this->transaction();
+        $tx->update([
             'category' => $leaf,
             'classification_manual' => true,
         ]);
+        CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
         $this->categoryPickerOpen = false;
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'category');
     }
@@ -76,10 +79,12 @@ class BankTransactionClassification extends Component
     public function clearCategory(): void
     {
         $this->assertCanUpdate();
-        $this->transaction()->update([
+        $tx = $this->transaction();
+        $tx->update([
             'category' => null,
             'classification_manual' => true,
         ]);
+        CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'category');
     }
 
@@ -115,11 +120,13 @@ class BankTransactionClassification extends Component
         $class = $this->concernableModelClass($type);
         abort_unless($class::query()->whereKey($id)->exists(), 404);
 
-        $this->transaction()->update([
+        $tx = $this->transaction();
+        $tx->update([
             'concernable_type' => $type,
             'concernable_id' => $id,
             'classification_manual' => true,
         ]);
+        CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
         $this->closeConcernablePicker();
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
     }
@@ -127,11 +134,13 @@ class BankTransactionClassification extends Component
     public function clearConcernable(): void
     {
         $this->assertCanUpdate();
-        $this->transaction()->update([
+        $tx = $this->transaction();
+        $tx->update([
             'concernable_type' => null,
             'concernable_id' => null,
             'classification_manual' => true,
         ]);
+        CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
         $this->closeConcernablePicker();
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
     }
@@ -171,7 +180,7 @@ class BankTransactionClassification extends Component
 
     public function render()
     {
-        $tx = $this->transaction()->loadMissing('concernable');
+        $tx = $this->transaction()->loadMissing(['concernable', 'mpkProject', 'activeCostLinks.costEntry']);
 
         return view('livewire.bank-transaction-classification', [
             'transaction' => $tx,

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCostMpk;
+use App\Support\CostMpk;
 use App\Support\CostTaxonomy;
 use App\Support\StoredInvoice;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  */
 class BankTransactionSplit extends Model
 {
+    use HasCostMpk;
+
     protected $fillable = [
         'bank_transaction_id',
         'amount',
@@ -21,6 +25,8 @@ class BankTransactionSplit extends Model
         'category',
         'concernable_type',
         'concernable_id',
+        'mpk_type',
+        'mpk_id',
         'period_year',
         'period_month',
         'notes',
@@ -34,6 +40,7 @@ class BankTransactionSplit extends Model
         'period_year' => 'integer',
         'period_month' => 'integer',
         'position' => 'integer',
+        'mpk_id' => 'integer',
     ];
 
     public function bankTransaction(): BelongsTo
@@ -85,6 +92,11 @@ class BankTransactionSplit extends Model
     public function getCategoryLabelAttribute(): string
     {
         return CostTaxonomy::label($this->category);
+    }
+
+    public function resolvedMpkLabel(): ?string
+    {
+        return CostMpk::label($this);
     }
 
     public function concernableLabel(): ?string

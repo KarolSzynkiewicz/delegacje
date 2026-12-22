@@ -634,6 +634,9 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
         Route::get('organization', [OrganizationController::class, 'index'])
             ->name('organization.index')
             ->defaults('resource', 'organization');
+        Route::get('organization/costs', [OrganizationController::class, 'costs'])
+            ->name('organization.costs')
+            ->defaults('resource', 'organization');
         Route::put('organization', [OrganizationController::class, 'update'])
             ->name('organization.update')
             ->defaults('resource', 'organization');

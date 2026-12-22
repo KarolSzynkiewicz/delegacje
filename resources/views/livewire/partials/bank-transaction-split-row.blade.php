@@ -12,6 +12,7 @@
         ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : ''))
         : null;
     $context = $split->concernableLabel();
+    $mpkLabel = $split->resolvedMpkLabel();
     $irrelevant = (bool) $transaction->financially_irrelevant;
     $isLastChild = $isLastChild ?? false;
 @endphp
@@ -102,6 +103,13 @@
                 </div>
                 <div class="bank-pnl-flag"></div>
             </div>
+        </div>
+    </td>
+
+    <td class="bank-zone bank-zone--mpk" data-zone="MPK">
+        <div class="bank-zone__fade" aria-hidden="true"></div>
+        <div class="bank-zone__body">
+            @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $mpkLabel])
         </div>
     </td>
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\PayrollStatus;
+use App\Models\AccommodationLease;
 use App\Models\Advance;
 use App\Models\CostEntry;
 use App\Models\FixedCostEntry;
@@ -56,6 +57,10 @@ class CostRegistryService
             return $this->ensureEntry($source);
         }
 
+        if ($source instanceof AccommodationLease) {
+            return $this->syncLease($source);
+        }
+
         return null;
     }
 
@@ -84,14 +89,20 @@ class CostRegistryService
             $created[$alias] = 0;
 
             $query = $class::query();
-            if ($class === VehicleRepair::class) {
-                $query->with('vehicle');
-            }
             if (in_array($class, [Payroll::class, Advance::class], true)) {
                 $query->with('employee');
             }
             if ($class === Payroll::class) {
                 $query->where('status', PayrollStatus::PAID);
+            }
+            if ($class === AccommodationLease::class) {
+                $query->with('accommodation')->whereNotNull('monthly_rent');
+            }
+            if ($class === TransportCost::class) {
+                $query->with(['logisticsEvent.participants', 'vehicle', 'transport', 'employee']);
+            }
+            if ($class === VehicleRepair::class) {
+                $query->with(['vehicle', 'project']);
             }
 
             $query->chunkById(200, function ($rows) use (&$created, $alias) {
@@ -165,6 +176,7 @@ class CostRegistryService
                         $entry->forceFill(['category' => CostTaxonomy::UNCATEGORIZED])->saveQuietly();
                         $updated++;
                     }
+                    app(CostConcernSync::class)->seedFromPrimary($entry);
 
                     continue;
                 }
@@ -181,6 +193,7 @@ class CostRegistryService
                     $entry->forceFill($payload)->saveQuietly();
                     $updated++;
                 }
+                app(CostConcernSync::class)->syncFromSource($entry->fresh(), $source);
             }
         });
 
@@ -212,6 +225,17 @@ class CostRegistryService
         }
 
         return $this->ensureEntry($entry);
+    }
+
+    private function syncLease(AccommodationLease $lease): ?CostEntry
+    {
+        if ($lease->monthly_rent === null) {
+            $this->deleteFor($lease);
+
+            return null;
+        }
+
+        return $this->ensureEntry($lease);
     }
 
     private function syncPayroll(Payroll $payroll): ?CostEntry
@@ -261,13 +285,14 @@ class CostRegistryService
 
         if ($entry) {
             $entry->forceFill($money)->save();
+            app(CostConcernSync::class)->syncFromSource($entry->fresh(), $source);
 
-            return $entry->fresh();
+            return $entry->fresh(['concerns']);
         }
 
         $date = $this->defaultDate($source) ?? Carbon::today();
 
-        return CostEntry::create([
+        $entry = CostEntry::create([
             'source_type' => $source->getMorphClass(),
             'source_id' => $source->getKey(),
             'company_id' => null,
@@ -279,6 +304,10 @@ class CostRegistryService
             'classification_manual' => false,
             ...$money,
         ]);
+
+        app(CostConcernSync::class)->syncFromSource($entry, $source);
+
+        return $entry->fresh(['concerns']);
     }
 
     /**
@@ -308,6 +337,10 @@ class CostRegistryService
             $payload['concernable_id'] = $concernId;
         }
 
+        [$mpkType, $mpkId] = CostTaxonomy::mpkFromSource($source);
+        $payload['mpk_type'] = $mpkType;
+        $payload['mpk_id'] = $mpkId;
+
         return $payload;
     }
 
@@ -319,6 +352,10 @@ class CostRegistryService
 
         if ($source instanceof Payroll) {
             return $source->total_amount === null ? null : (float) $source->total_amount;
+        }
+
+        if ($source instanceof AccommodationLease) {
+            return $source->monthly_rent === null ? null : (float) $source->monthly_rent;
         }
 
         $value = $source->amount ?? null;
@@ -343,6 +380,7 @@ class CostRegistryService
             $source instanceof VehicleRepair => 'Serwis '.($source->vehicle?->registration_number ?? '#'.$source->id),
             $source instanceof Payroll => $this->payrollName($source),
             $source instanceof Advance => $this->advanceName($source),
+            $source instanceof AccommodationLease => $this->leaseName($source),
             default => class_basename($source).' #'.$source->getKey(),
         };
 
@@ -370,6 +408,14 @@ class CostRegistryService
         return "Zaliczka: {$who} ({$when})";
     }
 
+    private function leaseName(AccommodationLease $lease): string
+    {
+        $lease->loadMissing('accommodation');
+        $place = $lease->accommodation?->name ?: ('Mieszkanie #'.$lease->accommodation_id);
+
+        return "Najem: {$place} ({$lease->period_label})";
+    }
+
     /**
      * Miesiąc rozliczeniowy na start: data księgowania / poniesienia / kosztu / końca naprawy.
      */
@@ -382,6 +428,7 @@ class CostRegistryService
             $source instanceof VehicleRepair => $source->end_date ?? $source->start_date,
             $source instanceof Payroll => $source->period_end ?? $source->period_start,
             $source instanceof Advance => $source->date,
+            $source instanceof AccommodationLease => $source->start_date ?? Carbon::today(),
             default => null,
         };
 

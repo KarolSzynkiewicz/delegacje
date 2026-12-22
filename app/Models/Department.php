@@ -48,6 +48,11 @@ class Department extends Model
         return $this->belongsToMany(User::class, 'department_user')->withTimestamps();
     }
 
+    public function costMpkRules(): HasMany
+    {
+        return $this->hasMany(CostCategoryMpkRule::class);
+    }
+
     /**
      * @return list<string>
      */

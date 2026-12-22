@@ -44,13 +44,7 @@ class ProjectVariableCost extends Model
     public static function categoryOptions(): array
     {
         return [
-            'material'      => 'Materiały',
-            'equipment'     => 'Sprzęt jednorazowy',
-            'subcontractor' => 'Podwykonawcy',
-            'food'          => 'Wyżywienie / catering',
-            'tools'         => 'Narzędzia',
-            'permits'       => 'Pozwolenia / opłaty urzędowe',
-            'other'         => 'Inne',
+            'material' => 'Materiały',
         ];
     }
 

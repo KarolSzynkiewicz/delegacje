@@ -11,8 +11,8 @@ use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\CostPaymentBatch;
-use App\Models\KsefInvoice;
 use App\Models\FixedCostEntry;
+use App\Models\KsefInvoice;
 use App\Models\Project;
 use App\Models\ProjectVariableCost;
 use App\Models\TransportCost;
@@ -212,7 +212,8 @@ class CostRegistryTest extends TestCase
             'period_month' => 3,
             'company_id' => null,
             'financially_irrelevant' => false,
-            'category' => 'rent.office',
+            'category' => 'overhead.other',
+            'mpk_type' => CostEntry::MPK_COMPANY,
         ]);
         $this->assertDatabaseHas('cost_entries', [
             'source_type' => CostEntry::SOURCE_PROJECT,

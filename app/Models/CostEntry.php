@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCostMpk;
 use App\Support\CostTaxonomy;
 use App\Support\PaymentReference;
 use App\Support\StoredInvoice;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
@@ -19,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  */
 class CostEntry extends Model
 {
+    use HasCostMpk;
+
     public const SOURCE_FIXED = 'fixed_cost_entry';
 
     public const SOURCE_PROJECT = 'project_variable_cost';
@@ -30,6 +34,14 @@ class CostEntry extends Model
     public const SOURCE_PAYROLL = 'payroll';
 
     public const SOURCE_ADVANCE = 'advance';
+
+    public const SOURCE_LEASE = 'accommodation_lease';
+
+    public const MPK_PROJECT = 'project';
+
+    public const MPK_DEPARTMENT = 'department';
+
+    public const MPK_COMPANY = 'company';
 
     protected $fillable = [
         'source_type',
@@ -44,6 +56,8 @@ class CostEntry extends Model
         'category',
         'concernable_type',
         'concernable_id',
+        'mpk_type',
+        'mpk_id',
         'classification_manual',
         'period_year',
         'period_month',
@@ -91,6 +105,7 @@ class CostEntry extends Model
         'period_month' => 'integer',
         'financially_irrelevant' => 'boolean',
         'classification_manual' => 'boolean',
+        'mpk_id' => 'integer',
     ];
 
     /**
@@ -105,6 +120,7 @@ class CostEntry extends Model
             self::SOURCE_REPAIR => 'Serwis',
             self::SOURCE_PAYROLL => 'Payroll',
             self::SOURCE_ADVANCE => 'Zaliczka',
+            self::SOURCE_LEASE => 'Najem mieszkania',
         ];
     }
 
@@ -120,6 +136,7 @@ class CostEntry extends Model
             self::SOURCE_REPAIR => VehicleRepair::class,
             self::SOURCE_PAYROLL => Payroll::class,
             self::SOURCE_ADVANCE => Advance::class,
+            self::SOURCE_LEASE => AccommodationLease::class,
         ];
     }
 
@@ -203,6 +220,11 @@ class CostEntry extends Model
         return $this->morphTo();
     }
 
+    public function concerns(): HasMany
+    {
+        return $this->hasMany(CostEntryConcern::class);
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
@@ -243,6 +265,7 @@ class CostEntry extends Model
             'vehicle' => 'Pojazd',
             'accommodation' => 'Mieszkanie',
             'logistics_event' => 'Wyjazd',
+            'transport' => 'Bilet',
         ];
     }
 
@@ -259,6 +282,9 @@ class CostEntry extends Model
             $target instanceof Employee => route('employees.show', $target),
             $target instanceof Accommodation => route('accommodations.show', $target),
             $target instanceof LogisticsEvent => $target->showUrl(),
+            $target instanceof Transport => $target->logisticsEvent?->showUrl(),
+            $target instanceof Payroll => route('payrolls.show', $target),
+            $target instanceof Advance => route('advances.show', $target),
             default => null,
         };
     }
@@ -351,24 +377,50 @@ class CostEntry extends Model
             $source instanceof VehicleRepair => $source->end_date ?? $source->start_date,
             $source instanceof Payroll => $source->period_end ?? $source->period_start,
             $source instanceof Advance => $source->date,
+            $source instanceof AccommodationLease => $source->start_date,
             default => null,
         };
     }
 
     /**
-     * Kontekst: najpierw concernable, potem legacy sourceContext.
+     * @return list<array{label: string, url: ?string}>
      */
+    public function concernItems(): array
+    {
+        $items = [];
+
+        if ($this->relationLoaded('concerns') && $this->concerns->isNotEmpty()) {
+            foreach ($this->concerns as $concern) {
+                $label = $this->labelForConcern($concern->concernable);
+                if ($label) {
+                    $items[] = [
+                        'label' => $label,
+                        'url' => $this->urlForConcern($concern->concernable),
+                    ];
+                }
+            }
+
+            return $items;
+        }
+
+        if ($this->concernable) {
+            $label = $this->labelForConcern($this->concernable);
+            if ($label) {
+                $items[] = [
+                    'label' => $label,
+                    'url' => $this->urlForConcern($this->concernable),
+                ];
+            }
+        }
+
+        return $items;
+    }
+
     public function sourceContext(): ?string
     {
-        if ($this->concernable) {
-            return match (true) {
-                $this->concernable instanceof Project => $this->concernable->name,
-                $this->concernable instanceof Vehicle => $this->concernable->registration_number,
-                $this->concernable instanceof Employee => $this->concernable->full_name,
-                $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
-                $this->concernable instanceof LogisticsEvent => $this->concernable->concernableLabel(),
-                default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
-            };
+        $items = $this->concernItems();
+        if ($items !== []) {
+            return collect($items)->pluck('label')->implode(' · ');
         }
 
         $source = $this->source;
@@ -381,6 +433,45 @@ class CostEntry extends Model
             $source instanceof TransportCost => TransportCost::costTypeLabels()[$source->cost_type] ?? $source->cost_type,
             $source instanceof VehicleRepair => trim(($source->vehicle?->registration_number ?? '').' · '.$source->action_type?->label(), ' ·'),
             $source instanceof Payroll, $source instanceof Advance => $source->employee?->full_name,
+            $source instanceof AccommodationLease => $source->accommodation?->name,
+            default => null,
+        };
+    }
+
+    private function labelForConcern(?Model $target): ?string
+    {
+        if (! $target) {
+            return null;
+        }
+
+        return match (true) {
+            $target instanceof Project => $target->name,
+            $target instanceof Vehicle => $target->registration_number,
+            $target instanceof Employee => $target->full_name,
+            $target instanceof Accommodation => $target->name ?? ('Mieszkanie #'.$target->id),
+            $target instanceof LogisticsEvent => $target->concernableLabel(),
+            $target instanceof Transport => $target->concernableLabel(),
+            $target instanceof Payroll => 'Wypłata #'.$target->id,
+            $target instanceof Advance => 'Zaliczka #'.$target->id,
+            default => class_basename($target).' #'.$target->getKey(),
+        };
+    }
+
+    private function urlForConcern(?Model $target): ?string
+    {
+        if (! $target) {
+            return null;
+        }
+
+        return match (true) {
+            $target instanceof Project => route('projects.show', $target),
+            $target instanceof Vehicle => route('vehicles.show', $target),
+            $target instanceof Employee => route('employees.show', $target),
+            $target instanceof Accommodation => route('accommodations.show', $target),
+            $target instanceof LogisticsEvent => $target->showUrl(),
+            $target instanceof Transport => $target->logisticsEvent?->showUrl(),
+            $target instanceof Payroll => route('payrolls.show', $target),
+            $target instanceof Advance => route('advances.show', $target),
             default => null,
         };
     }
@@ -398,6 +489,9 @@ class CostEntry extends Model
             self::SOURCE_REPAIR => route('vehicle-repairs.show', $this->source_id),
             self::SOURCE_PAYROLL => route('payrolls.show', $this->source_id),
             self::SOURCE_ADVANCE => route('advances.show', $this->source_id),
+            self::SOURCE_LEASE => $this->source instanceof AccommodationLease && $this->source->accommodation_id
+                ? route('accommodations.show', $this->source->accommodation_id)
+                : null,
             default => null,
         };
     }
