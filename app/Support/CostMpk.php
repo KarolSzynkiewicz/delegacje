@@ -9,7 +9,7 @@ use App\Models\CostLink;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * MPK na wyciągu: powiązany koszt, zapisane MPK, projekt z „dotyczy” albo reguła kategorii.
+ * MPK na wyciągu: ręczny wybór, powiązany koszt, zapisane MPK, projekt z „dotyczy” albo reguła kategorii.
  */
 final class CostMpk
 {
@@ -21,6 +21,10 @@ final class CostMpk
      */
     public static function resolve(Model $row): array
     {
+        if ($row->mpk_manual && $row->mpk_type) {
+            return [$row->mpk_type, $row->mpk_id ? (int) $row->mpk_id : null];
+        }
+
         $fromLink = self::fromLinkedCost($row);
         if ($fromLink[0]) {
             return $fromLink;
@@ -63,7 +67,7 @@ final class CostMpk
 
     public static function applyResolved(Model $row): void
     {
-        if ($row->mpk_type) {
+        if ($row->mpk_manual || $row->mpk_type) {
             return;
         }
 
@@ -72,6 +76,10 @@ final class CostMpk
 
     public static function refresh(Model $row): void
     {
+        if ($row->mpk_manual) {
+            return;
+        }
+
         [$type, $id] = self::fromLinkedCost($row);
         if (! $type) {
             [$type, $id] = self::derive($row);
@@ -92,6 +100,20 @@ final class CostMpk
      */
     private static function derive(Model $row): array
     {
+        $projectIds = [];
+        if (method_exists($row, 'concerns')) {
+            $concerns = $row->relationLoaded('concerns') ? $row->concerns : $row->concerns()->get();
+            foreach ($concerns as $concern) {
+                if ($concern->concernable_type === 'project' && $concern->concernable_id) {
+                    $projectIds[] = (int) $concern->concernable_id;
+                }
+            }
+        }
+        $projectIds = array_values(array_unique($projectIds));
+        if (count($projectIds) === 1) {
+            return [CostEntry::MPK_PROJECT, $projectIds[0]];
+        }
+
         if ($row->concernable_type === 'project' && $row->concernable_id) {
             return [CostEntry::MPK_PROJECT, (int) $row->concernable_id];
         }

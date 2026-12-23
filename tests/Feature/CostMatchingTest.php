@@ -376,6 +376,7 @@ class CostMatchingTest extends TestCase
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class, ['period' => '2026-11', 'companyFilter' => (string) $company->id])
             ->assertSee('Koszt systemowy row')
+            ->assertDontSee('+ Koszt z rejestru')
             ->call('openLinkPicker', (string) $tx->id, 'ksef')
             ->call('pickKsefLink', $invoice->id)
             ->assertHasNoErrors();

@@ -27,6 +27,7 @@ class BankTransactionSplit extends Model
         'concernable_id',
         'mpk_type',
         'mpk_id',
+        'mpk_manual',
         'period_year',
         'period_month',
         'notes',
@@ -41,6 +42,7 @@ class BankTransactionSplit extends Model
         'period_month' => 'integer',
         'position' => 'integer',
         'mpk_id' => 'integer',
+        'mpk_manual' => 'boolean',
     ];
 
     public function bankTransaction(): BelongsTo
@@ -57,6 +59,19 @@ class BankTransactionSplit extends Model
     public function concernable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function concerns(): HasMany
+    {
+        return $this->hasMany(BankTransactionConcern::class, 'bank_transaction_split_id')->orderBy('id');
+    }
+
+    /**
+     * @return list<array{type: ?string, id: ?int, label: string, url: ?string}>
+     */
+    public function concernItems(): array
+    {
+        return \App\Support\ConcernTags::itemsFor($this);
     }
 
     public function costLinks(): HasMany
@@ -101,18 +116,12 @@ class BankTransactionSplit extends Model
 
     public function concernableLabel(): ?string
     {
-        if (! $this->concernable) {
-            return null;
+        $items = $this->concernItems();
+        if ($items !== []) {
+            return collect($items)->pluck('label')->implode(' · ');
         }
 
-        return match (true) {
-            $this->concernable instanceof Project => $this->concernable->name,
-            $this->concernable instanceof Vehicle => $this->concernable->registration_number,
-            $this->concernable instanceof Employee => $this->concernable->full_name,
-            $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
-            $this->concernable instanceof LogisticsEvent => $this->concernable->concernableLabel(),
-            default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
-        };
+        return \App\Support\ConcernTags::label($this->concernable);
     }
 
     public function concernableUrl(): ?string
@@ -122,14 +131,7 @@ class BankTransactionSplit extends Model
             return null;
         }
 
-        return match (true) {
-            $target instanceof Project => route('projects.show', $target),
-            $target instanceof Vehicle => route('vehicles.show', $target),
-            $target instanceof Employee => route('employees.show', $target),
-            $target instanceof Accommodation => route('accommodations.show', $target),
-            $target instanceof LogisticsEvent => $target->showUrl(),
-            default => null,
-        };
+        return \App\Support\ConcernTags::url($target);
     }
 
     public function hasInvoice(): bool
@@ -177,5 +179,27 @@ class BankTransactionSplit extends Model
         $name = trim((string) $this->name);
 
         return $name !== '' ? $name : 'Podpozycja '.($this->position + 1);
+    }
+
+    /**
+     * Skąd wzięła się bieżąca kategoria P&L — na hover w UI.
+     * Podpozycje nie mają osobnej flagi "ręcznie"; kategoria zgodna z kosztem
+     * powiązanym na tej pozycji = dziedziczona, w przeciwnym razie — ręczna.
+     */
+    public function categorySourceLabel(): ?string
+    {
+        if (! $this->category) {
+            return null;
+        }
+
+        $link = $this->activeCostLinks
+            ->whereNotNull('cost_entry_id')
+            ->where('status', CostLink::STATUS_CONFIRMED)
+            ->first(fn (CostLink $link) => CostTaxonomy::normalizeLeaf($link->costEntry?->category) === $this->category);
+        $sourceName = $link?->costEntry?->name;
+
+        return $sourceName
+            ? 'Kategoria odziedziczona z kosztu: '.$sourceName
+            : 'Kategoria ustawiona ręcznie';
     }
 }

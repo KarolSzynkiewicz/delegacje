@@ -39,26 +39,18 @@
         @error('draft.category')<span class="cr-inline-error">{{ $message }}</span>@enderror
     </div>
     <div>
-        @php
-            $draftConcernLabel = null;
-            if (($draft['concernable_type'] ?? '') !== '' && ($draft['concernable_id'] ?? '') !== '') {
-                $draftConcernLabel = ($concernableTypeOptions[$draft['concernable_type']] ?? $draft['concernable_type'])
-                    .' #'.$draft['concernable_id'];
-            }
-        @endphp
-        <span class="form-label d-block">Dotyczy</span>
-        <button
-            type="button"
-            class="cr-cat-trigger"
-            wire:click="openConcernablePicker('draft')"
-            aria-label="Ustaw, czego dotyczy"
-        >
-            @if($draftConcernLabel)
-                <span class="cr-cat-trigger__sub">{{ $draftConcernLabel }}</span>
-            @else
-                <span class="cr-cat-trigger__sub text-muted">Wybierz powiązanie…</span>
-            @endif
-        </button>
+        <span class="form-label d-block">Tagi</span>
+        @include('livewire.partials.concern-tags', [
+            'items' => collect($draft['concerns'] ?? [])->map(fn ($c) => [
+                'type' => $c['type'] ?? null,
+                'id' => $c['id'] ?? null,
+                'label' => $c['label'] ?? (($c['type'] ?? '').' #'.($c['id'] ?? '')),
+                'url' => null,
+            ])->all(),
+            'canEdit' => true,
+            'pickerFor' => 'draft',
+            'emptyLabel' => '+ tag',
+        ])
     </div>
     <div class="cr-draft__comment">
         <x-ui.input name="draft.comment" label="Komentarz" class="form-control-sm" wire:model="draft.comment" placeholder="Opcjonalnie" />

@@ -483,7 +483,37 @@
     @endif
 
     <div id="bank-ops">
-    <x-data-table :paginator="$transactions" :has-filters="$hasFilters" class="cr-table bank-ops-table">
+    @if($canUpdate && $selectedCount > 0)
+        @php
+            $selectedCountLabel = match (true) {
+                $selectedCount === 1 => '1 pozycja',
+                $selectedCount % 10 >= 2 && $selectedCount % 10 <= 4 && ($selectedCount % 100 < 12 || $selectedCount % 100 > 14) => $selectedCount.' pozycje',
+                default => $selectedCount.' pozycji',
+            };
+        @endphp
+        <div class="bank-select-bar" wire:key="bank-category-selection">
+            <div class="bank-select-bar__copy" aria-live="polite">
+                <span class="bank-select-bar__title">{{ $selectedCountLabel }}</span>
+                <span class="bank-select-bar__hint">
+                    @if($selectedCount === 1)
+                        Zaznacz jeszcze jedną pozycję. Kategoria ustawiona na zaznaczonych trafi na wszystkie.
+                    @else
+                        Kategoria ustawiona na jednej zaznaczonej pozycji trafi na wszystkie.
+                    @endif
+                </span>
+            </div>
+            <button
+                type="button"
+                class="bank-select-bar__clear"
+                wire:click="clearSelectedIds"
+                aria-label="Wyczyść zaznaczenie"
+                data-tip="Wyczyść zaznaczenie"
+            >
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    @endif
+    <x-data-table :paginator="$transactions" :has-filters="$hasFilters" class="cr-table bank-ops-table{{ $canUpdate ? ' bank-ops-table--select' : '' }}">
         <x-slot:filters>
             <x-data-table-filters :count="$transactions->total()">
                 <x-data-table-search
@@ -602,6 +632,9 @@
         <x-slot:head>
             {{-- Warstwa 1: grupy stref (bez sort/filtr) --}}
             <tr class="bank-ops-head bank-ops-head--zones">
+                @if($canUpdate)
+                    <th class="bank-select-cell bank-select-cell--head"><span class="visually-hidden">Zaznacz</span></th>
+                @endif
                 <th class="bank-zone bank-zone--bank bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
@@ -621,12 +654,6 @@
                         <span class="bank-zone-head__hint">P&amp;L</span>
                     </div>
                 </th>
-                <th class="bank-zone bank-zone--mpk bank-zone--head bank-zone--group">
-                    <div class="bank-zone__fade" aria-hidden="true"></div>
-                    <div class="bank-zone-head">
-                        <i class="bi bi-diagram-3" aria-hidden="true"></i> MPK
-                    </div>
-                </th>
                 <th class="bank-zone bank-zone--docs bank-zone--head bank-zone--group">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone-head">
@@ -636,6 +663,17 @@
             </tr>
             {{-- Warstwa 2: nazwy kolumn + sort/filtr --}}
             <tr class="bank-ops-head bank-ops-head--cols">
+                @if($canUpdate)
+                    <th class="bank-select-cell bank-select-cell--head">
+                        <input
+                            type="checkbox"
+                            class="form-check-input"
+                            wire:click="toggleSelectPage"
+                            @checked($pageAllSelected)
+                            aria-label="Zaznacz wszystkie operacje na stronie"
+                        >
+                    </th>
+                @endif
                 <th class="bank-zone bank-zone--bank bank-zone--head bank-zone--cols">
                     <div class="bank-zone__fade" aria-hidden="true"></div>
                     <div class="bank-zone__body bank-zone__body--cols">
@@ -776,6 +814,9 @@
                                 </button>
                             </div>
                             <div class="bank-col-head">
+                                <span class="bank-col-label bank-col-label--static">MPK</span>
+                            </div>
+                            <div class="bank-col-head">
                                 <span class="bank-col-label bank-col-label--static">Okres</span>
                             </div>
                             <div class="bank-col-head">
@@ -790,14 +831,6 @@
                                     <i class="bi bi-funnel{{ $colFiltered['irrelevant'] ? '-fill' : '' }}" aria-hidden="true"></i>
                                 </button>
                             </div>
-                        </div>
-                    </div>
-                </th>
-                <th class="bank-zone bank-zone--mpk bank-zone--head bank-zone--cols">
-                    <div class="bank-zone__fade" aria-hidden="true"></div>
-                    <div class="bank-zone__body bank-zone__body--cols">
-                        <div class="bank-col-head">
-                            <span class="bank-col-label bank-col-label--static">MPK</span>
                         </div>
                     </div>
                 </th>
@@ -1315,9 +1348,51 @@
         .bank-ops-table > thead > tr.bank-ops-head,
         .bank-ops-table > tbody > tr.bank-ops-row {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) clamp(8.5rem, 11cqi, 13rem) clamp(14rem, 18cqi, 20rem) clamp(8rem, 11cqi, 13rem) clamp(10rem, 12cqi, 15rem);
+            grid-template-columns: minmax(0, 1fr) clamp(8.5rem, 11cqi, 13rem) minmax(30rem, 36rem) clamp(10rem, 12cqi, 15rem);
             align-items: stretch;
         }
+        .bank-ops-table--select > thead > tr.bank-ops-head,
+        .bank-ops-table--select > tbody > tr.bank-ops-row {
+            grid-template-columns: 2.15rem minmax(0, 1fr) clamp(8.5rem, 11cqi, 13rem) minmax(30rem, 36rem) clamp(10rem, 12cqi, 15rem);
+        }
+        .bank-select-cell {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            padding: .35rem 0 !important;
+        }
+        .bank-select-cell--card { padding: .15rem 0 0 !important; }
+        .bank-ops-ux .bank-select { justify-content: center; flex-shrink: 0; margin: 0; }
+        .bank-ops-ux .bank-select input[type="checkbox"],
+        .bank-select-cell--head input[type="checkbox"] {
+            border-color: rgba(148,163,184,.48);
+            box-shadow: none;
+            margin: 0;
+        }
+        .bank-ops-table--select > tbody > tr.bank-ops-row:has(.bank-select input:checked) {
+            background: rgba(168,85,247,.11);
+            box-shadow: inset 3px 0 #c4b5fd;
+        }
+        .bank-ops-ux .cr-card:has(.bank-select input:checked) {
+            box-shadow: inset 3px 0 #c4b5fd;
+        }
+        .bank-select-bar {
+            position: sticky; top: .5rem; z-index: 45;
+            display: flex; align-items: center; gap: .75rem;
+            margin: 0 0 .75rem;
+            padding: .65rem .85rem;
+            border: 1px solid rgba(168, 85, 247, .32);
+            border-radius: 12px;
+            background: rgba(13, 18, 30, .92);
+        }
+        .bank-select-bar__copy { display: flex; flex-direction: column; gap: .1rem; min-width: 0; flex: 1; }
+        .bank-select-bar__title { font-size: .92rem; font-weight: 650; }
+        .bank-select-bar__hint { color: #fcd34d; font-size: .72rem; font-weight: 600; }
+        .bank-select-bar__clear {
+            border: 0; background: transparent; color: var(--text-muted);
+            width: 2rem; height: 2rem; border-radius: 8px;
+        }
+        .bank-select-bar__clear:hover { color: var(--text-main); background: rgba(255, 255, 255, .06); }
         .bank-ops-table > thead > tr.bank-ops-head > th,
         .bank-ops-table > tbody > tr.bank-ops-row > td {
             display: block;
@@ -1340,7 +1415,6 @@
         .bank-zone--bank { --zone: 96, 165, 250; --zone-ink: #bfdbfe; }
         .bank-zone--sys { --zone: 129, 140, 248; --zone-ink: #c7d2fe; }
         .bank-zone--pnl { --zone: 245, 158, 11; --zone-ink: #fcd88a; }
-        .bank-zone--mpk { --zone: 244, 114, 182; --zone-ink: #fbcfe8; }
         .bank-zone--docs { --zone: 168, 85, 247; --zone-ink: #e9d5ff; }
         .bank-zone__fade {
             position: absolute; inset: 0; pointer-events: none;
@@ -1353,7 +1427,7 @@
             min-width: 0;
             height: 100%;
             display: flex;
-            align-items: center;
+            align-items: flex-start;
         }
         .bank-zone--group .bank-zone__fade {
             background: linear-gradient(105deg, rgba(var(--zone), .21), rgba(var(--zone), .08));
@@ -1901,12 +1975,30 @@
 
         .bank-pnl-stack {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 44px 52px;
-            gap: clamp(12px, 1.15cqi, 20px);
-            align-items: center;
+            grid-template-columns: minmax(7.25rem, 9.5rem) minmax(0, 1fr) 48px 60px;
+            gap: clamp(8px, .8cqi, 12px);
+            align-items: start;
             width: 100%;
             min-width: 0;
         }
+        .bank-pnl-mpk { display: flex; align-items: stretch; justify-content: stretch; min-width: 0; }
+        .bank-mpk-chip {
+            display: flex; align-items: center; width: 100%; min-width: 0; min-height: 42px;
+            border: 1px solid rgba(129, 140, 248, 0.32);
+            background: rgba(129, 140, 248, 0.1);
+            color: var(--text-main); border-radius: 10px;
+            padding: .28rem .5rem; font-size: .74rem; font-weight: 600; line-height: 1.2;
+            text-align: left; cursor: pointer;
+        }
+        .bank-mpk-chip__value {
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+            max-width: 100%; overflow: hidden; overflow-wrap: anywhere; word-break: normal;
+        }
+        .bank-mpk-chip--empty {
+            border-style: dashed; border-color: rgba(96, 165, 250, 0.45);
+            background: transparent; color: #93c5fd;
+        }
+        .bank-mpk-chip--readonly { cursor: default; }
         .bank-pnl-cat { display: flex; flex-direction: column; gap: 0.15rem; align-items: flex-start; min-width: 0; }
         .bank-cat-chip {
             display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.02rem;
@@ -1938,22 +2030,44 @@
         }
         .bank-concern-line:hover { color: #93c5fd; }
         .bank-concern-line--readonly { cursor: default; }
-        .bank-mpk-cell { min-width: 0; width: 100%; }
-        .bank-mpk-cell__value {
-            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-            overflow: hidden; word-break: break-word;
-            font-size: 0.78rem; font-weight: 600; line-height: 1.25; color: var(--text-main);
+        .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; max-width: 100%; }
+        .concern-tag {
+            display: inline-flex; align-items: center; gap: .12rem;
+            max-width: 100%; padding: .08rem .38rem; border-radius: 999px;
+            font-size: .66rem; line-height: 1.2; color: #fde68a;
+            background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
         }
-        .bank-mpk-cell__hint { font-size: 0.72rem; color: var(--text-muted); }
+        .concern-tag__link { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9.5rem; }
+        .concern-tag__link:hover { color: #fef3c7; }
+        .concern-tag__x {
+            border: 0; background: transparent; color: #fcd34d; padding: 0; line-height: 1;
+            font-size: .78rem; cursor: pointer;
+        }
+        .concern-tag--add {
+            cursor: pointer; color: var(--text-muted); background: transparent;
+            border-style: dashed; border-color: rgba(148, 163, 184, 0.35);
+        }
+        .concern-tag--add:hover {
+            color: #93c5fd; border-color: rgba(96, 165, 250, 0.5);
+            background: rgba(96, 165, 250, 0.08);
+        }
         .bank-pnl-period, .bank-pnl-flag {
             display: flex; align-items: center; justify-content: center; min-width: 0;
+            align-self: center; min-height: 42px;
+        }
+        .bank-pnl-period { min-width: 48px; }
+        .bank-pnl-cat .concern-tags { width: 100%; }
+        .bank-pnl-cat .concern-tag { max-width: 100%; }
+        .bank-pnl-cat .concern-tag__link {
+            max-width: calc(100% - 1.1rem); white-space: normal; overflow: visible;
+            text-overflow: unset; overflow-wrap: anywhere;
         }
         .bank-pnl-stack .bank-col-head:not(:first-child) { justify-content: center; }
-        .bank-ops-row--parent .bank-pnl-cat { grid-column: span 2; }
-        .bank-ops-row--parent .bank-pnl-period { display: none; }
+        .bank-ops-row--parent .bank-pnl-period { visibility: hidden; }
         .bank-cal { position: relative; }
         .bank-cal__leaf {
-            width: 44px; height: 42px; padding: 0; border-radius: 8px;
+            box-sizing: border-box; flex-shrink: 0;
+            width: 46px; height: 42px; padding: 0; border-radius: 8px;
             overflow: visible; cursor: pointer;
             display: flex; flex-direction: column;
             border: 1px solid rgba(148, 163, 184, .24);
@@ -2302,14 +2416,7 @@
             padding: 0.55rem 0.65rem;
         }
         .bank-pnl-band__label--sys { color: #c7d2fe; }
-        .bank-pnl-band__label--mpk { color: #fbcfe8; }
         .bank-pnl-band__label--docs { color: #e9d5ff; }
-        .bank-mpk-band {
-            border: 1px solid rgba(244, 114, 182, .28);
-            background: rgba(244, 114, 182, .06);
-            border-radius: 12px;
-            padding: 0.55rem 0.65rem;
-        }
 
         .cr-toggle {
             width: 1.85rem; height: 1.05rem;
@@ -2500,9 +2607,9 @@
             .bank-card-children.is-split-revealing > .bank-card-child {
                 animation: bank-split-reveal .22s ease-out both;
             }
-            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(2) .bank-zone__body { animation-delay: .04s; }
-            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(3) .bank-zone__body { animation-delay: .08s; }
-            .bank-ops-row--child.is-split-revealing > .bank-zone:nth-child(4) .bank-zone__body { animation-delay: .12s; }
+            .bank-ops-row--child.is-split-revealing > .bank-zone--sys .bank-zone__body { animation-delay: .04s; }
+            .bank-ops-row--child.is-split-revealing > .bank-zone--pnl .bank-zone__body { animation-delay: .08s; }
+            .bank-ops-row--child.is-split-revealing > .bank-zone--docs .bank-zone__body { animation-delay: .12s; }
             .bank-card-children.is-split-revealing > .bank-card-child:nth-child(2) { animation-delay: .05s; }
             .bank-card-children.is-split-revealing > .bank-card-child:nth-child(3) { animation-delay: .1s; }
             .bank-card-children.is-split-revealing > .bank-card-child:nth-child(n+4) { animation-delay: .14s; }
@@ -2650,12 +2757,13 @@
         }
         .bank-ops-ux .cr-card .min-w-0 { min-width: 0; }
         .bank-card-pnl {
-            display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-            align-items: center; gap: .2rem .4rem;
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 1.1fr) auto auto;
+            align-items: start; gap: .35rem .45rem;
         }
-        .bank-card-pnl .cr-cat-trigger, .bank-card-pnl .small { grid-column: 1; padding: .15rem .25rem; }
-        .bank-card-pnl .bank-cal { grid-column: 2; grid-row: 1 / 3; }
-        .bank-card-pnl .cr-toggle { grid-column: 3; grid-row: 1 / 3; }
+        .bank-card-pnl .cr-cat-trigger, .bank-card-pnl .small, .bank-card-pnl .concern-tags { grid-column: 1; padding: .15rem .25rem; }
+        .bank-card-pnl .bank-pnl-mpk { grid-column: 2; grid-row: 1; }
+        .bank-card-pnl .bank-cal { grid-column: 3; grid-row: 1 / 3; }
+        .bank-card-pnl .cr-toggle { grid-column: 4; grid-row: 1 / 3; }
         @media (max-width: 460px) {
             .bank-card-child .bank-child-fields { grid-template-columns: 3rem minmax(0, 1fr) auto; gap: .65rem; }
             .bank-card-child .bank-child-remove { grid-column: 3; }
@@ -2672,7 +2780,12 @@
             .bank-ops-table > tbody > tr.bank-ops-row {
                 grid-template-columns: 1fr 1fr;
             }
+            .bank-ops-table--select > tbody > tr.bank-ops-row {
+                grid-template-columns: 2.15rem 1fr 1fr;
+            }
             .bank-ops-row > .bank-zone--bank { grid-column: 1 / -1; }
+            .bank-ops-table--select .bank-ops-row > .bank-select-cell { grid-column: 1; grid-row: 1; }
+            .bank-ops-table--select .bank-ops-row > .bank-zone--bank { grid-column: 2 / -1; }
             .bank-ops-row:not(.bank-ops-row--child, .bank-ops-row--split-foot) { margin-top: .75rem; }
             .bank-ops-table > thead { display: none; }
             .bank-ops-row .bank-zone__body { height: auto; }
@@ -2688,6 +2801,11 @@
         }
         @container operations (max-width: 610px) {
             .bank-ops-table > tbody > tr.bank-ops-row { grid-template-columns: 1fr; }
+            .bank-ops-table--select > tbody > tr.bank-ops-row { grid-template-columns: 2.15rem 1fr; }
+            .bank-ops-table--select .bank-ops-row > .bank-zone--bank,
+            .bank-ops-table--select .bank-ops-row > .bank-zone--sys,
+            .bank-ops-table--select .bank-ops-row > .bank-zone--pnl,
+            .bank-ops-table--select .bank-ops-row > .bank-zone--docs { grid-column: 2; }
             .bank-bank-grid { grid-template-columns: 46px 1fr 4.5rem 1fr 40px 46px; }
             .bank-bank-party { grid-column: 1 / 4; }
             .bank-bank-title { grid-column: 4 / -1; }
@@ -2696,6 +2814,7 @@
 
     @include('livewire.partials.bank-category-picker')
     @include('livewire.partials.bank-concernable-picker')
+    @include('livewire.partials.bank-mpk-picker')
     @include('livewire.partials.bank-link-picker')
     <livewire:bank-link-preview />
 

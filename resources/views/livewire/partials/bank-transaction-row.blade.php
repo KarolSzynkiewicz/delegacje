@@ -8,8 +8,9 @@
     $leafLabel = $transaction->category
         ? \App\Support\CostTaxonomy::shortLabel($transaction->category)
         : null;
+    $catSource = $transaction->categorySourceLabel();
     $catTitle = $transaction->category
-        ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : ''))
+        ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : '').($catSource ? ' · '.$catSource : ''))
         : null;
     $context = $transaction->concernableLabel();
     $mpkLabel = $transaction->resolvedMpkLabel();
@@ -27,6 +28,7 @@
     $sharedSplitCategory = null;
     $sharedSplitGroupLabel = null;
     $sharedSplitLeafLabel = null;
+    $sharedSplitSource = null;
     $sharedSplitMpk = null;
     $splitMpkHint = null;
     if ($isSplit) {
@@ -36,6 +38,8 @@
             $sharedSplitGroupKey = \App\Support\CostTaxonomy::groupOf($sharedSplitCategory) ?? 'other';
             $sharedSplitGroupLabel = $categoryGroupOptions[$sharedSplitGroupKey] ?? $sharedSplitGroupKey;
             $sharedSplitLeafLabel = \App\Support\CostTaxonomy::shortLabel($sharedSplitCategory);
+            $sharedSplitSources = $transaction->splits->map(fn ($s) => $s->categorySourceLabel())->filter()->unique()->values();
+            $sharedSplitSource = $sharedSplitSources->count() === 1 ? $sharedSplitSources->first() : 'Kategoria ustawiona na podpozycjach';
         }
         $sharedMpks = $transaction->splits->map(fn ($split) => $split->resolvedMpkLabel())->unique()->values();
         if ($sharedMpks->count() === 1 && filled($sharedMpks->first())) {
@@ -56,6 +60,11 @@
     ])
     :class="{ 'cr-row--saved': savedId === {{ $id }} }"
 >
+    @if($canUpdate)
+        <td class="bank-select-cell">
+            @include('livewire.partials.bank-transaction-select', ['layout' => 'row'])
+        </td>
+    @endif
     {{-- BANK — tylko odczyt --}}
     <td class="bank-zone bank-zone--bank" data-zone="Bank">
         <div class="bank-zone__fade" aria-hidden="true"></div>
@@ -139,7 +148,7 @@
                                 type="button"
                                 @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $sharedSplitCategory, 'bank-cat-chip--shared' => true])
                                 wire:click="openCategoryPicker(@js('all:'.$id))"
-                                data-tip="{{ $sharedSplitCategory ? ($sharedSplitGroupLabel.' · '.$sharedSplitLeafLabel) : 'Ustaw wspólną kategorię na wszystkich podpozycjach' }}"
+                                data-tip="{{ $sharedSplitCategory ? ($sharedSplitGroupLabel.' · '.$sharedSplitLeafLabel.($sharedSplitSource ? ' · '.$sharedSplitSource : '')) : 'Ustaw wspólną kategorię na wszystkich podpozycjach' }}"
                             >
                                 @if($sharedSplitCategory)
                                     <span class="bank-cat-chip__group">{{ $sharedSplitGroupLabel }}</span>
@@ -149,7 +158,7 @@
                                 @endif
                             </button>
                         @elseif($sharedSplitCategory)
-                            <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $sharedSplitGroupLabel }} · {{ $sharedSplitLeafLabel }}">
+                            <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $sharedSplitGroupLabel }} · {{ $sharedSplitLeafLabel }}{{ $sharedSplitSource ? ' · '.$sharedSplitSource : '' }}">
                                 <span class="bank-cat-chip__group">{{ $sharedSplitGroupLabel }}</span>
                                 <span class="bank-cat-chip__leaf">{{ $sharedSplitLeafLabel }}</span>
                             </span>
@@ -179,20 +188,29 @@
                             <span class="text-muted small">—</span>
                         @endif
 
-                        @if($canUpdate)
-                            <button
-                                type="button"
-                                class="bank-concern-line"
-                                wire:click="openConcernablePicker(@js((string) $id))"
-                                data-tip="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
-                            >
-                                Dotyczy: <span class="{{ $context ? '' : 'text-muted' }}">{{ $context ?: '…' }}</span>
-                            </button>
-                        @elseif($context)
-                            <div class="bank-concern-line bank-concern-line--readonly" data-tip="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
-                        @endif
+                        @include('livewire.partials.bank-concern-tags', [
+                            'owner' => $transaction,
+                            'pickerKey' => (string) $id,
+                            'canUpdate' => $canUpdate,
+                        ])
                     @endif
                 </div>
+
+                @if($isSplit)
+                    @include('livewire.partials.bank-mpk-cell', [
+                        'pickerKey' => 'all:'.$id,
+                        'label' => $sharedSplitMpk ?: $splitMpkHint,
+                        'empty' => 'Wspólne…',
+                        'tip' => $sharedSplitMpk ?: ($splitMpkHint ?: 'Ustaw wspólne MPK na wszystkich podpozycjach'),
+                        'canUpdate' => $canUpdate,
+                    ])
+                @else
+                    @include('livewire.partials.bank-mpk-cell', [
+                        'pickerKey' => (string) $id,
+                        'label' => $mpkLabel,
+                        'canUpdate' => $canUpdate,
+                    ])
+                @endif
 
                 <div class="bank-pnl-period">
                     @unless($isSplit)
@@ -221,16 +239,6 @@
                     </button>
                 </div>
             </div>
-        </div>
-    </td>
-
-    <td class="bank-zone bank-zone--mpk" data-zone="MPK">
-        <div class="bank-zone__fade" aria-hidden="true"></div>
-        <div class="bank-zone__body">
-            @include('livewire.partials.bank-mpk-cell', [
-                'mpkLabel' => $isSplit ? $sharedSplitMpk : $mpkLabel,
-                'mpkHint' => $isSplit ? $splitMpkHint : null,
-            ])
         </div>
     </td>
 
@@ -263,7 +271,7 @@
         x-show="!isSplitCollapsed({{ $id }})"
         x-cloak
     >
-        <td class="bank-zone bank-zone--foot" colspan="5">
+        <td class="bank-zone bank-zone--foot" colspan="{{ $canUpdate ? 5 : 4 }}">
             @include('livewire.partials.bank-split-foot')
         </td>
     </tr>

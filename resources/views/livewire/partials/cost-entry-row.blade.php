@@ -49,7 +49,7 @@
     </td>
 
     <td class="cr-dim cr-concern-cell">
-        @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
+        @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context, 'canUpdate' => $canUpdate])
     </td>
 
     <td class="text-end cr-dim">

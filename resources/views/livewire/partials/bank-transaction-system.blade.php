@@ -19,6 +19,9 @@
     $coveredByBatch = $isSplitDoc
         ? $sysLinks->contains('match_method', 'zx')
         : $batchLinks->isNotEmpty() && round($batchLinks->sum('amount'), 2) === (float) $transaction->amount;
+    $hasConfirmedCost = $sysLinks->contains(
+        fn ($l) => $l->status !== \App\Models\CostLink::STATUS_PROPOSED
+    );
 @endphp
 
 <div class="bank-ctx" wire:key="{{ $layout ?? 'table' }}-{{ $wireKey }}">
@@ -84,7 +87,7 @@
         </div>
     @endforeach
 
-    @if($canEdit && ! $coveredByBatch)
+    @if($canEdit && ! $coveredByBatch && ! $hasConfirmedCost)
         <button
             type="button"
             class="bank-ctx__add"

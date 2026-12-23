@@ -44,9 +44,9 @@
     </div>
 
     <div class="dt-card__row">
-        <span class="dt-card__label">Dotyczy</span>
+        <span class="dt-card__label">Tagi</span>
         <span class="dt-card__value">
-            @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
+            @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context, 'canUpdate' => $canUpdate])
         </span>
     </div>
 

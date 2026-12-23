@@ -22,6 +22,7 @@ class BankTransactionController extends Controller
             'bankAccount:id,name,iban,account_identification,currency',
             'import:id,original_filename,statement_number,imported_at,created_count,duplicate_count',
             'concernable',
+            'concerns.concernable',
             'mpkProject:id,name',
             'activeCostLinks.costEntry:id,mpk_type,mpk_id',
             'costLinks' => fn ($q) => $q->with([

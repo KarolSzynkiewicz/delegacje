@@ -39,7 +39,7 @@
             this.year = parseInt(this.current.slice(0, 4), 10);
         },
         monthName(v) {
-            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '')) return '—';
+            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '')) return '?';
             return this.months[parseInt(v.slice(5, 7), 10) - 1];
         },
         apply() {
@@ -58,8 +58,8 @@
         data-tip="Miesiąc rozliczeniowy"
         @disabled(! $canEdit)
     >
-        <span class="bank-cal__year" x-text="value ? value.slice(0, 4) : '—'">{{ $leafYear !== '' ? $leafYear : '—' }}</span>
-        <span class="bank-cal__month" x-text="monthName(value)">{{ $leafMonth !== '' ? $leafMonth : '—' }}</span>
+        <span class="bank-cal__year" x-text="value ? value.slice(0, 4) : '?'">{{ $leafYear !== '' ? $leafYear : '?' }}</span>
+        <span class="bank-cal__month" x-text="monthName(value)">{{ $leafMonth !== '' ? $leafMonth : '?' }}</span>
     </button>
 
     @if($canEdit)

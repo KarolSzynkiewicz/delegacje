@@ -1,13 +1,19 @@
 @php
-    $mpkLabel = $mpkLabel ?? null;
-    $mpkHint = $mpkHint ?? null;
+    $mpkText = $label ?: null;
+    $mpkEmpty = $empty ?? '…';
+    $mpkTip = $tip ?? ($mpkText ?: 'Ustaw MPK');
 @endphp
-<div class="bank-mpk-cell" @if($mpkLabel) data-tip="MPK: {{ $mpkLabel }}" @elseif($mpkHint) data-tip="{{ $mpkHint }}" @endif>
-    @if($mpkLabel)
-        <span class="bank-mpk-cell__value">{{ $mpkLabel }}</span>
-    @elseif($mpkHint)
-        <span class="bank-mpk-cell__hint">{{ $mpkHint }}</span>
+<div class="bank-pnl-mpk">
+    @if($canUpdate)
+        <button
+            type="button"
+            @class(['bank-mpk-chip', 'bank-mpk-chip--empty' => ! $mpkText])
+            wire:click="openMpkPicker(@js($pickerKey))"
+            data-tip="{{ $mpkTip }}"
+        ><span class="bank-mpk-chip__value">{{ $mpkText ?: $mpkEmpty }}</span></button>
+    @elseif($mpkText)
+        <span class="bank-mpk-chip bank-mpk-chip--readonly" data-tip="{{ $mpkTip }}"><span class="bank-mpk-chip__value">{{ $mpkText }}</span></span>
     @else
-        <span class="text-muted">—</span>
+        <span class="text-muted small">—</span>
     @endif
 </div>

@@ -8,8 +8,9 @@
     $leafLabel = $split->category
         ? \App\Support\CostTaxonomy::shortLabel($split->category)
         : null;
+    $catSource = $split->categorySourceLabel();
     $catTitle = $split->category
-        ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : ''))
+        ? trim($groupLabel.($leafLabel ? ' · '.$leafLabel : '').($catSource ? ' · '.$catSource : ''))
         : null;
     $context = $split->concernableLabel();
     $mpkLabel = $split->resolvedMpkLabel();
@@ -32,6 +33,9 @@
     x-show="!isSplitCollapsed({{ $transaction->id }})"
     x-cloak
 >
+    @if($canUpdate)
+        <td class="bank-select-cell" aria-hidden="true"></td>
+    @endif
     <td class="bank-zone bank-zone--bank" data-zone="Bank">
         <div class="bank-zone__fade" aria-hidden="true"></div>
         <div class="bank-zone__body">
@@ -70,14 +74,11 @@
                                 + Ustaw kategorię
                             @endif
                         </button>
-                        <button
-                            type="button"
-                            class="bank-concern-line"
-                            wire:click="openConcernablePicker(@js($pickerKey))"
-                            data-tip="{{ $context ? 'Dotyczy: '.$context : 'Ustaw, czego dotyczy' }}"
-                        >
-                            Dotyczy: <span class="{{ $context ? '' : 'text-muted' }}">{{ $context ?: '…' }}</span>
-                        </button>
+                        @include('livewire.partials.bank-concern-tags', [
+                            'owner' => $split,
+                            'pickerKey' => $pickerKey,
+                            'canUpdate' => $canUpdate,
+                        ])
                     @else
                         @if($split->category)
                             <span class="bank-cat-chip bank-cat-chip--readonly" data-tip="{{ $catTitle }}">
@@ -87,11 +88,19 @@
                         @else
                             <span class="text-muted small">—</span>
                         @endif
-                        @if($context)
-                            <div class="bank-concern-line bank-concern-line--readonly" data-tip="Dotyczy: {{ $context }}">Dotyczy: {{ $context }}</div>
-                        @endif
+                        @include('livewire.partials.bank-concern-tags', [
+                            'owner' => $split,
+                            'pickerKey' => $pickerKey,
+                            'canUpdate' => false,
+                        ])
                     @endif
                 </div>
+
+                @include('livewire.partials.bank-mpk-cell', [
+                    'pickerKey' => $pickerKey,
+                    'label' => $mpkLabel,
+                    'canUpdate' => $canUpdate,
+                ])
 
                 <div class="bank-pnl-period">
                     @include('livewire.partials.bank-period-card', [
@@ -103,13 +112,6 @@
                 </div>
                 <div class="bank-pnl-flag"></div>
             </div>
-        </div>
-    </td>
-
-    <td class="bank-zone bank-zone--mpk" data-zone="MPK">
-        <div class="bank-zone__fade" aria-hidden="true"></div>
-        <div class="bank-zone__body">
-            @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $mpkLabel])
         </div>
     </td>
 

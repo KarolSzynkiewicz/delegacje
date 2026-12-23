@@ -20,6 +20,11 @@
     wire:key="bank-tx-card-{{ $id }}"
 >
     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+        @if($canUpdate)
+            <div class="bank-select-cell bank-select-cell--card">
+                @include('livewire.partials.bank-transaction-select', ['layout' => 'card'])
+            </div>
+        @endif
         @include('livewire.partials.bank-operation-date')
         <div class="min-w-0 flex-grow-1">
             @if($canUpdate)
@@ -80,6 +85,10 @@
                         <span class="cr-cat-trigger__group">Wspólna</span>
                         <span class="cr-cat-trigger__sub">Kategoria dla wszystkich…</span>
                     </button>
+                    <button type="button" class="cr-cat-trigger" wire:click="openMpkPicker(@js('all:'.$id))">
+                        <span class="cr-cat-trigger__group">MPK</span>
+                        <span class="cr-cat-trigger__sub">Dla wszystkich…</span>
+                    </button>
                 @endif
                 <button
                     type="button"
@@ -98,20 +107,26 @@
                         <span class="cr-cat-trigger__group">{{ $transaction->category ? $groupLabel : 'Kategoria' }}</span>
                         <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
                     </button>
-                    <button type="button" class="cr-cat-trigger" wire:click="openConcernablePicker(@js((string) $id))">
-                        @if($context)
-                            <span class="cr-cat-trigger__group">{{ $concernableTypeOptions[$transaction->concernable_type] ?? 'Dotyczy' }}</span>
-                            <span class="cr-cat-trigger__sub">{{ $context }}</span>
-                        @else
-                            <span class="cr-cat-trigger__sub text-muted">Dotyczy…</span>
-                        @endif
-                    </button>
+                    @include('livewire.partials.bank-concern-tags', [
+                        'owner' => $transaction,
+                        'pickerKey' => (string) $id,
+                        'canUpdate' => $canUpdate,
+                    ])
                 @else
                     <div class="small text-muted">
                         {{ $transaction->category ? $transaction->category_label : 'Bez kategorii' }}
-                        @if($context) · {{ $context }}@endif
                     </div>
+                    @include('livewire.partials.bank-concern-tags', [
+                        'owner' => $transaction,
+                        'pickerKey' => (string) $id,
+                        'canUpdate' => false,
+                    ])
                 @endif
+                @include('livewire.partials.bank-mpk-cell', [
+                    'pickerKey' => (string) $id,
+                    'label' => $mpkLabel,
+                    'canUpdate' => $canUpdate,
+                ])
                 @include('livewire.partials.bank-period-card', [
                     'model' => "rows.{$id}.period",
                     'value' => $rows[$id]['period'] ?? $transaction->periodKey(),
@@ -140,13 +155,6 @@
             </div>
         @endif
     </div>
-
-    @unless($isSplit)
-        <div class="bank-mpk-band mb-2">
-            <div class="bank-pnl-band__label bank-pnl-band__label--mpk">MPK</div>
-            @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $mpkLabel])
-        </div>
-    @endunless
 
     <div class="mb-2">
         <div class="bank-pnl-band__label bank-pnl-band__label--docs">Faktury</div>
@@ -180,29 +188,31 @@
                                 <span class="cr-cat-trigger__group">{{ $split->category ? $splitGroupLabel : 'Kategoria' }}</span>
                                 <span class="cr-cat-trigger__sub">{{ $splitSub }}</span>
                             </button>
-                            <button type="button" class="cr-cat-trigger" wire:click="openConcernablePicker(@js($pickerKey))">
-                                @if($splitContext)
-                                    <span class="cr-cat-trigger__group">{{ $concernableTypeOptions[$split->concernable_type] ?? 'Dotyczy' }}</span>
-                                    <span class="cr-cat-trigger__sub">{{ $splitContext }}</span>
-                                @else
-                                    <span class="cr-cat-trigger__sub text-muted">Dotyczy…</span>
-                                @endif
-                            </button>
+                            @include('livewire.partials.bank-concern-tags', [
+                                'owner' => $split,
+                                'pickerKey' => $pickerKey,
+                                'canUpdate' => $canUpdate,
+                            ])
                         @else
                             <div class="small text-muted">
                                 {{ $split->category ? $split->category_label : 'Bez kategorii' }}
-                                @if($splitContext) · {{ $splitContext }}@endif
                             </div>
+                            @include('livewire.partials.bank-concern-tags', [
+                                'owner' => $split,
+                                'pickerKey' => $pickerKey,
+                                'canUpdate' => false,
+                            ])
                         @endif
+                        @include('livewire.partials.bank-mpk-cell', [
+                            'pickerKey' => $pickerKey,
+                            'label' => $splitMpk,
+                            'canUpdate' => $canUpdate,
+                        ])
                         @include('livewire.partials.bank-period-card', [
                             'model' => "splitRows.{$sid}.period",
                             'value' => $splitRows[$sid]['period'] ?? $split->periodKey(),
                             'canUpdate' => $canUpdate,
                         ])
-                    </div>
-                    <div class="bank-mpk-band mb-2">
-                        <div class="bank-pnl-band__label bank-pnl-band__label--mpk">MPK</div>
-                        @include('livewire.partials.bank-mpk-cell', ['mpkLabel' => $splitMpk])
                     </div>
                     <div class="mb-2">
                         <div class="bank-pnl-band__label bank-pnl-band__label--sys">Kontekst</div>

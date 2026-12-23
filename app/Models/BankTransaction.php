@@ -55,6 +55,7 @@ class BankTransaction extends Model
         'concernable_id',
         'mpk_type',
         'mpk_id',
+        'mpk_manual',
         'classification_manual',
         'invoice_path',
         'invoice_original_name',
@@ -69,6 +70,7 @@ class BankTransaction extends Model
         'amount' => 'decimal:2',
         'financially_irrelevant' => 'boolean',
         'classification_manual' => 'boolean',
+        'mpk_manual' => 'boolean',
         'period_year' => 'integer',
         'period_month' => 'integer',
         'mpk_id' => 'integer',
@@ -136,6 +138,21 @@ class BankTransaction extends Model
     public function concernable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function concerns(): HasMany
+    {
+        return $this->hasMany(BankTransactionConcern::class)
+            ->whereNull('bank_transaction_split_id')
+            ->orderBy('id');
+    }
+
+    /**
+     * @return list<array{type: ?string, id: ?int, label: string, url: ?string}>
+     */
+    public function concernItems(): array
+    {
+        return \App\Support\ConcernTags::itemsFor($this);
     }
 
     /**
@@ -220,9 +237,18 @@ class BankTransaction extends Model
         }
 
         DB::transaction(function () use ($normalized) {
+            $sync = app(\App\Services\BankConcernSync::class);
+            $parentPairs = $sync->pairs($this);
             $existing = $this->splits()->orderBy('position')->orderBy('id')->get();
             $parentInvoicePath = $this->invoice_path;
             $parentInvoiceName = $this->invoice_original_name;
+            $parentMpk = ($this->mpk_manual && $this->mpk_type)
+                ? [
+                    'mpk_type' => $this->mpk_type,
+                    'mpk_id' => $this->mpk_id,
+                    'mpk_manual' => true,
+                ]
+                : null;
 
             // Zachowaj dokumenty dzieci po pozycji (FK cost_links → nullOnDelete).
             $docsByPosition = $existing->mapWithKeys(fn (BankTransactionSplit $s) => [
@@ -242,7 +268,16 @@ class BankTransaction extends Model
                     'invoice_original_name' => null,
                 ]);
                 $split = $this->splits()->create(array_merge($row, $docs));
-                CostMpk::refresh($split);
+                if ($pos === 0 && $parentPairs !== []) {
+                    $sync->sync($split, $parentPairs);
+                } else {
+                    $sync->seedFromPrimary($split);
+                }
+                if ($parentMpk) {
+                    $split->forceFill($parentMpk)->saveQuietly();
+                } else {
+                    CostMpk::refresh($split);
+                }
                 $created->push($split);
             }
 
@@ -268,8 +303,10 @@ class BankTransaction extends Model
                 'concernable_id' => null,
                 'mpk_type' => null,
                 'mpk_id' => null,
+                'mpk_manual' => false,
                 'classification_manual' => true,
             ])->save();
+            $sync->clear($this);
         });
     }
 
@@ -392,6 +429,8 @@ class BankTransaction extends Model
     {
         DB::transaction(function () {
             $first = $this->splits()->orderBy('position')->orderBy('id')->first();
+            $sync = app(\App\Services\BankConcernSync::class);
+            $firstPairs = $first ? $sync->pairs($first) : [];
             $invoicePath = $first?->invoice_path;
             $invoiceName = $first?->invoice_original_name;
 
@@ -427,6 +466,9 @@ class BankTransaction extends Model
                 $fill['invoice_original_name'] = $invoiceName;
             }
             $this->forceFill($fill)->save();
+            if ($firstPairs !== []) {
+                $sync->sync($this, $firstPairs);
+            }
         });
     }
 
@@ -456,18 +498,12 @@ class BankTransaction extends Model
 
     public function concernableLabel(): ?string
     {
-        if (! $this->concernable) {
-            return null;
+        $items = $this->concernItems();
+        if ($items !== []) {
+            return collect($items)->pluck('label')->implode(' · ');
         }
 
-        return match (true) {
-            $this->concernable instanceof Project => $this->concernable->name,
-            $this->concernable instanceof Vehicle => $this->concernable->registration_number,
-            $this->concernable instanceof Employee => $this->concernable->full_name,
-            $this->concernable instanceof Accommodation => $this->concernable->name ?? ('Mieszkanie #'.$this->concernable->id),
-            $this->concernable instanceof LogisticsEvent => $this->concernable->concernableLabel(),
-            default => class_basename($this->concernable).' #'.$this->concernable->getKey(),
-        };
+        return \App\Support\ConcernTags::label($this->concernable);
     }
 
     public function concernableUrl(): ?string
@@ -477,14 +513,7 @@ class BankTransaction extends Model
             return null;
         }
 
-        return match (true) {
-            $target instanceof Project => route('projects.show', $target),
-            $target instanceof Vehicle => route('vehicles.show', $target),
-            $target instanceof Employee => route('employees.show', $target),
-            $target instanceof Accommodation => route('accommodations.show', $target),
-            $target instanceof LogisticsEvent => $target->showUrl(),
-            default => null,
-        };
+        return \App\Support\ConcernTags::url($target);
     }
 
     public function hasInvoice(): bool
@@ -530,13 +559,38 @@ class BankTransaction extends Model
     }
 
     /**
+     * Skąd wzięła się bieżąca kategoria P&L — na hover w UI.
+     * Ręczny wybór zawsze wygrywa (classification_manual); inaczej to dziedziczenie z kosztu.
+     */
+    public function categorySourceLabel(): ?string
+    {
+        if (! $this->category) {
+            return null;
+        }
+
+        if ($this->classification_manual) {
+            return 'Kategoria ustawiona ręcznie';
+        }
+
+        $link = $this->activeCostLinks
+            ->whereNotNull('cost_entry_id')
+            ->where('status', CostLink::STATUS_CONFIRMED)
+            ->first();
+        $sourceName = $link?->costEntry?->name;
+
+        return $sourceName
+            ? 'Kategoria odziedziczona z kosztu: '.$sourceName
+            : 'Kategoria odziedziczona z powiązanego kosztu';
+    }
+
+    /**
      * Uzupełnia puste pola klasyfikacji z CostEntry (nie nadpisuje ręcznych).
      */
     public function absorbClassificationFrom(CostEntry $entry): void
     {
         $updates = [];
 
-        if ($entry->mpk_type) {
+        if (! $this->mpk_manual && $entry->mpk_type) {
             $updates['mpk_type'] = $entry->mpk_type;
             $updates['mpk_id'] = $entry->mpk_id;
         }
@@ -544,6 +598,11 @@ class BankTransaction extends Model
         if ($this->classification_manual) {
             if ($updates !== []) {
                 $this->forceFill($updates)->saveQuietly();
+            }
+            $sync = app(\App\Services\BankConcernSync::class);
+            $sync->seedFromPrimary($this);
+            if ($sync->pairs($this) === []) {
+                $sync->copyFromCost($this, $entry);
             }
 
             return;
@@ -554,11 +613,6 @@ class BankTransaction extends Model
             if ($cat) {
                 $updates['category'] = $cat;
             }
-        }
-
-        if (! $this->concernable_type && $entry->concernable_type && $entry->concernable_id) {
-            $updates['concernable_type'] = $entry->concernable_type;
-            $updates['concernable_id'] = $entry->concernable_id;
         }
 
         if (! $this->financially_irrelevant && $entry->financially_irrelevant) {
@@ -572,6 +626,11 @@ class BankTransaction extends Model
 
         if ($updates !== []) {
             $this->forceFill($updates)->saveQuietly();
+        }
+
+        $sync = app(\App\Services\BankConcernSync::class);
+        if ($sync->pairs($this) === []) {
+            $sync->copyFromCost($this, $entry);
         }
     }
 

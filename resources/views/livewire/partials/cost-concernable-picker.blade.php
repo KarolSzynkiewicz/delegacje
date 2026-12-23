@@ -1,15 +1,5 @@
 @php
-    $selectedId = null;
-    $selectedType = $concernablePickerType;
-    if ($concernablePickerFor === 'draft') {
-        $selectedId = $draft['concernable_id'] !== '' ? (int) $draft['concernable_id'] : null;
-        $selectedType = $draft['concernable_type'] !== '' ? $draft['concernable_type'] : $concernablePickerType;
-    } elseif (is_string($concernablePickerFor) && ctype_digit($concernablePickerFor)) {
-        $entry = $entries->getCollection()->firstWhere('id', (int) $concernablePickerFor)
-            ?? \App\Models\CostEntry::query()->find((int) $concernablePickerFor);
-        $selectedId = $entry?->concernable_id ? (int) $entry->concernable_id : null;
-        $selectedType = $entry?->concernable_type ?: $concernablePickerType;
-    }
+    $selectedKeys = $pickerSelectedConcernKeys ?? [];
 @endphp
 
 @if($concernablePickerFor !== null)
@@ -34,8 +24,8 @@
                             <i class="bi bi-bullseye"></i>
                         </span>
                         <div>
-                            <h6 class="mb-0">Dotyczy</h6>
-                            <div class="cr-cat-picker-head__hint">Wybierz obiekt rozliczeniowy albo wyczyść powiązanie</div>
+                            <h6 class="mb-0">Tagi</h6>
+                            <div class="cr-cat-picker-head__hint">Można zaznaczyć kilka obiektów</div>
                         </div>
                     </div>
                     <button
@@ -73,7 +63,7 @@
                         @forelse($concernableOptions as $option)
                             <button
                                 type="button"
-                                class="cr-cat-picker-leaf {{ $selectedId === $option['id'] && $selectedType === $concernablePickerType ? 'cr-cat-picker-leaf--on' : '' }}"
+                                class="cr-cat-picker-leaf {{ in_array($concernablePickerType.':'.$option['id'], $selectedKeys, true) ? 'cr-cat-picker-leaf--on' : '' }}"
                                 wire:click="pickConcernable({{ $option['id'] }})"
                             >
                                 {{ $option['label'] }}
@@ -85,10 +75,10 @@
 
                     <div class="d-flex justify-content-between align-items-center gap-2 mt-3 pt-2 border-top border-secondary border-opacity-25">
                         <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="clearConcernable">
-                            Wyczyść „dotyczy”
+                            Wyczyść tagi
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="closeConcernablePicker">
-                            Anuluj
+                            Gotowe
                         </button>
                     </div>
                 </div>

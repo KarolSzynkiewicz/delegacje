@@ -121,7 +121,7 @@ class BankTransactionClassificationTest extends TestCase
             ->call('pickCategory', 'transport.fuel')
             ->call('openConcernablePicker', (string) $tx->id)
             ->assertSet('concernablePickerFor', (string) $tx->id)
-            ->assertSee('Dotyczy')
+            ->assertSee('Tagi')
             ->assertSee('Enter = w bazie')
             ->call('closeConcernablePicker')
             ->assertSet('concernablePickerFor', null)
@@ -149,6 +149,38 @@ class BankTransactionClassificationTest extends TestCase
         $tx->refresh();
         $this->assertSame('Paliwo na budowę', $tx->title);
         $this->assertSame('Paliwo ORLE', $tx->information);
+    }
+
+    public function test_category_picked_on_one_selected_row_applies_to_all_selected(): void
+    {
+        $admin = $this->admin();
+        $company = Company::create(['name' => 'Bulk Co', 'nip' => '5265877635']);
+        $first = $this->debit($company, 40, '2026-11-14', 'Paliwo A');
+        $second = $this->debitOn($first, 55, '2026-11-15', 'Paliwo B');
+        $other = $this->debitOn($first, 70, '2026-11-16', 'Paliwo C');
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class)
+            ->set('period', '2026-11')
+            ->assertSee('Zaznacz wszystkie operacje na stronie')
+            ->set('selectedIds', [(string) $first->id, (string) $second->id])
+            ->call('openCategoryPicker', (string) $first->id)
+            ->call('pickCategory', 'transport.fuel');
+
+        $this->assertSame('transport.fuel', $first->fresh()->category);
+        $this->assertSame('transport.fuel', $second->fresh()->category);
+        $this->assertNull($other->fresh()->category);
+
+        Livewire::actingAs($admin)
+            ->test(BankTransactionsTable::class)
+            ->set('period', '2026-11')
+            ->set('selectedIds', [(string) $first->id, (string) $second->id])
+            ->call('openCategoryPicker', (string) $other->id)
+            ->call('pickCategory', 'fleet.repair');
+
+        $this->assertSame('fleet.repair', $other->fresh()->category);
+        $this->assertSame('transport.fuel', $first->fresh()->category);
+        $this->assertSame('transport.fuel', $second->fresh()->category);
     }
 
     public function test_bank_transactions_index_is_full_width(): void
@@ -182,12 +214,26 @@ class BankTransactionClassificationTest extends TestCase
             'currency' => 'PLN',
         ]);
 
+        return $this->debitOn(
+            BankTransaction::make([
+                'company_id' => $company->id,
+                'bank_account_id' => $account->id,
+                'bank_statement_import_id' => $import->id,
+            ]),
+            $amount,
+            $date,
+            $info,
+        );
+    }
+
+    private function debitOn(BankTransaction $source, float $amount, string $date, string $info): BankTransaction
+    {
         $carbon = \Carbon\Carbon::parse($date);
 
         return BankTransaction::create([
-            'company_id' => $company->id,
-            'bank_account_id' => $account->id,
-            'bank_statement_import_id' => $import->id,
+            'company_id' => $source->company_id,
+            'bank_account_id' => $source->bank_account_id,
+            'bank_statement_import_id' => $source->bank_statement_import_id,
             'value_date' => $date,
             'entry_date' => $date,
             'debit_credit' => 'D',

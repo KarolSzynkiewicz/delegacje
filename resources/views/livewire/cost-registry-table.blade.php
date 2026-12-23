@@ -220,7 +220,7 @@
                 <th class="cr-zz-head" data-tip="Kod do tytułu przelewu bankowego">Kod</th>
                 <x-livewire.sortable-header field="name" :sortField="$sortField" :sortDirection="$sortDirection">Nazwa</x-livewire.sortable-header>
                 <x-livewire.sortable-header field="category" class="cr-category-head" :sortField="$sortField" :sortDirection="$sortDirection">Kategoria</x-livewire.sortable-header>
-                <th class="text-start">Dotyczy</th>
+                <th class="text-start">Tagi</th>
                 <th class="text-end cr-amount-head">Kwota / data</th>
                 <th class="cr-ksef-head">KSeF</th>
                 <th class="cr-bank-head">Bank</th>
@@ -610,6 +610,21 @@
         .cr-cat-picker-leaf--on {
             border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.16);
             box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.2) inset;
+        }
+        .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; max-width: 100%; }
+        .concern-tag {
+            display: inline-flex; align-items: center; gap: .12rem;
+            max-width: 100%; padding: .08rem .38rem; border-radius: 999px;
+            font-size: .72rem; line-height: 1.2; color: #fde68a;
+            background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
+        }
+        .concern-tag__link { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11rem; }
+        .concern-tag__x {
+            border: 0; background: transparent; color: #fcd34d; padding: 0; line-height: 1;
+            font-size: .82rem; cursor: pointer;
+        }
+        .concern-tag--add {
+            cursor: pointer; color: #fbbf24; background: transparent; border-style: dashed;
         }
         @media (max-width: 767.98px) {
             .cr-cat-picker-backdrop { align-items: flex-end; padding: 0; }

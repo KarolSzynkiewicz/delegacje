@@ -472,16 +472,16 @@ class CostMatchingService
             if (! $split->category && $leaf) {
                 $updates['category'] = $leaf;
             }
-            if (! $split->concernable_type && $entry->concernable_type && $entry->concernable_id) {
-                $updates['concernable_type'] = $entry->concernable_type;
-                $updates['concernable_id'] = $entry->concernable_id;
-            }
-            if ($entry->mpk_type) {
+            if (! $split->mpk_manual && $entry->mpk_type) {
                 $updates['mpk_type'] = $entry->mpk_type;
                 $updates['mpk_id'] = $entry->mpk_id;
             }
             if ($updates !== []) {
                 $split->forceFill($updates)->save();
+            }
+            $sync = app(\App\Services\BankConcernSync::class);
+            if ($sync->pairs($split) === []) {
+                $sync->copyFromCost($split, $entry);
             }
 
             return;

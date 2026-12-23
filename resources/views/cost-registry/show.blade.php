@@ -48,7 +48,7 @@
                     <x-ui.detail-item label="Okres:">{{ $entry->period_label }}</x-ui.detail-item>
                     <x-ui.detail-item label="Data:">{{ $entry->sourceDate()?->format('Y-m-d') ?? '—' }}</x-ui.detail-item>
                     <x-ui.detail-item label="Spółka:">{{ $entry->company?->name ?? '—' }}</x-ui.detail-item>
-                    <x-ui.detail-item label="Dotyczy:">
+                    <x-ui.detail-item label="Tagi:">
                         @include('livewire.partials.cost-entry-concerns', ['entry' => $entry, 'context' => $context])
                     </x-ui.detail-item>
                     @if($entry->mpkLabel())
@@ -99,4 +99,14 @@
             </x-ui.card>
         </div>
     </div>
+    <style>
+        .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; }
+        .concern-tag {
+            display: inline-flex; align-items: center; gap: .12rem;
+            padding: .12rem .45rem; border-radius: 999px;
+            font-size: .78rem; line-height: 1.2; color: #fde68a;
+            background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
+        }
+        .concern-tag__link { color: inherit; text-decoration: none; }
+    </style>
 </x-app-layout>

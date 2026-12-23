@@ -2,13 +2,10 @@
 
 namespace App\Livewire;
 
-use App\Models\Accommodation;
 use App\Models\BankTransaction;
 use App\Models\CostEntry;
-use App\Models\Employee;
-use App\Models\LogisticsEvent;
+use App\Models\Department;
 use App\Models\Project;
-use App\Models\Vehicle;
 use App\Support\CostMpk;
 use App\Support\CostTaxonomy;
 use Illuminate\Support\Collection;
@@ -36,6 +33,12 @@ class BankTransactionClassification extends Component
 
     public string $concernableSearch = '';
 
+    public bool $mpkPickerOpen = false;
+
+    public string $mpkPickerType = 'company';
+
+    public string $mpkSearch = '';
+
     public $invoiceUpload = null;
 
     public function mount(BankTransaction $transaction, bool $compact = false): void
@@ -53,6 +56,7 @@ class BankTransactionClassification extends Component
     {
         $this->assertCanUpdate();
         $this->concernablePickerOpen = false;
+        $this->mpkPickerOpen = false;
         $this->categoryPickerOpen = true;
     }
 
@@ -92,9 +96,11 @@ class BankTransactionClassification extends Component
     {
         $this->assertCanUpdate();
         $this->categoryPickerOpen = false;
+        $this->mpkPickerOpen = false;
         $tx = $this->transaction();
-        $this->concernablePickerType = array_key_exists((string) $tx->concernable_type, CostEntry::concernableTypeOptions())
-            ? (string) $tx->concernable_type
+        $first = $tx->concernItems()[0]['type'] ?? $tx->concernable_type;
+        $this->concernablePickerType = array_key_exists((string) $first, CostEntry::concernableTypeOptions())
+            ? (string) $first
             : 'project';
         $this->concernableSearch = '';
         $this->concernablePickerOpen = true;
@@ -117,17 +123,30 @@ class BankTransactionClassification extends Component
     {
         $this->assertCanUpdate();
         $type = $this->concernablePickerType;
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
         $class = $this->concernableModelClass($type);
         abort_unless($class::query()->whereKey($id)->exists(), 404);
 
         $tx = $this->transaction();
-        $tx->update([
-            'concernable_type' => $type,
-            'concernable_id' => $id,
-            'classification_manual' => true,
-        ]);
-        CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
-        $this->closeConcernablePicker();
+        app(\App\Services\BankConcernSync::class)->toggle($tx, $type, $id);
+        $tx->forceFill(['classification_manual' => true])->saveQuietly();
+        CostMpk::refresh($tx->fresh(['concerns', 'activeCostLinks.costEntry']));
+        $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
+    }
+
+    public function removeConcernTag(string $type, int $id): void
+    {
+        $this->assertCanUpdate();
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        $tx = $this->transaction();
+        $sync = app(\App\Services\BankConcernSync::class);
+        $pairs = array_values(array_filter(
+            $sync->pairs($tx),
+            fn (array $pair) => ! ($pair[0] === $type && $pair[1] === $id)
+        ));
+        $sync->sync($tx, $pairs);
+        $tx->forceFill(['classification_manual' => true])->saveQuietly();
+        CostMpk::refresh($tx->fresh(['concerns', 'activeCostLinks.costEntry']));
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
     }
 
@@ -135,14 +154,78 @@ class BankTransactionClassification extends Component
     {
         $this->assertCanUpdate();
         $tx = $this->transaction();
+        app(\App\Services\BankConcernSync::class)->clear($tx);
+        $tx->forceFill(['classification_manual' => true])->saveQuietly();
+        CostMpk::refresh($tx->fresh(['concerns', 'activeCostLinks.costEntry']));
+        $this->closeConcernablePicker();
+        $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
+    }
+
+    public function openMpkPicker(): void
+    {
+        $this->assertCanUpdate();
+        $this->categoryPickerOpen = false;
+        $this->concernablePickerOpen = false;
+        $tx = $this->transaction();
+        $this->mpkPickerType = array_key_exists((string) $tx->mpk_type, CostEntry::mpkTypeOptions())
+            ? (string) $tx->mpk_type
+            : CostEntry::MPK_COMPANY;
+        $this->mpkSearch = '';
+        $this->mpkPickerOpen = true;
+    }
+
+    public function closeMpkPicker(): void
+    {
+        $this->mpkPickerOpen = false;
+        $this->mpkSearch = '';
+    }
+
+    public function setMpkPickerType(string $type): void
+    {
+        abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
+        $this->mpkPickerType = $type;
+        $this->mpkSearch = '';
+    }
+
+    public function pickMpk(?int $id = null): void
+    {
+        $this->assertCanUpdate();
+        $type = $this->mpkPickerType;
+        abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
+
+        $mpkId = null;
+        if ($type === CostEntry::MPK_PROJECT) {
+            abort_unless($id !== null && Project::query()->whereKey($id)->exists(), 404);
+            $mpkId = $id;
+        } elseif ($type === CostEntry::MPK_DEPARTMENT) {
+            abort_unless($id !== null && Department::query()->whereKey($id)->exists(), 404);
+            $mpkId = $id;
+        }
+
+        $tx = $this->transaction();
         $tx->update([
-            'concernable_type' => null,
-            'concernable_id' => null,
+            'mpk_type' => $type,
+            'mpk_id' => $mpkId,
+            'mpk_manual' => true,
+            'classification_manual' => true,
+        ]);
+        $this->closeMpkPicker();
+        $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'mpk');
+    }
+
+    public function clearMpk(): void
+    {
+        $this->assertCanUpdate();
+        $tx = $this->transaction();
+        $tx->update([
+            'mpk_type' => null,
+            'mpk_id' => null,
+            'mpk_manual' => false,
             'classification_manual' => true,
         ]);
         CostMpk::refresh($tx->fresh(['activeCostLinks.costEntry']));
-        $this->closeConcernablePicker();
-        $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'concernable');
+        $this->closeMpkPicker();
+        $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'mpk');
     }
 
     public function toggleIrrelevant(): void
@@ -180,13 +263,18 @@ class BankTransactionClassification extends Component
 
     public function render()
     {
-        $tx = $this->transaction()->loadMissing(['concernable', 'mpkProject', 'activeCostLinks.costEntry']);
+        $tx = $this->transaction()->loadMissing(['concernable', 'concerns.concernable', 'mpkProject', 'activeCostLinks.costEntry.concerns.concernable']);
 
         return view('livewire.bank-transaction-classification', [
             'transaction' => $tx,
             'categoryGroupOptions' => CostTaxonomy::groups(),
             'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
             'concernableOptions' => $this->concernableOptions(),
+            'pickerSelectedConcernKeys' => collect(app(\App\Services\BankConcernSync::class)->pairs($tx))
+                ->map(fn (array $pair) => $pair[0].':'.$pair[1])
+                ->all(),
+            'mpkTypeOptions' => CostEntry::mpkTypeOptions(),
+            'mpkOptions' => $this->mpkOptions(),
         ]);
     }
 
@@ -200,14 +288,7 @@ class BankTransactionClassification extends Component
      */
     private function concernableModelClass(string $type): string
     {
-        return match ($type) {
-            'project' => Project::class,
-            'employee' => Employee::class,
-            'vehicle' => Vehicle::class,
-            'accommodation' => Accommodation::class,
-            'logistics_event' => LogisticsEvent::class,
-            default => throw new \InvalidArgumentException('Unknown concernable type'),
-        };
+        return \App\Support\ConcernTags::modelClass($type);
     }
 
     /**
@@ -219,59 +300,40 @@ class BankTransactionClassification extends Component
             return collect();
         }
 
-        $term = trim($this->concernableSearch);
-        $type = $this->concernablePickerType;
+        return \App\Support\ConcernTags::options($this->concernablePickerType, trim($this->concernableSearch), 25);
+    }
 
-        return match ($type) {
-            'project' => Project::query()
+    /**
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    protected function mpkOptions(): Collection
+    {
+        if (! $this->mpkPickerOpen) {
+            return collect();
+        }
+
+        $term = trim($this->mpkSearch);
+
+        if ($this->mpkPickerType === CostEntry::MPK_COMPANY) {
+            return collect([['id' => 0, 'label' => 'Cała firma']]);
+        }
+
+        if ($this->mpkPickerType === CostEntry::MPK_DEPARTMENT) {
+            return Department::query()
                 ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+                ->orderBy('sort_order')
                 ->orderBy('name')
                 ->limit(25)
                 ->get(['id', 'name'])
-                ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->name]),
-            'employee' => Employee::query()
-                ->when($term !== '', function ($q) use ($term) {
-                    $q->where(function ($inner) use ($term) {
-                        $inner->where('first_name', 'like', '%'.$term.'%')
-                            ->orWhere('last_name', 'like', '%'.$term.'%')
-                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", ['%'.$term.'%']);
-                    });
-                })
-                ->orderBy('last_name')
-                ->orderBy('first_name')
-                ->limit(25)
-                ->get(['id', 'first_name', 'last_name'])
-                ->map(fn (Employee $e) => ['id' => $e->id, 'label' => $e->full_name]),
-            'vehicle' => Vehicle::query()
-                ->when($term !== '', fn ($q) => $q->where('registration_number', 'like', '%'.$term.'%'))
-                ->orderBy('registration_number')
-                ->limit(25)
-                ->get(['id', 'registration_number'])
-                ->map(fn (Vehicle $v) => ['id' => $v->id, 'label' => $v->registration_number]),
-            'accommodation' => Accommodation::query()
-                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-                ->orderBy('name')
-                ->limit(25)
-                ->get(['id', 'name'])
-                ->map(fn (Accommodation $a) => ['id' => $a->id, 'label' => $a->name ?: ('Mieszkanie #'.$a->id)]),
-            'logistics_event' => LogisticsEvent::query()
-                ->when($term !== '', function ($q) use ($term) {
-                    if (ctype_digit($term)) {
-                        $q->where('id', (int) $term);
-                    } else {
-                        $q->where('notes', 'like', '%'.$term.'%');
-                    }
-                })
-                ->latest('event_date')
-                ->limit(25)
-                ->get(['id', 'event_date', 'type'])
-                ->map(fn (LogisticsEvent $e) => [
-                    'id' => $e->id,
-                    'label' => 'Wyjazd #'.$e->id
-                        .($e->event_date ? ' · '.$e->event_date->format('Y-m-d') : ''),
-                ]),
-            default => collect(),
-        };
+                ->map(fn (Department $d) => ['id' => $d->id, 'label' => $d->name]);
+        }
+
+        return Project::query()
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(25)
+            ->get(['id', 'name'])
+            ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->name]);
     }
 
     private function assertCanUpdate(): void

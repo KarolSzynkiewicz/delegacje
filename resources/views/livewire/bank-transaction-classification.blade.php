@@ -39,26 +39,25 @@
             </div>
         </div>
         <div>
-            <div class="bank-field-label">Dotyczy</div>
+            <div class="bank-field-label">Tagi</div>
             <div class="bank-tx-class__value">
-                @if($transaction->concernableLabel())
-                    @if($transaction->concernableUrl())
-                        <a href="{{ $transaction->concernableUrl() }}">{{ $transaction->concernableLabel() }}</a>
-                    @else
-                        <span>{{ $transaction->concernableLabel() }}</span>
-                    @endif
-                @else
-                    <span class="bank-tx-muted">—</span>
-                @endif
-                @if($canUpdate)
-                    <button type="button" class="bank-tx-action" wire:click="openConcernablePicker">Wybierz</button>
-                @endif
+                @include('livewire.partials.concern-tags', [
+                    'items' => $transaction->concernItems(),
+                    'canEdit' => $canUpdate,
+                    'pickerFor' => $canUpdate ? 'detail' : null,
+                    'removeKind' => $canUpdate ? 'class' : null,
+                    'openPicker' => 'openConcernablePickerDetail',
+                    'emptyLabel' => '+ tag',
+                ])
             </div>
         </div>
         <div>
             <div class="bank-field-label">MPK</div>
             <div class="bank-tx-class__value">
                 <span>{{ $transaction->resolvedMpkLabel() ?: '—' }}</span>
+                @if($canUpdate)
+                    <button type="button" class="bank-tx-action" wire:click="openMpkPicker">Wybierz</button>
+                @endif
             </div>
         </div>
     </div>
@@ -140,13 +139,13 @@
             x-data
             x-on:keydown.escape.window="$wire.closeConcernablePicker()"
         >
-            <div class="cr-cat-picker-panel cr-concern-panel" role="dialog" aria-modal="true" aria-label="Dotyczy" @click.stop>
+            <div class="cr-cat-picker-panel cr-concern-panel" role="dialog" aria-modal="true" aria-label="Tagi" @click.stop>
                 <div class="cr-cat-picker-head">
                     <div class="cr-cat-picker-head__title">
                         <span class="cr-cat-picker-head__icon" aria-hidden="true"><i class="bi bi-bullseye"></i></span>
                         <div>
-                            <h6 class="mb-0">Dotyczy</h6>
-                            <div class="cr-cat-picker-head__hint">Obiekt rozliczeniowy przelewu</div>
+                            <h6 class="mb-0">Tagi</h6>
+                            <div class="cr-cat-picker-head__hint">Można zaznaczyć kilka obiektów</div>
                         </div>
                     </div>
                     <button type="button" class="btn-close btn-close-white flex-shrink-0 mt-1" aria-label="Zamknij" wire:click="closeConcernablePicker"></button>
@@ -172,7 +171,7 @@
                         @forelse($concernableOptions as $option)
                             <button
                                 type="button"
-                                class="cr-cat-picker-leaf {{ (int) $transaction->concernable_id === $option['id'] && $transaction->concernable_type === $concernablePickerType ? 'cr-cat-picker-leaf--on' : '' }}"
+                                class="cr-cat-picker-leaf {{ in_array($concernablePickerType.':'.$option['id'], $pickerSelectedConcernKeys ?? [], true) ? 'cr-cat-picker-leaf--on' : '' }}"
                                 wire:click="pickConcernable({{ $option['id'] }})"
                             >{{ $option['label'] }}</button>
                         @empty
@@ -180,7 +179,67 @@
                         @endforelse
                     </div>
                     <div class="mt-3">
-                        <button type="button" class="bank-tx-action" wire:click="clearConcernable">Wyczyść powiązanie</button>
+                        <button type="button" class="bank-tx-action" wire:click="clearConcernable">Wyczyść tagi</button>
+                        <button type="button" class="bank-tx-action" wire:click="closeConcernablePicker">Gotowe</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endteleport
+@endif
+
+@if($mpkPickerOpen)
+    @teleport('body')
+        <div
+            class="cr-cat-picker-backdrop"
+            wire:key="bank-mpk-picker-{{ $transaction->id }}-{{ $mpkPickerType }}"
+            wire:click="closeMpkPicker"
+            x-data
+            x-on:keydown.escape.window="$wire.closeMpkPicker()"
+        >
+            <div class="cr-cat-picker-panel cr-concern-panel" role="dialog" aria-modal="true" aria-label="MPK" @click.stop>
+                <div class="cr-cat-picker-head">
+                    <div class="cr-cat-picker-head__title">
+                        <span class="cr-cat-picker-head__icon" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
+                        <div>
+                            <h6 class="mb-0">MPK</h6>
+                            <div class="cr-cat-picker-head__hint">Miejsce powstania kosztu w P&amp;L</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white flex-shrink-0 mt-1" aria-label="Zamknij" wire:click="closeMpkPicker"></button>
+                </div>
+                <div class="cr-cat-picker-body">
+                    <div class="cr-concern-types mb-3">
+                        @foreach($mpkTypeOptions as $type => $label)
+                            <button
+                                type="button"
+                                class="cr-concern-type {{ $mpkPickerType === $type ? 'cr-concern-type--on' : '' }}"
+                                wire:click="setMpkPickerType(@js($type))"
+                            >{{ $label }}</button>
+                        @endforeach
+                    </div>
+                    @if($mpkPickerType !== 'company')
+                        <input
+                            type="search"
+                            class="form-control form-control-sm mb-3"
+                            wire:model.live.debounce.250ms="mpkSearch"
+                            placeholder="Szukaj…"
+                            autocomplete="off"
+                        >
+                    @endif
+                    <div class="cr-concern-list">
+                        @forelse($mpkOptions as $option)
+                            <button
+                                type="button"
+                                class="cr-cat-picker-leaf {{ ($mpkPickerType === 'company' && $transaction->mpk_type === 'company') || ((int) $transaction->mpk_id === $option['id'] && $transaction->mpk_type === $mpkPickerType) ? 'cr-cat-picker-leaf--on' : '' }}"
+                                wire:click="pickMpk({{ $mpkPickerType === 'company' ? 'null' : $option['id'] }})"
+                            >{{ $option['label'] }}</button>
+                        @empty
+                            <div class="text-muted small py-2">Brak wyników.</div>
+                        @endforelse
+                    </div>
+                    <div class="mt-3">
+                        <button type="button" class="bank-tx-action" wire:click="clearMpk">Przywróć automatyczne MPK</button>
                     </div>
                 </div>
             </div>

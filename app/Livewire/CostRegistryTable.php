@@ -2,18 +2,13 @@
 
 namespace App\Livewire;
 
-use App\Models\Accommodation;
 use App\Models\BankStatementImport;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
 use App\Models\CostPaymentBatch;
-use App\Models\Employee;
 use App\Models\KsefInvoice;
-use App\Models\LogisticsEvent;
-use App\Models\Project;
-use App\Models\Vehicle;
 use App\Services\CostMatchingService;
 use App\Support\CostRegistryListing;
 use App\Support\CostTaxonomy;
@@ -136,6 +131,7 @@ class CostRegistryTable extends Component
         'comment' => '',
         'concernable_type' => '',
         'concernable_id' => '',
+        'concerns' => [],
     ];
 
     public function updating(string $property): void
@@ -258,11 +254,24 @@ class CostRegistryTable extends Component
     public function openConcernablePicker(string $for): void
     {
         $this->ensureCanUpdate();
-        abort_unless($for === 'draft' && $this->showDraft, 403);
+        abort_unless($for === 'draft' || ctype_digit($for), 403);
+        if ($for === 'draft') {
+            abort_unless($this->showDraft, 403);
+        } else {
+            CostEntry::query()->findOrFail((int) $for);
+        }
         $this->categoryPickerFor = null;
-        $this->concernablePickerFor = 'draft';
-        $this->concernablePickerType = $this->draft['concernable_type'] !== ''
-            ? $this->draft['concernable_type']
+        $this->concernablePickerFor = $for;
+        $type = 'project';
+        if ($for === 'draft') {
+            $first = $this->draft['concerns'][0]['type'] ?? $this->draft['concernable_type'];
+            $type = $first !== '' ? $first : 'project';
+        } else {
+            $entry = CostEntry::query()->with('concerns')->findOrFail((int) $for);
+            $type = (string) (app(\App\Services\CostConcernSync::class)->pairs($entry)[0][0] ?? 'project');
+        }
+        $this->concernablePickerType = array_key_exists($type, CostEntry::concernableTypeOptions())
+            ? $type
             : 'project';
         $this->concernableSearch = '';
     }
@@ -283,27 +292,78 @@ class CostRegistryTable extends Component
     public function clearConcernable(): void
     {
         $this->ensureCanUpdate();
-        abort_unless($this->concernablePickerFor === 'draft', 400);
+        abort_unless($this->concernablePickerFor !== null, 400);
 
-        $this->draft['concernable_type'] = '';
-        $this->draft['concernable_id'] = '';
+        if ($this->concernablePickerFor === 'draft') {
+            $this->draft['concerns'] = [];
+            $this->draft['concernable_type'] = '';
+            $this->draft['concernable_id'] = '';
+        } else {
+            $entry = CostEntry::query()->findOrFail((int) $this->concernablePickerFor);
+            app(\App\Services\CostConcernSync::class)->clear($entry);
+            $entry->forceFill(['classification_manual' => true])->saveQuietly();
+            $this->dispatch('cost-registry-saved', id: $entry->id, field: 'concernable');
+        }
         $this->concernablePickerFor = null;
     }
 
     public function pickConcernable(int $targetId): void
     {
         $this->ensureCanUpdate();
-        abort_unless($this->concernablePickerFor === 'draft' && $this->showDraft, 400);
+        abort_unless($this->concernablePickerFor !== null, 400);
         $type = $this->concernablePickerType;
         abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
 
         $modelClass = $this->concernableModelClass($type);
         abort_unless($modelClass::query()->whereKey($targetId)->exists(), 404);
 
-        $this->draft['concernable_type'] = $type;
-        $this->draft['concernable_id'] = (string) $targetId;
-        $this->concernablePickerFor = null;
-        $this->concernableSearch = '';
+        if ($this->concernablePickerFor === 'draft') {
+            abort_unless($this->showDraft, 400);
+            $concerns = $this->draft['concerns'] ?? [];
+            $key = $type.':'.$targetId;
+            $kept = [];
+            $removed = false;
+            foreach ($concerns as $concern) {
+                if (($concern['type'] ?? '').':'.($concern['id'] ?? '') === $key) {
+                    $removed = true;
+
+                    continue;
+                }
+                $kept[] = $concern;
+            }
+            if (! $removed) {
+                $kept[] = [
+                    'type' => $type,
+                    'id' => $targetId,
+                    'label' => \App\Support\ConcernTags::label($modelClass::query()->find($targetId)),
+                ];
+            }
+            $this->draft['concerns'] = $kept;
+            $this->draft['concernable_type'] = $kept[0]['type'] ?? '';
+            $this->draft['concernable_id'] = isset($kept[0]['id']) ? (string) $kept[0]['id'] : '';
+
+            return;
+        }
+
+        $entry = CostEntry::query()->findOrFail((int) $this->concernablePickerFor);
+        app(\App\Services\CostConcernSync::class)->toggle($entry, $type, $targetId);
+        $entry->forceFill(['classification_manual' => true])->saveQuietly();
+        $this->dispatch('cost-registry-saved', id: $entry->id, field: 'concernable');
+    }
+
+    public function removeConcernTag(int $entryId, string $type, int $targetId): void
+    {
+        $this->ensureCanUpdate();
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        $entry = CostEntry::query()->findOrFail($entryId);
+        $sync = app(\App\Services\CostConcernSync::class);
+        $pairs = array_values(array_filter(
+            $sync->pairs($entry),
+            fn (array $pair) => ! ($pair[0] === $type && $pair[1] === $targetId)
+        ));
+        $sync->sync($entry, $pairs);
+        $entry->forceFill(['classification_manual' => true])->saveQuietly();
+        $this->dispatch('cost-registry-saved', id: $entry->id, field: 'concernable');
     }
 
     /**
@@ -311,14 +371,7 @@ class CostRegistryTable extends Component
      */
     private function concernableModelClass(string $type): string
     {
-        return match ($type) {
-            'project' => Project::class,
-            'employee' => Employee::class,
-            'vehicle' => Vehicle::class,
-            'accommodation' => Accommodation::class,
-            'logistics_event' => LogisticsEvent::class,
-            default => throw new \InvalidArgumentException('Unknown concernable type'),
-        };
+        return \App\Support\ConcernTags::modelClass($type);
     }
 
     /**
@@ -330,60 +383,35 @@ class CostRegistryTable extends Component
             return collect();
         }
 
-        $term = trim($this->concernableSearch);
-        $type = $this->concernablePickerType;
+        return \App\Support\ConcernTags::options($this->concernablePickerType, trim($this->concernableSearch), 25);
+    }
 
-        return match ($type) {
-            'project' => Project::query()
-                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-                ->orderBy('name')
-                ->limit(25)
-                ->get(['id', 'name'])
-                ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->name]),
-            'employee' => Employee::query()
-                ->when($term !== '', function ($q) use ($term) {
-                    $q->where(function ($inner) use ($term) {
-                        $inner->where('first_name', 'like', '%'.$term.'%')
-                            ->orWhere('last_name', 'like', '%'.$term.'%')
-                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", ['%'.$term.'%']);
-                    });
-                })
-                ->orderBy('last_name')
-                ->orderBy('first_name')
-                ->limit(25)
-                ->get(['id', 'first_name', 'last_name'])
-                ->map(fn (Employee $e) => ['id' => $e->id, 'label' => $e->full_name]),
-            'vehicle' => Vehicle::query()
-                ->when($term !== '', fn ($q) => $q->where('registration_number', 'like', '%'.$term.'%'))
-                ->orderBy('registration_number')
-                ->limit(25)
-                ->get(['id', 'registration_number'])
-                ->map(fn (Vehicle $v) => ['id' => $v->id, 'label' => $v->registration_number]),
-            'accommodation' => Accommodation::query()
-                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-                ->orderBy('name')
-                ->limit(25)
-                ->get(['id', 'name'])
-                ->map(fn (Accommodation $a) => ['id' => $a->id, 'label' => $a->name ?: ('Mieszkanie #'.$a->id)]),
-            'logistics_event' => LogisticsEvent::query()
-                ->when($term !== '', function ($q) use ($term) {
-                    if (ctype_digit($term)) {
-                        $q->where('id', (int) $term);
-                    } else {
-                        $q->where('notes', 'like', '%'.$term.'%');
-                    }
-                })
-                ->latest('event_date')
-                ->limit(25)
-                ->get(['id', 'event_date', 'type'])
-                ->map(fn (LogisticsEvent $e) => [
-                    'id' => $e->id,
-                    'label' => 'Wyjazd #'.$e->id
-                        .($e->event_date ? ' · '.$e->event_date->format('Y-m-d') : '')
-                        .($e->type ? ' · '.$e->type->label() : ''),
-                ]),
-            default => collect(),
-        };
+    /**
+     * @return list<string>
+     */
+    private function pickerSelectedConcernKeys(): array
+    {
+        if ($this->concernablePickerFor === null) {
+            return [];
+        }
+
+        if ($this->concernablePickerFor === 'draft') {
+            return collect($this->draft['concerns'] ?? [])
+                ->map(fn (array $concern) => ($concern['type'] ?? '').':'.($concern['id'] ?? ''))
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        $entry = CostEntry::query()->with('concerns')->find((int) $this->concernablePickerFor);
+        if (! $entry) {
+            return [];
+        }
+
+        return collect(app(\App\Services\CostConcernSync::class)->pairs($entry))
+            ->map(fn (array $pair) => $pair[0].':'.$pair[1])
+            ->values()
+            ->all();
     }
 
     public function startDraft(): void
@@ -401,6 +429,7 @@ class CostRegistryTable extends Component
             'comment' => '',
             'concernable_type' => '',
             'concernable_id' => '',
+            'concerns' => [],
         ];
         $this->resetErrorBag('draft.*');
     }
@@ -436,8 +465,16 @@ class CostRegistryTable extends Component
         [$year, $month] = explode('-', $this->draft['period']);
         $amount = (float) $this->draft['amount'];
 
-        $concernType = $this->draft['concernable_type'] !== '' ? $this->draft['concernable_type'] : null;
-        $concernId = $this->draft['concernable_id'] !== '' ? (int) $this->draft['concernable_id'] : null;
+        $draftConcerns = [];
+        foreach ($this->draft['concerns'] ?? [] as $concern) {
+            $type = (string) ($concern['type'] ?? '');
+            $id = (int) ($concern['id'] ?? 0);
+            if ($type !== '' && $id > 0 && array_key_exists($type, CostEntry::concernableTypeOptions())) {
+                $draftConcerns[] = [$type, $id];
+            }
+        }
+        $concernType = $draftConcerns[0][0] ?? ($this->draft['concernable_type'] !== '' ? $this->draft['concernable_type'] : null);
+        $concernId = $draftConcerns[0][1] ?? ($this->draft['concernable_id'] !== '' ? (int) $this->draft['concernable_id'] : null);
         if ($concernType !== null && ! array_key_exists($concernType, CostEntry::concernableTypeOptions())) {
             $concernType = null;
             $concernId = null;
@@ -461,7 +498,11 @@ class CostRegistryTable extends Component
             'comment' => trim((string) $this->draft['comment']) !== '' ? trim($this->draft['comment']) : null,
         ]);
 
-        app(\App\Services\CostConcernSync::class)->seedFromPrimary($entry);
+        if ($draftConcerns !== []) {
+            app(\App\Services\CostConcernSync::class)->sync($entry, $draftConcerns);
+        } else {
+            app(\App\Services\CostConcernSync::class)->seedFromPrimary($entry);
+        }
 
         $this->showDraft = false;
         $this->resetPage();
@@ -847,6 +888,7 @@ class CostRegistryTable extends Component
             'categoryLeafGroups' => CostTaxonomy::leafOptionsGrouped(),
             'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
             'concernableOptions' => $this->concernableOptions(),
+            'pickerSelectedConcernKeys' => $this->pickerSelectedConcernKeys(),
             'monthOptions' => CostEntry::monthOptions(),
             'hasFilters' => $this->hasActiveFilters(),
             'canUpdate' => $this->canUpdate(),

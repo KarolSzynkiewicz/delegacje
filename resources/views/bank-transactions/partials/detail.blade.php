@@ -376,6 +376,16 @@
         overflow-wrap: anywhere;
     }
     .bank-tx-class__value > a:hover { color: #bfdbfe; }
+    .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; }
+    .concern-tag {
+        display: inline-flex; align-items: center; gap: .12rem;
+        padding: .12rem .45rem; border-radius: 999px;
+        font-size: .78rem; line-height: 1.2; color: #fde68a;
+        background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
+    }
+    .concern-tag__link { color: inherit; text-decoration: none; }
+    .concern-tag__x { border: 0; background: transparent; color: #fcd34d; padding: 0; cursor: pointer; }
+    .concern-tag--add { cursor: pointer; color: #fbbf24; background: transparent; border-style: dashed; }
     .bank-raw { margin-top: .9rem; }
     .bank-raw summary {
         cursor: pointer;

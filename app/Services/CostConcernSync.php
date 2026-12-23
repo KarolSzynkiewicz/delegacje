@@ -56,6 +56,57 @@ class CostConcernSync
         $this->seedFromPrimary($entry);
     }
 
+    public function toggle(CostEntry $entry, string $type, int $id): void
+    {
+        $pairs = $this->pairs($entry);
+        $key = $type.':'.$id;
+        $kept = [];
+        $removed = false;
+
+        foreach ($pairs as $pair) {
+            if ($key === $pair[0].':'.$pair[1]) {
+                $removed = true;
+
+                continue;
+            }
+            $kept[] = $pair;
+        }
+
+        if (! $removed) {
+            $kept[] = [$type, $id];
+        }
+
+        $this->sync($entry, $kept);
+    }
+
+    public function clear(CostEntry $entry): void
+    {
+        $this->sync($entry, []);
+    }
+
+    /**
+     * @return list<array{0: string, 1: int}>
+     */
+    public function pairs(CostEntry $entry): array
+    {
+        $rows = $entry->relationLoaded('concerns')
+            ? $entry->concerns
+            : $entry->concerns()->get();
+
+        $pairs = [];
+        foreach ($rows as $row) {
+            if ($row->concernable_type && $row->concernable_id) {
+                $pairs[] = [(string) $row->concernable_type, (int) $row->concernable_id];
+            }
+        }
+
+        if ($pairs === [] && $entry->concernable_type && $entry->concernable_id) {
+            $pairs[] = [(string) $entry->concernable_type, (int) $entry->concernable_id];
+        }
+
+        return $this->normalize($pairs);
+    }
+
     public function seedFromPrimary(CostEntry $entry): void
     {
         if (! $entry->concernable_type || ! $entry->concernable_id) {

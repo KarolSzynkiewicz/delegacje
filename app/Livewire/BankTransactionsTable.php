@@ -11,6 +11,7 @@ use App\Models\BankTransactionSplit;
 use App\Models\Company;
 use App\Models\CostEntry;
 use App\Models\CostLink;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\KsefInvoice;
 use App\Models\LogisticsEvent;
@@ -160,6 +161,9 @@ class BankTransactionsTable extends Component
     #[Url(except: 'desc')]
     public string $sortDirection = 'desc';
 
+    /** @var list<int|string> */
+    public array $selectedIds = [];
+
     public ?string $categoryPickerFor = null;
 
     public ?string $concernablePickerFor = null;
@@ -167,6 +171,12 @@ class BankTransactionsTable extends Component
     public string $concernablePickerType = 'project';
 
     public string $concernableSearch = '';
+
+    public ?string $mpkPickerFor = null;
+
+    public string $mpkPickerType = 'company';
+
+    public string $mpkSearch = '';
 
     /** Klucz pickera linków CostLink: "123" / "s:456". */
     public ?string $linkPickerFor = null;
@@ -691,6 +701,7 @@ class BankTransactionsTable extends Component
             return;
         }
         $this->concernablePickerFor = null;
+        $this->mpkPickerFor = null;
         $this->linkPickerFor = null;
         $this->categoryPickerFor = $for;
     }
@@ -707,30 +718,39 @@ class BankTransactionsTable extends Component
         abort_unless($this->categoryPickerFor !== null, 400);
 
         $target = $this->resolvePickerTarget($this->categoryPickerFor);
-        if ($target['kind'] === 'all_splits') {
+        $bulkIds = $this->bulkCategoryTransactionIds($target);
+        if ($bulkIds !== []) {
+            foreach ($bulkIds as $transactionId) {
+                $this->applyCategoryToTransaction($transactionId, $leaf);
+            }
             $parentId = (int) $target['transaction']->id;
-            BankTransactionSplit::query()
-                ->where('bank_transaction_id', $parentId)
-                ->update(['category' => $leaf]);
-            BankTransactionSplit::query()
-                ->where('bank_transaction_id', $parentId)
-                ->with('activeCostLinks.costEntry')
-                ->get()
-                ->each(fn (BankTransactionSplit $split) => CostMpk::refresh($split));
+        } elseif ($target['kind'] === 'all_splits') {
+            $parentId = $this->applyCategoryToSplits((int) $target['transaction']->id, $leaf);
         } elseif ($target['kind'] === 'split') {
             $target['split']->update(['category' => $leaf]);
             CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
-            $target['transaction']->update([
-                'category' => $leaf,
-                'classification_manual' => true,
-            ]);
-            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
-            $parentId = (int) $target['transaction']->id;
+            $parentId = $this->applyCategoryToTransaction((int) $target['transaction']->id, $leaf);
         }
         $this->categoryPickerFor = null;
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'category');
+    }
+
+    public function toggleSelectPage(): void
+    {
+        $this->assertCanUpdate();
+        $pageIds = $this->currentPageTransactionIds();
+        $selected = $this->normalizedSelectedIds();
+        $allSelected = $pageIds !== [] && array_diff($pageIds, $selected) === [];
+        $this->selectedIds = $allSelected
+            ? array_values(array_diff($selected, $pageIds))
+            : array_values(array_unique([...$selected, ...$pageIds]));
+    }
+
+    public function clearSelectedIds(): void
+    {
+        $this->selectedIds = [];
     }
 
     public function openConcernablePicker(string $for): void
@@ -741,11 +761,12 @@ class BankTransactionsTable extends Component
             return;
         }
         $this->categoryPickerFor = null;
+        $this->mpkPickerFor = null;
         $this->linkPickerFor = null;
         $this->concernablePickerFor = $for;
-        $type = (string) (($target['kind'] === 'split'
-            ? $target['split']->concernable_type
-            : $target['transaction']->concernable_type) ?? '');
+        $owner = $target['kind'] === 'split' ? $target['split'] : $target['transaction'];
+        $first = $owner->concernItems()[0]['type'] ?? $owner->concernable_type;
+        $type = (string) ($first ?? '');
         $this->concernablePickerType = array_key_exists($type, CostEntry::concernableTypeOptions())
             ? $type
             : 'project';
@@ -760,6 +781,7 @@ class BankTransactionsTable extends Component
         $this->resolvePickerTarget($for);
         $this->categoryPickerFor = null;
         $this->concernablePickerFor = null;
+        $this->mpkPickerFor = null;
         $this->linkPickerFor = $for;
         $this->linkPickerKind = $kind;
         $this->linkPickerSearch = '';
@@ -1007,8 +1029,10 @@ class BankTransactionsTable extends Component
             'bankAccount:id,name,iban,account_identification,bank_code,currency',
             'import:id,format,original_filename',
             'concernable',
+            'concerns.concernable',
             'mpkProject:id,name',
             'splits.concernable',
+            'splits.concerns.concernable',
             'splits.mpkProject:id,name',
         ], $this->bankListLinkRelations());
     }
@@ -1022,10 +1046,12 @@ class BankTransactionsTable extends Component
     {
         return [
             'splits.activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-            'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id',
+            'splits.activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id,concernable_type,concernable_id',
+            'splits.activeCostLinks.costEntry.concerns.concernable',
             'splits.activeCostLinks.costEntry.paymentBatch:id,payment_code',
             'activeCostLinks.ksefInvoice:id,invoice_number,company_id,gross_amount,currency,issue_date,seller_name',
-            'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id',
+            'activeCostLinks.costEntry:id,name,source_type,source_id,amount,currency,period_year,period_month,company_id,payment_code,payment_batch_id,mpk_type,mpk_id,concernable_type,concernable_id',
+            'activeCostLinks.costEntry.concerns.concernable',
             'activeCostLinks.costEntry.paymentBatch:id,payment_code',
         ];
     }
@@ -1105,20 +1131,15 @@ class BankTransactionsTable extends Component
         $this->assertCanUpdate();
         abort_unless($this->concernablePickerFor !== null, 400);
         $target = $this->resolvePickerTarget($this->concernablePickerFor);
+        $sync = app(\App\Services\BankConcernSync::class);
         if ($target['kind'] === 'split') {
-            $target['split']->update([
-                'concernable_type' => null,
-                'concernable_id' => null,
-            ]);
-            CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
+            $sync->clear($target['split']);
+            CostMpk::refresh($target['split']->fresh(['concerns', 'activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
-            $target['transaction']->update([
-                'concernable_type' => null,
-                'concernable_id' => null,
-                'classification_manual' => true,
-            ]);
-            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
+            $sync->clear($target['transaction']);
+            $target['transaction']->forceFill(['classification_manual' => true])->saveQuietly();
+            CostMpk::refresh($target['transaction']->fresh(['concerns', 'activeCostLinks.costEntry']));
             $parentId = (int) $target['transaction']->id;
         }
         $this->concernablePickerFor = null;
@@ -1136,25 +1157,107 @@ class BankTransactionsTable extends Component
         abort_unless($class::query()->whereKey($targetId)->exists(), 404);
 
         $target = $this->resolvePickerTarget($this->concernablePickerFor);
+        $sync = app(\App\Services\BankConcernSync::class);
         if ($target['kind'] === 'split') {
-            $target['split']->update([
-                'concernable_type' => $type,
-                'concernable_id' => $targetId,
-            ]);
-            CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
+            $sync->toggle($target['split'], $type, $targetId);
+            CostMpk::refresh($target['split']->fresh(['concerns', 'activeCostLinks.costEntry']));
             $parentId = (int) $target['split']->bank_transaction_id;
         } else {
-            $target['transaction']->update([
-                'concernable_type' => $type,
-                'concernable_id' => $targetId,
-                'classification_manual' => true,
-            ]);
-            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
+            $sync->toggle($target['transaction'], $type, $targetId);
+            $target['transaction']->forceFill(['classification_manual' => true])->saveQuietly();
+            CostMpk::refresh($target['transaction']->fresh(['concerns', 'activeCostLinks.costEntry']));
             $parentId = (int) $target['transaction']->id;
         }
-        $this->concernablePickerFor = null;
-        $this->concernableSearch = '';
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'concernable');
+    }
+
+    public function removeConcernTag(string $for, string $type, int $targetId): void
+    {
+        $this->assertCanUpdate();
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        $target = $this->resolvePickerTarget($for);
+        $sync = app(\App\Services\BankConcernSync::class);
+        $owner = $target['kind'] === 'split' ? $target['split'] : $target['transaction'];
+        $pairs = array_values(array_filter(
+            $sync->pairs($owner),
+            fn (array $pair) => ! ($pair[0] === $type && $pair[1] === $targetId)
+        ));
+        $sync->sync($owner, $pairs);
+        if ($target['kind'] !== 'split') {
+            $owner->forceFill(['classification_manual' => true])->saveQuietly();
+        }
+        CostMpk::refresh($owner->fresh(['concerns', 'activeCostLinks.costEntry']));
+        $parentId = $target['kind'] === 'split'
+            ? (int) $target['split']->bank_transaction_id
+            : (int) $target['transaction']->id;
+        $this->dispatch('bank-tx-saved', id: $parentId, field: 'concernable');
+    }
+
+    public function openMpkPicker(string $for): void
+    {
+        $this->assertCanUpdate();
+        $target = $this->resolvePickerTarget($for);
+        if ($target['kind'] === 'tx' && $target['transaction']->isSplit()) {
+            return;
+        }
+        if ($target['kind'] === 'all_splits' && ! $target['transaction']->isSplit()) {
+            return;
+        }
+        $this->categoryPickerFor = null;
+        $this->concernablePickerFor = null;
+        $this->linkPickerFor = null;
+        $this->mpkPickerFor = $for;
+        $row = $this->mpkPickerRow($target);
+        $type = (string) ($row?->mpk_type ?? '');
+        $this->mpkPickerType = array_key_exists($type, CostEntry::mpkTypeOptions())
+            ? $type
+            : CostEntry::MPK_COMPANY;
+        $this->mpkSearch = '';
+    }
+
+    public function closeMpkPicker(): void
+    {
+        $this->mpkPickerFor = null;
+        $this->mpkSearch = '';
+    }
+
+    public function setMpkPickerType(string $type): void
+    {
+        abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
+        $this->mpkPickerType = $type;
+        $this->mpkSearch = '';
+    }
+
+    public function pickMpk(?int $targetId = null): void
+    {
+        $this->assertCanUpdate();
+        abort_unless($this->mpkPickerFor !== null, 400);
+        $type = $this->mpkPickerType;
+        abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
+
+        $id = null;
+        if ($type === CostEntry::MPK_PROJECT) {
+            abort_unless($targetId !== null && Project::query()->whereKey($targetId)->exists(), 404);
+            $id = $targetId;
+        } elseif ($type === CostEntry::MPK_DEPARTMENT) {
+            abort_unless($targetId !== null && Department::query()->whereKey($targetId)->exists(), 404);
+            $id = $targetId;
+        }
+
+        $target = $this->resolvePickerTarget($this->mpkPickerFor);
+        $parentId = $this->applyMpk($target, $type, $id, true);
+        $this->closeMpkPicker();
+        $this->dispatch('bank-tx-saved', id: $parentId, field: 'mpk');
+    }
+
+    public function clearMpk(): void
+    {
+        $this->assertCanUpdate();
+        abort_unless($this->mpkPickerFor !== null, 400);
+        $target = $this->resolvePickerTarget($this->mpkPickerFor);
+        $parentId = $this->applyMpk($target, null, null, false);
+        $this->closeMpkPicker();
+        $this->dispatch('bank-tx-saved', id: $parentId, field: 'mpk');
     }
 
     public function toggleIrrelevant(int $id): void
@@ -1315,6 +1418,7 @@ class BankTransactionsTable extends Component
         // w render() i odpala kolejne pełne przeładowanie tabeli (modal „Dotyczy” wygląda jak zawieszony).
         $pickerOpen = $this->categoryPickerFor !== null
             || $this->concernablePickerFor !== null
+            || $this->mpkPickerFor !== null
             || $this->linkPickerFor !== null;
         if (! $pickerOpen) {
             $pageRows = [];
@@ -1365,6 +1469,7 @@ class BankTransactionsTable extends Component
                     'bankAccount:id,name,iban,account_identification,currency',
                     'import:id,original_filename,statement_number,imported_at,created_count,duplicate_count',
                     'concernable',
+                    'concerns.concernable',
                     'costLinks' => fn ($q) => $q->with([
                         'ksefInvoice:id,invoice_number,seller_name,gross_amount,currency',
                         'costEntry:id,name,source_type,source_id',
@@ -1399,12 +1504,16 @@ class BankTransactionsTable extends Component
             'allCategoryLeafOptions' => CostTaxonomy::leafOptions(),
             'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
             'concernableOptions' => $this->concernableOptions(),
+            'mpkTypeOptions' => CostEntry::mpkTypeOptions(),
+            'mpkOptions' => $this->mpkOptions(),
             'linkPickerOptions' => $this->linkPickerOptions(),
             'linkPickerHubTxId' => $this->linkPickerHubTransactionId(),
             'hasFilters' => $this->hasActiveFilters(),
             'activeFilterCount' => $this->activeFilterCount(),
             'colFiltered' => $this->columnFilterFlags(),
             'canUpdate' => $canUpdate,
+            'selectedCount' => count($this->normalizedSelectedIds()),
+            'pageAllSelected' => $this->pageAllSelected($transactions->getCollection()->pluck('id')->all()),
             'proposedOnPage' => $proposals->count(),
             'ksefProposedOnPage' => $ksefProposals->count(),
             'ksefProposalsByTx' => $ksefProposals->groupBy('bank_transaction_id'),
@@ -1414,6 +1523,9 @@ class BankTransactionsTable extends Component
             'pickerSelectedCategory' => $this->pickerSelectedCategory(),
             'pickerSelectedConcernableId' => $this->pickerSelectedConcernableId(),
             'pickerSelectedConcernableType' => $this->pickerSelectedConcernableType(),
+            'pickerSelectedConcernKeys' => $this->pickerSelectedConcernKeys(),
+            'pickerSelectedMpkId' => $this->pickerSelectedMpkId(),
+            'pickerSelectedMpkType' => $this->pickerSelectedMpkType(),
             'detailTransaction' => $detailTransaction,
             'detailMatching' => $detailTransaction ? app(CostMatchingService::class) : null,
         ]);
@@ -1665,10 +1777,217 @@ class BankTransactionsTable extends Component
     }
 
     /**
+     * @return list<string>
+     */
+    private function pickerSelectedConcernKeys(): array
+    {
+        if ($this->concernablePickerFor === null) {
+            return [];
+        }
+
+        $target = $this->resolvePickerTarget($this->concernablePickerFor, false);
+        if ($target === null) {
+            return [];
+        }
+
+        $owner = $target['kind'] === 'split' ? $target['split'] : $target['transaction'];
+
+        return collect(app(\App\Services\BankConcernSync::class)->pairs($owner))
+            ->map(fn (array $pair) => $pair[0].':'.$pair[1])
+            ->values()
+            ->all();
+    }
+
+    private function pickerSelectedMpkId(): ?int
+    {
+        $row = $this->mpkPickerSelectedRow();
+        if ($row === null) {
+            return null;
+        }
+
+        return $row->mpk_id ? (int) $row->mpk_id : null;
+    }
+
+    private function pickerSelectedMpkType(): ?string
+    {
+        return $this->mpkPickerSelectedRow()?->mpk_type;
+    }
+
+    /**
+     * @param  array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction}  $target
+     */
+    private function mpkPickerRow(array $target): BankTransaction|BankTransactionSplit|null
+    {
+        if ($target['kind'] === 'split') {
+            return $target['split'];
+        }
+        if ($target['kind'] === 'all_splits') {
+            return $target['transaction']->splits->first();
+        }
+
+        return $target['transaction'];
+    }
+
+    private function mpkPickerSelectedRow(): BankTransaction|BankTransactionSplit|null
+    {
+        if ($this->mpkPickerFor === null) {
+            return null;
+        }
+
+        $target = $this->resolvePickerTarget($this->mpkPickerFor, false);
+        if ($target === null) {
+            return null;
+        }
+
+        return $this->mpkPickerRow($target);
+    }
+
+    /**
+     * @param  array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction}  $target
+     */
+    private function applyMpk(array $target, ?string $type, ?int $id, bool $manual): int
+    {
+        $payload = [
+            'mpk_type' => $type,
+            'mpk_id' => $id,
+            'mpk_manual' => $manual,
+        ];
+
+        if ($target['kind'] === 'all_splits') {
+            $parentId = (int) $target['transaction']->id;
+            BankTransactionSplit::query()
+                ->where('bank_transaction_id', $parentId)
+                ->update($payload);
+            if (! $manual) {
+                BankTransactionSplit::query()
+                    ->where('bank_transaction_id', $parentId)
+                    ->with('activeCostLinks.costEntry')
+                    ->get()
+                    ->each(fn (BankTransactionSplit $split) => CostMpk::refresh($split));
+            }
+
+            return $parentId;
+        }
+
+        if ($target['kind'] === 'split') {
+            $target['split']->update($payload);
+            if (! $manual) {
+                CostMpk::refresh($target['split']->fresh(['activeCostLinks.costEntry']));
+            }
+
+            return (int) $target['split']->bank_transaction_id;
+        }
+
+        $target['transaction']->update($payload + ['classification_manual' => true]);
+        if (! $manual) {
+            CostMpk::refresh($target['transaction']->fresh(['activeCostLinks.costEntry']));
+        }
+
+        return (int) $target['transaction']->id;
+    }
+
+    /**
      * Klucz pickera: "123" = rodzic, "s:456" = podpozycja, "all:123" = wszystkie podpozycje rodzica.
      *
      * @return ($abort is true ? array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction} : array{kind: 'tx'|'all_splits', transaction: BankTransaction}|array{kind: 'split', split: BankTransactionSplit, transaction: BankTransaction}|null)
      */
+    /**
+     * @param  array{kind: string, transaction: BankTransaction, split?: BankTransactionSplit}  $target
+     * @return list<int>
+     */
+    private function bulkCategoryTransactionIds(array $target): array
+    {
+        if (($target['kind'] ?? '') === 'split') {
+            return [];
+        }
+
+        $selected = $this->normalizedSelectedIds();
+        $transactionId = (int) $target['transaction']->id;
+        if (count($selected) < 2 || ! in_array($transactionId, $selected, true)) {
+            return [];
+        }
+
+        return $selected;
+    }
+
+    private function applyCategoryToTransaction(int $transactionId, string $leaf): int
+    {
+        $transaction = BankTransaction::query()->withCount('splits')->find($transactionId);
+        if (! $transaction) {
+            return $transactionId;
+        }
+        if ($transaction->isSplit()) {
+            return $this->applyCategoryToSplits($transactionId, $leaf);
+        }
+
+        $transaction->update([
+            'category' => $leaf,
+            'classification_manual' => true,
+        ]);
+        CostMpk::refresh($transaction->fresh(['activeCostLinks.costEntry']));
+
+        return $transactionId;
+    }
+
+    private function applyCategoryToSplits(int $transactionId, string $leaf): int
+    {
+        BankTransactionSplit::query()
+            ->where('bank_transaction_id', $transactionId)
+            ->update(['category' => $leaf]);
+        BankTransactionSplit::query()
+            ->where('bank_transaction_id', $transactionId)
+            ->with('activeCostLinks.costEntry')
+            ->get()
+            ->each(fn (BankTransactionSplit $split) => CostMpk::refresh($split));
+
+        return $transactionId;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function normalizedSelectedIds(): array
+    {
+        $ids = [];
+        foreach ($this->selectedIds as $id) {
+            if (is_numeric($id) && (int) $id > 0) {
+                $ids[(int) $id] = (int) $id;
+            }
+        }
+
+        return array_values($ids);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function currentPageTransactionIds(): array
+    {
+        $this->normalizePeriod();
+
+        return $this->filteredQuery()
+            ->orderBy($this->sortField, $this->sortDirection === 'asc' ? 'asc' : 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(30)
+            ->getCollection()
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * @param  list<int|string>  $pageIds
+     */
+    private function pageAllSelected(array $pageIds): bool
+    {
+        $pageIds = array_values(array_filter(array_map('intval', $pageIds)));
+        if ($pageIds === []) {
+            return false;
+        }
+
+        return array_diff($pageIds, $this->normalizedSelectedIds()) === [];
+    }
+
     private function resolvePickerTarget(string $for, bool $abort = true): ?array
     {
         if (str_starts_with($for, 's:')) {
@@ -1736,14 +2055,7 @@ class BankTransactionsTable extends Component
      */
     private function concernableModelClass(string $type): string
     {
-        return match ($type) {
-            'project' => Project::class,
-            'employee' => Employee::class,
-            'vehicle' => Vehicle::class,
-            'accommodation' => Accommodation::class,
-            'logistics_event' => LogisticsEvent::class,
-            default => throw new \InvalidArgumentException('Unknown concernable type'),
-        };
+        return \App\Support\ConcernTags::modelClass($type);
     }
 
     private function linkPickerHubTransactionId(): ?int
@@ -1948,9 +2260,44 @@ class BankTransactionsTable extends Component
         }
 
         $term = trim($this->concernableSearch);
-        $type = $this->concernablePickerType;
+
+        return \App\Support\ConcernTags::options($this->concernablePickerType, $term, $term === '' ? 80 : 40);
+    }
+
+    /**
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    protected function mpkOptions(): Collection
+    {
+        if ($this->mpkPickerFor === null) {
+            return collect();
+        }
+
+        $term = trim($this->mpkSearch);
         $limit = $term === '' ? 80 : 40;
 
+        if ($this->mpkPickerType === CostEntry::MPK_COMPANY) {
+            return collect([['id' => 0, 'label' => 'Cała firma']]);
+        }
+
+        if ($this->mpkPickerType === CostEntry::MPK_DEPARTMENT) {
+            return Department::query()
+                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->limit($limit)
+                ->get(['id', 'name'])
+                ->map(fn (Department $d) => ['id' => $d->id, 'label' => $d->name]);
+        }
+
+        return $this->loadConcernableOptions('project', $term, $limit);
+    }
+
+    /**
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    private function loadConcernableOptions(string $type, string $term, int $limit): Collection
+    {
         return match ($type) {
             'project' => Project::query()
                 ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))

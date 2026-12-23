@@ -266,6 +266,20 @@ class CostEntry extends Model
             'accommodation' => 'Mieszkanie',
             'logistics_event' => 'Wyjazd',
             'transport' => 'Bilet',
+            'payroll' => 'Wypłata',
+            'advance' => 'Zaliczka',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function mpkTypeOptions(): array
+    {
+        return [
+            self::MPK_COMPANY => 'Cała firma',
+            self::MPK_PROJECT => 'Projekt',
+            self::MPK_DEPARTMENT => 'Dział',
         ];
     }
 
@@ -394,6 +408,8 @@ class CostEntry extends Model
                 $label = $this->labelForConcern($concern->concernable);
                 if ($label) {
                     $items[] = [
+                        'type' => $concern->concernable_type,
+                        'id' => (int) $concern->concernable_id,
                         'label' => $label,
                         'url' => $this->urlForConcern($concern->concernable),
                     ];
@@ -407,6 +423,8 @@ class CostEntry extends Model
             $label = $this->labelForConcern($this->concernable);
             if ($label) {
                 $items[] = [
+                    'type' => $this->concernable_type,
+                    'id' => (int) $this->concernable_id,
                     'label' => $label,
                     'url' => $this->urlForConcern($this->concernable),
                 ];
