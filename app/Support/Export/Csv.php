@@ -15,7 +15,11 @@ final class Csv
     public static function streamDownload(Builder|iterable $rows, array $headers, callable $mapper, string $filename): StreamedResponse
     {
         if ($rows instanceof Builder) {
-            $rows = $rows->cursor();
+            // cursor() ładuje relacje z with() pojedynczo na wiersz (brak batchowania) —
+            // przy większej liczbie relacji/wierszy to N+1 aż do zawieszenia eksportu.
+            // lazy() chunkuje (domyślnie po 1000) i w każdej paczce robi normalny,
+            // zbatchowany eager load — tak samo oszczędne pamięciowo, bez N+1.
+            $rows = $rows->lazy();
         }
 
         return response()->streamDownload(function () use ($rows, $headers, $mapper) {
