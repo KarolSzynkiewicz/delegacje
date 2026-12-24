@@ -46,6 +46,8 @@ class BankTransactionCsvTest extends TestCase
             'period_month' => 11,
             'raw_86' => 'full detail block',
             'financially_irrelevant' => false,
+            'mpk_type' => \App\Models\CostEntry::MPK_COMPANY,
+            'mpk_manual' => true,
         ]);
         $tx->setRelation('company', $company);
         $tx->setRelation('bankAccount', $account);
@@ -66,7 +68,10 @@ class BankTransactionCsvTest extends TestCase
         $this->assertSame('Obciążenie', $byHeader['Strona']);
         $this->assertSame('250,00', $byHeader['Kwota']);
         $this->assertSame('-250,00', $byHeader['Kwota ze znakiem']);
-        $this->assertSame('full detail block', $byHeader['Raw 86']);
+        $this->assertSame('Cała firma', $byHeader['MPK']);
+        $this->assertArrayNotHasKey('Fingerprint', $byHeader);
+        $this->assertArrayNotHasKey('Raw 61', $byHeader);
+        $this->assertArrayNotHasKey('Raw 86', $byHeader);
     }
 
     public function test_ca_pdf_format_label(): void

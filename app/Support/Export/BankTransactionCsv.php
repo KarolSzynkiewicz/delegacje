@@ -46,12 +46,10 @@ final class BankTransactionCsv
             'Ref. banku',
             'Szczegóły uzupełniające',
             'Kategoria',
+            'MPK',
             'Nieistotne',
             'Okres P&L',
             'Notatki',
-            'Fingerprint',
-            'Raw 61',
-            'Raw 86',
         ];
     }
 
@@ -98,12 +96,10 @@ final class BankTransactionCsv
             $tx->bank_reference ?? '',
             $tx->supplementary_details ?? '',
             $tx->category ?? '',
+            $tx->resolvedMpkLabel() ?? '',
             $tx->financially_irrelevant ? 'tak' : 'nie',
             $tx->periodKey() ?? '',
             $tx->notes ?? '',
-            $tx->fingerprint,
-            $tx->raw_61 ?? '',
-            $tx->raw_86 ?? '',
         ];
     }
 }

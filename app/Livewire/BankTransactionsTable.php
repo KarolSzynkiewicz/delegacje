@@ -434,6 +434,9 @@ class BankTransactionsTable extends Component
                 'company:id,name,nip',
                 'bankAccount:id,company_id,name,iban,account_identification,bank_code,currency',
                 'import:id,format,original_filename,statement_number,statement_sequence,imported_at,currency,transaction_reference',
+                'mpkProject:id,name',
+                'concerns',
+                'activeCostLinks.costEntry:id,mpk_type,mpk_id',
             ])
             ->orderBy('value_date')
             ->orderBy('id');
