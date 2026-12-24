@@ -5,6 +5,9 @@
     <a href="{{ route('finance-dashboard.matching', request()->only('period')) }}" @class(['fd-switch__item', 'is-active' => $active === 'matching'])>
         <i class="bi bi-stars"></i> Studio dopasowań
     </a>
+    <a href="{{ route('finance-dashboard.pnl', request()->only('period', 'company')) }}" @class(['fd-switch__item', 'is-active' => $active === 'pnl'])>
+        <i class="bi bi-graph-up-arrow"></i> Finanse
+    </a>
 </nav>
 <style>
     .fd-switch { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: 14px; border: 1px solid var(--glass-border); background: rgba(13, 18, 30, 0.45); }

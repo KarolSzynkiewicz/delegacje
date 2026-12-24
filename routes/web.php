@@ -557,6 +557,9 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
         Route::get('dashboard2/dopasowania', fn () => view('finance-dashboard.matching'))
             ->name('finance-dashboard.matching')
             ->defaults('resource', 'cost-links');
+        Route::get('dashboard2/finanse', fn () => view('finance-dashboard.pnl'))
+            ->name('finance-dashboard.pnl')
+            ->defaults('resource', 'bank-transactions');
 
         // Wyciągi bankowe MT940: podgląd = bank-transactions.view, import = bank-statements.update
         Route::get('bank-transactions', [\App\Http\Controllers\BankTransactionController::class, 'index'])
