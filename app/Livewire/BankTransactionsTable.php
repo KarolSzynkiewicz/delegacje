@@ -30,6 +30,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -85,6 +86,9 @@ class BankTransactionsTable extends Component
 
     /** Szczegóły operacji w modalu — bez zejścia ze listy i filtrów. */
     public ?int $detailId = null;
+
+    /** table | cards | both — jedna warstwa wierszy, żeby morph nie woził ukrytego układu. */
+    public string $listLayout = 'both';
 
     /** Lewa kolumna domknięcia miesiąca: braki albo wszystkie spółki. */
     public string $coverageScope = 'gaps';
@@ -221,6 +225,31 @@ class BankTransactionsTable extends Component
         if (in_array($this->typeFilter, ['sepa', 'sepa_instant'], true)) {
             $this->typeFilter = 'transfer';
         }
+        $this->listLayout = $this->resolveListLayout();
+    }
+
+    public function setListLayout(string $layout): void
+    {
+        abort_unless(in_array($layout, ['table', 'cards'], true), 422);
+        $this->listLayout = $layout;
+    }
+
+    private function resolveListLayout(): string
+    {
+        if (app()->runningUnitTests()) {
+            return 'both';
+        }
+
+        $cookie = (string) request()->cookie('bank_ops_layout');
+        if (in_array($cookie, ['table', 'cards'], true)) {
+            return $cookie;
+        }
+
+        $ua = (string) request()->userAgent();
+
+        return preg_match('/Mobile|Android|iPhone|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i', $ua) === 1
+            ? 'cards'
+            : 'table';
     }
 
     public function updatedRows(mixed $value, string $key): void
@@ -714,10 +743,13 @@ class BankTransactionsTable extends Component
         $this->categoryPickerFor = null;
     }
 
-    public function pickCategory(string $leaf): void
+    public function pickCategory(string $leaf, ?string $for = null): void
     {
         $this->assertCanUpdate();
         abort_unless(CostTaxonomy::isValid($leaf), 422);
+        if (filled($for)) {
+            $this->categoryPickerFor = $for;
+        }
         abort_unless($this->categoryPickerFor !== null, 400);
 
         $target = $this->resolvePickerTarget($this->categoryPickerFor);
@@ -1129,9 +1161,12 @@ class BankTransactionsTable extends Component
         $this->concernableSearch = '';
     }
 
-    public function clearConcernable(): void
+    public function clearConcernable(?string $for = null): void
     {
         $this->assertCanUpdate();
+        if (filled($for)) {
+            $this->concernablePickerFor = $for;
+        }
         abort_unless($this->concernablePickerFor !== null, 400);
         $target = $this->resolvePickerTarget($this->concernablePickerFor);
         $sync = app(\App\Services\BankConcernSync::class);
@@ -1150,9 +1185,15 @@ class BankTransactionsTable extends Component
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'concernable');
     }
 
-    public function pickConcernable(int $targetId): void
+    public function pickConcernable(int $targetId, ?string $for = null, ?string $type = null): void
     {
         $this->assertCanUpdate();
+        if (filled($for)) {
+            $this->concernablePickerFor = $for;
+        }
+        if (filled($type)) {
+            $this->concernablePickerType = $type;
+        }
         abort_unless($this->concernablePickerFor !== null, 400);
         $type = $this->concernablePickerType;
         abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
@@ -1226,9 +1267,12 @@ class BankTransactionsTable extends Component
         $this->mpkSearch = '';
     }
 
-    public function pickMpk(string $type, ?int $targetId = null): void
+    public function pickMpk(string $type, ?int $targetId = null, ?string $for = null): void
     {
         $this->assertCanUpdate();
+        if (filled($for)) {
+            $this->mpkPickerFor = $for;
+        }
         abort_unless($this->mpkPickerFor !== null, 400);
         abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
 
@@ -1247,9 +1291,12 @@ class BankTransactionsTable extends Component
         $this->dispatch('bank-tx-saved', id: $parentId, field: 'mpk');
     }
 
-    public function clearMpk(): void
+    public function clearMpk(?string $for = null): void
     {
         $this->assertCanUpdate();
+        if (filled($for)) {
+            $this->mpkPickerFor = $for;
+        }
         abort_unless($this->mpkPickerFor !== null, 400);
         $target = $this->resolvePickerTarget($this->mpkPickerFor);
         $parentId = $this->applyMpk($target, null, null, false);
@@ -1458,26 +1505,6 @@ class BankTransactionsTable extends Component
             $this->splitRows = $pageSplitRows;
         }
 
-        $detailTransaction = null;
-        if ($this->detailId) {
-            $detailTransaction = BankTransaction::query()
-                ->with([
-                    'company:id,name,nip',
-                    'bankAccount:id,name,iban,account_identification,currency',
-                    'import:id,original_filename,statement_number,imported_at,created_count,duplicate_count',
-                    'concernable',
-                    'concerns.concernable',
-                    'costLinks' => fn ($q) => $q->with([
-                        'ksefInvoice:id,invoice_number,seller_name,gross_amount,currency',
-                        'costEntry:id,name,source_type,source_id',
-                    ])->latest('id'),
-                ])
-                ->find($this->detailId);
-            if ($detailTransaction === null) {
-                $this->detailId = null;
-            }
-        }
-
         return view('livewire.bank-transactions-table', [
             'transactions' => $transactions,
             'companies' => $this->companiesForFilters(),
@@ -1522,8 +1549,7 @@ class BankTransactionsTable extends Component
             'pickerSelectedConcernKeys' => $this->pickerSelectedConcernKeys(),
             'pickerSelectedMpkId' => $this->pickerSelectedMpkId(),
             'pickerSelectedMpkType' => $this->pickerSelectedMpkType(),
-            'detailTransaction' => $detailTransaction,
-            'detailMatching' => $detailTransaction ? app(CostMatchingService::class) : null,
+            'listLayout' => $this->listLayout,
         ]);
     }
 
@@ -2265,11 +2291,74 @@ class BankTransactionsTable extends Component
      */
     protected function mpkCatalog(): array
     {
-        if ($this->mpkPickerFor === null) {
-            return ['departments' => [], 'projects' => []];
+        return CostMpk::pickerCatalog();
+    }
+
+    #[Renderless]
+    public function concernPickerCatalog(string $for, string $type, string $term = ''): void
+    {
+        $this->assertCanUpdate();
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        if ($for !== '') {
+            $this->resolvePickerTarget($for);
+            $this->concernablePickerFor = $for;
+        }
+        $this->concernablePickerType = $type;
+        $term = trim($term);
+        $options = \App\Support\ConcernTags::options($type, $term, $term === '' ? 80 : 40)
+            ->map(fn (array $option) => ['id' => (int) $option['id'], 'label' => (string) $option['label']])
+            ->values()
+            ->all();
+
+        $this->dispatch('bank-concern-options', type: $type, options: $options, selected: $this->pickerSelectedConcernKeys());
+    }
+
+    #[Renderless]
+    public function linkPickerCatalog(
+        string $for,
+        string $kind,
+        string $min = '',
+        string $max = '',
+        string $search = '',
+        string $source = '',
+        bool $onlyFree = true,
+    ): void {
+        $this->assertCanUpdate();
+        abort_unless(in_array($kind, ['cost', 'ksef'], true), 422);
+        $this->resolvePickerTarget($for);
+        $freshOpen = $this->linkPickerFor !== $for || $this->linkPickerKind !== $kind;
+        $this->linkPickerFor = $for;
+        $this->linkPickerKind = $kind;
+        $this->linkAmountMin = $min;
+        $this->linkAmountMax = $max;
+        $this->linkPickerSearch = $search;
+        $this->linkSource = $source;
+        $this->linkOnlyFree = $onlyFree;
+
+        if ($freshOpen && $min === '' && $max === '' && $kind === 'cost') {
+            $target = $this->resolvePickerTarget($for, false);
+            if ($target !== null) {
+                $amount = $target['kind'] === 'split'
+                    ? (float) $target['split']->amount
+                    : (float) $target['transaction']->amount;
+                if ($amount <= 0.009 && $target['kind'] === 'split') {
+                    $amount = (float) $target['transaction']->amount;
+                }
+                $formatted = number_format(max(0, $amount), 2, ',', '');
+                $this->linkAmountMin = $formatted;
+                $this->linkAmountMax = $formatted;
+            }
         }
 
-        return CostMpk::pickerCatalog($this->mpkSearch);
+        $hubId = $this->linkPickerHubTransactionId();
+        $this->dispatch(
+            'bank-link-options',
+            kind: $kind,
+            min: $this->linkAmountMin,
+            max: $this->linkAmountMax,
+            options: $this->linkPickerOptions()->values()->all(),
+            hub: $hubId ? route('cost-matching.index', ['tx' => $hubId, 'company' => request('company'), 'mode' => 'bank']) : null,
+        );
     }
 
     /**

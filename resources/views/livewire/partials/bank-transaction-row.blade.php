@@ -104,13 +104,13 @@
                         @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
                             <div class="bank-op-type" data-tip="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                         @endif
-                        <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
+                        <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" data-bank-open="detail" data-detail-id="{{ $id }}" @click="closeFilters()">Szczegóły</a>
                     @else
                         <a
                             href="{{ route('bank-transactions.show', $transaction) }}"
                             class="bank-row-link bank-op-title fw-medium"
                             data-tip="{{ $primaryFull }}"
-                            wire:click.prevent="openDetail({{ $id }})"
+                            data-bank-open="detail" data-detail-id="{{ $id }}"
                             @click="closeFilters()"
                         >{{ $primary }}</a>
                     @endif
@@ -147,7 +147,7 @@
                             <button
                                 type="button"
                                 @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $sharedSplitCategory, 'bank-cat-chip--shared' => true])
-                                wire:click="openCategoryPicker(@js('all:'.$id))"
+                                data-bank-open="category" data-picker-for="all:{{ $id }}" data-selected-category="{{ $sharedSplitCategory }}"
                                 data-tip="{{ $sharedSplitCategory ? ($sharedSplitGroupLabel.' · '.$sharedSplitLeafLabel.($sharedSplitSource ? ' · '.$sharedSplitSource : '')) : 'Ustaw wspólną kategorię na wszystkich podpozycjach' }}"
                             >
                                 @if($sharedSplitCategory)
@@ -169,7 +169,7 @@
                                 type="button"
                                 @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $transaction->category])
                                 data-edi-category
-                                wire:click="openCategoryPicker(@js((string) $id))"
+                                data-bank-open="category" data-picker-for="{{ $id }}" data-selected-category="{{ $transaction->category }}"
                                 data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                             >
                                 @if($transaction->category)
@@ -199,6 +199,7 @@
                 @if($isSplit)
                     @include('livewire.partials.bank-mpk-cell', [
                         'pickerKey' => 'all:'.$id,
+                        'mpkOwner' => $transaction,
                         'label' => $sharedSplitMpk ?: $splitMpkHint,
                         'empty' => 'Wspólne…',
                         'tip' => $sharedSplitMpk ?: ($splitMpkHint ?: 'Ustaw wspólne MPK na wszystkich podpozycjach'),
@@ -207,6 +208,7 @@
                 @else
                     @include('livewire.partials.bank-mpk-cell', [
                         'pickerKey' => (string) $id,
+                        'mpkOwner' => $transaction,
                         'label' => $mpkLabel,
                         'canUpdate' => $canUpdate,
                     ])

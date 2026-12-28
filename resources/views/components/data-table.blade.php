@@ -1,10 +1,12 @@
 @props([
     'paginator' => null,
     'hasFilters' => false,
+    'showTable' => true,
+    'showCards' => true,
 ])
 
 @php
-    $hasMobileCards = isset($cards);
+    $hasMobileCards = $showCards && isset($cards);
     $hasItems = $paginator && $paginator->count() > 0;
     $hasFiltersBar = isset($filters);
     $hasActiveFiltersSlot = isset($activeFilters);
@@ -27,7 +29,7 @@
 
     @if($hasItems)
         @if($hasMobileCards)
-            <div class="d-md-none">
+            <div @class(['d-md-none' => $showTable])>
                 <div class="dt-cards">
                     {{ $cards }}
                 </div>
@@ -40,6 +42,7 @@
             </div>
         @endif
 
+        @if($showTable)
         <x-ui.card @class(['dt-table-card mb-0', $hasMobileCards ? 'd-none d-md-block' : null])>
             <div class="table-responsive">
                 <table {{ $attributes->merge(['class' => 'table align-middle mb-0']) }}>
@@ -56,6 +59,7 @@
                 </div>
             @endif
         </x-ui.card>
+        @endif
     @else
         <x-ui.card class="dt-table-card mb-0">
             @isset($empty)

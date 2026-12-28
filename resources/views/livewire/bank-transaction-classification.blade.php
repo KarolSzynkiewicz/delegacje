@@ -32,7 +32,7 @@
             <div class="bank-tx-class__value">
                 <span>{{ $transaction->category ? $transaction->category_label : '—' }}</span>
                 @if($canUpdate)
-                    <button type="button" class="bank-tx-action" wire:click="openCategoryPicker">Wybierz</button>
+                    <button type="button" class="bank-tx-action" data-bank-open="category" data-selected-category="{{ $transaction->category }}">Wybierz</button>
                     @if($transaction->category)
                         <button type="button" class="bank-tx-action" wire:click="clearCategory">Wyczyść</button>
                     @endif
@@ -57,7 +57,7 @@
             <div class="bank-tx-class__value">
                 <span>{{ $transaction->resolvedMpkLabel() ?: '—' }}</span>
                 @if($canUpdate)
-                    <button type="button" class="bank-tx-action" wire:click="openMpkPicker">Wybierz</button>
+                    <button type="button" class="bank-tx-action" data-bank-open="mpk" data-mpk-type="{{ $transaction->mpk_type }}" data-mpk-id="{{ $transaction->mpk_id }}">Wybierz</button>
                 @endif
             </div>
         </div>
@@ -88,14 +88,14 @@
     </div>
 </section>
 
-@if($categoryPickerOpen)
-    @teleport('body')
+@teleport('body')
         <div
             class="cr-cat-picker-backdrop"
             wire:key="bank-cat-picker-{{ $transaction->id }}"
-            wire:click="closeCategoryPicker"
-            x-data
-            x-on:keydown.escape.window="$wire.closeCategoryPicker()"
+            data-bank-picker="category"
+            data-bank-owner="{{ $this->getId() }}"
+            hidden
+            wire:ignore
         >
             <div class="cr-cat-picker-panel" role="dialog" aria-modal="true" aria-label="Wybierz kategorię" @click.stop>
                 <div class="cr-cat-picker-head">
@@ -106,7 +106,7 @@
                             <div class="cr-cat-picker-head__hint">Klasyfikacja przelewu bankowego</div>
                         </div>
                     </div>
-                    <button type="button" class="btn-close btn-close-white flex-shrink-0 mt-1" aria-label="Zamknij" wire:click="closeCategoryPicker"></button>
+                    <button type="button" class="btn-close btn-close-white flex-shrink-0 mt-1" aria-label="Zamknij" data-bank-picker-close></button>
                 </div>
                 <div class="cr-cat-picker-body">
                     <div class="cr-cat-picker-grid">
@@ -118,7 +118,7 @@
                                         <button
                                             type="button"
                                             class="cr-cat-picker-leaf {{ $transaction->category === $code ? 'cr-cat-picker-leaf--on' : '' }}"
-                                            wire:click="pickCategory(@js($code))"
+                                            data-cat-leaf="{{ $code }}"
                                         >{{ $label }}</button>
                                     @endforeach
                                 </div>
@@ -129,65 +129,11 @@
             </div>
         </div>
     @endteleport
-@endif
 
-@if($concernablePickerOpen)
-    @teleport('body')
-        <div
-            class="cr-cat-picker-backdrop"
-            wire:key="bank-concern-picker-{{ $transaction->id }}-{{ $concernablePickerType }}"
-            wire:click="closeConcernablePicker"
-            x-data
-            x-on:keydown.escape.window="$wire.closeConcernablePicker()"
-        >
-            <div class="cr-cat-picker-panel cr-concern-panel" role="dialog" aria-modal="true" aria-label="Tagi" @click.stop>
-                <div class="cr-cat-picker-head">
-                    <div class="cr-cat-picker-head__title">
-                        <span class="cr-cat-picker-head__icon" aria-hidden="true"><i class="bi bi-bullseye"></i></span>
-                        <div>
-                            <h6 class="mb-0">Tagi</h6>
-                            <div class="cr-cat-picker-head__hint">Można zaznaczyć kilka obiektów</div>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close btn-close-white flex-shrink-0 mt-1" aria-label="Zamknij" wire:click="closeConcernablePicker"></button>
-                </div>
-                <div class="cr-cat-picker-body">
-                    <div class="cr-concern-types mb-3">
-                        @foreach($concernableTypeOptions as $type => $label)
-                            <button
-                                type="button"
-                                class="cr-concern-type {{ $concernablePickerType === $type ? 'cr-concern-type--on' : '' }}"
-                                wire:click="setConcernablePickerType(@js($type))"
-                            >{{ $label }}</button>
-                        @endforeach
-                    </div>
-                    <input
-                        type="search"
-                        class="form-control form-control-sm mb-3"
-                        wire:model.live.debounce.250ms="concernableSearch"
-                        placeholder="Szukaj…"
-                        autocomplete="off"
-                    >
-                    <div class="cr-concern-list">
-                        @forelse($concernableOptions as $option)
-                            <button
-                                type="button"
-                                class="cr-cat-picker-leaf {{ in_array($concernablePickerType.':'.$option['id'], $pickerSelectedConcernKeys ?? [], true) ? 'cr-cat-picker-leaf--on' : '' }}"
-                                wire:click="pickConcernable({{ $option['id'] }})"
-                            >{{ $option['label'] }}</button>
-                        @empty
-                            <div class="text-muted small py-2">Brak wyników.</div>
-                        @endforelse
-                    </div>
-                    <div class="mt-3">
-                        <button type="button" class="bank-tx-action" wire:click="clearConcernable">Wyczyść tagi</button>
-                        <button type="button" class="bank-tx-action" wire:click="closeConcernablePicker">Gotowe</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    @endteleport
-@endif
+@include('livewire.partials.bank-concernable-picker', [
+    'bankPickerOwner' => $this->getId(),
+    'concernablePickerOpen' => $concernablePickerOpen,
+])
 
 @include('livewire.partials.bank-mpk-picker', [
     'mpkPickerVisible' => $mpkPickerOpen,
@@ -196,5 +142,6 @@
     'selectedMpkType' => $transaction->mpk_type,
     'selectedMpkId' => $transaction->mpk_id,
     'mpkCatalog' => $mpkCatalog,
+    'bankPickerOwner' => $this->getId(),
 ])
 </div>

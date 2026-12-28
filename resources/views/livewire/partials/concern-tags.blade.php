@@ -90,11 +90,9 @@
         <button
             type="button"
             class="concern-tag concern-tag--add"
-            @if($openPicker === 'openConcernablePickerDetail')
-                wire:click="openConcernablePicker"
-            @else
-                wire:click="openConcernablePicker(@js((string) $pickerFor))"
-            @endif
+            data-bank-open="concern"
+            data-picker-for="{{ $openPicker === 'openConcernablePickerDetail' ? '' : (string) $pickerFor }}"
+            data-concern-type="{{ $items[0]['type'] ?? 'project' }}"
             data-tip="Dodaj tag"
         >{{ $items === [] ? $emptyLabel : '+' }}</button>
     @elseif($items === [] && ! $canEdit)

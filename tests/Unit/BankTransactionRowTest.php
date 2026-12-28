@@ -37,7 +37,7 @@ class BankTransactionRowTest extends TestCase
                 ->assertDontSee('wire:model="invoiceUploads.1"', false)
                 ->assertSee('wire:model="splitInvoiceUploads.11"', false)
                 ->assertSee('Kwoty zgodne');
-            $html->assertSee('openCategoryPicker')
+            $html->assertSee('data-bank-open="category"', false)
                 ->assertSee('all:1', false);
             if ($view === 'bank-transaction-row') {
                 $html->assertSee('>2</', false)

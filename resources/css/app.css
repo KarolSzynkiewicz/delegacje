@@ -40,6 +40,7 @@ body {
     color: var(--text-main) !important;
 }
 
+[data-bank-picker][hidden] { display: none !important; }
 [x-cloak] {
     display: none !important;
 }

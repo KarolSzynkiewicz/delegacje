@@ -91,7 +91,7 @@
         <button
             type="button"
             class="bank-ctx__add"
-            wire:click="openLinkPicker(@js($pickerKey), 'cost')"
+            data-bank-open="link" data-picker-for="{{ $pickerKey }}" data-link-kind="cost"
             wire:loading.attr="disabled"
             data-tip="{{ $sysLinks->isEmpty() ? 'Brak powiązania z rejestrem' : 'Dodaj koszt z rejestru' }}"
         >

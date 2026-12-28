@@ -41,13 +41,13 @@
                 @if($transaction->customTitle() && $statementInfo !== '—' && $transaction->customTitle() !== $statementInfo)
                     <div class="bank-op-type mt-1" data-tip="{{ $statementInfo }}">Z wyciągu: {{ \Illuminate\Support\Str::limit($statementInfo, 72) }}</div>
                 @endif
-                <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" wire:click.prevent="openDetail({{ $id }})" @click="closeFilters()">Szczegóły</a>
+                <a href="{{ route('bank-transactions.show', $transaction) }}" class="bank-op-type bank-row-link" data-bank-open="detail" data-detail-id="{{ $id }}" @click="closeFilters()">Szczegóły</a>
             @else
                 <a
                     href="{{ route('bank-transactions.show', $transaction) }}"
                     class="bank-row-link bank-op-title fw-semibold"
                     data-tip="{{ $primaryFull }}"
-                    wire:click.prevent="openDetail({{ $id }})"
+                    data-bank-open="detail" data-detail-id="{{ $id }}"
                     @click="closeFilters()"
                 >{{ $primary }}</a>
             @endif
@@ -81,11 +81,12 @@
                     Podpozycje ({{ $transaction->splits->count() }})
                 </button>
                 @if($canUpdate)
-                    <button type="button" class="cr-cat-trigger" wire:click="openCategoryPicker(@js('all:'.$id))">
+                    <button type="button" class="cr-cat-trigger" data-bank-open="category" data-picker-for="all:{{ $id }}">
                         <span class="cr-cat-trigger__group">Wspólna</span>
                         <span class="cr-cat-trigger__sub">Kategoria dla wszystkich…</span>
                     </button>
-                    <button type="button" class="cr-cat-trigger" wire:click="openMpkPicker(@js('all:'.$id))">
+                    @php [$bulkMpkType, $bulkMpkId] = \App\Support\CostMpk::resolve($transaction); @endphp
+                    <button type="button" class="cr-cat-trigger" data-bank-open="mpk" data-picker-for="all:{{ $id }}" data-mpk-type="{{ $bulkMpkType }}" data-mpk-id="{{ $bulkMpkId }}">
                         <span class="cr-cat-trigger__group">MPK</span>
                         <span class="cr-cat-trigger__sub">Dla wszystkich…</span>
                     </button>
@@ -103,7 +104,7 @@
         @else
             <div class="bank-card-pnl">
                 @if($canUpdate)
-                    <button type="button" class="cr-cat-trigger" data-edi-category wire:click="openCategoryPicker(@js((string) $id))">
+                    <button type="button" class="cr-cat-trigger" data-edi-category data-bank-open="category" data-picker-for="{{ $id }}" data-selected-category="{{ $transaction->category }}">
                         <span class="cr-cat-trigger__group">{{ $transaction->category ? $groupLabel : 'Kategoria' }}</span>
                         <span class="cr-cat-trigger__sub">{{ $subLabel }}</span>
                     </button>
@@ -124,6 +125,7 @@
                 @endif
                 @include('livewire.partials.bank-mpk-cell', [
                     'pickerKey' => (string) $id,
+                    'mpkOwner' => $transaction,
                     'label' => $mpkLabel,
                     'canUpdate' => $canUpdate,
                 ])
@@ -184,7 +186,7 @@
                     @include('livewire.partials.bank-split-fields')
                     <div class="bank-card-pnl mb-2">
                         @if($canUpdate)
-                            <button type="button" class="cr-cat-trigger" data-edi-category wire:click="openCategoryPicker(@js($pickerKey))">
+                            <button type="button" class="cr-cat-trigger" data-edi-category data-bank-open="category" data-picker-for="{{ $pickerKey }}">
                                 <span class="cr-cat-trigger__group">{{ $split->category ? $splitGroupLabel : 'Kategoria' }}</span>
                                 <span class="cr-cat-trigger__sub">{{ $splitSub }}</span>
                             </button>
@@ -205,6 +207,7 @@
                         @endif
                         @include('livewire.partials.bank-mpk-cell', [
                             'pickerKey' => $pickerKey,
+                            'mpkOwner' => $split,
                             'label' => $splitMpk,
                             'canUpdate' => $canUpdate,
                         ])

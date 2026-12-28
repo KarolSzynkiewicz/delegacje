@@ -10,5 +10,7 @@
         <x-ui.alert variant="warning" dismissible class="mb-3">{{ session('warning') }}</x-ui.alert>
     @endif
 
+    @include('bank-transactions.partials.ops-styles')
     <livewire:bank-transactions-table />
+    <livewire:bank-transaction-detail />
 </x-app-layout>

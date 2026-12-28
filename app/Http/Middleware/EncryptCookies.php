@@ -13,5 +13,6 @@ class EncryptCookies extends Middleware
      */
     protected $except = [
         'tg_layout',
+        'bank_ops_layout',
     ];
 }

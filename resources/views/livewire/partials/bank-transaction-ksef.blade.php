@@ -45,7 +45,7 @@
         <button
             type="button"
             class="bank-docs__add"
-            wire:click="openLinkPicker(@js($pickerKey), 'ksef')"
+            data-bank-open="link" data-picker-for="{{ $pickerKey }}" data-link-kind="ksef"
             wire:loading.attr="disabled"
             data-tip="Dodaj fakturę KSeF"
         >

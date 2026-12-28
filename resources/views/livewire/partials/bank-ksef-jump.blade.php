@@ -1,5 +1,5 @@
 @php
-    $invoices = $ksefProposalsByTx->get($transaction->id);
+    $invoices = ($ksefProposalsByTx ?? collect())->get($transaction->id);
 @endphp
 @if($invoices)
     @php

@@ -13,12 +13,14 @@
     ], $departments);
 @endphp
 
-@if($mpkPickerVisible)
-    @teleport('body')
+@teleport('body')
         <div
             class="cr-cat-picker-backdrop"
-            wire:key="bank-mpk-picker-{{ $mpkPickerKey }}"
-            wire:click="closeMpkPicker"
+            data-bank-picker="mpk"
+            data-bank-owner="{{ $bankPickerOwner ?? '' }}"
+            hidden
+            wire:ignore
+            wire:key="bank-mpk-picker-static"
             x-data="{
                 q: '',
                 depts: @js($departmentTree),
@@ -54,7 +56,7 @@
                     return this.depts.some((dept) => this.deptVisible(dept.id));
                 }
             }"
-            x-on:keydown.escape.window="$wire.closeMpkPicker()"
+            x-on:keydown.escape.window="document.querySelector('[data-bank-picker=mpk]')?.setAttribute('hidden', '')"
         >
             <div
                 class="cr-cat-picker-panel cr-mpk-picker-panel"
@@ -78,7 +80,7 @@
                         type="button"
                         class="btn-close btn-close-white flex-shrink-0 mt-1"
                         aria-label="Zamknij"
-                        wire:click="closeMpkPicker"
+                        data-bank-picker-close
                     ></button>
                 </div>
 
@@ -99,8 +101,7 @@
                                 <button
                                     type="button"
                                     class="cr-cat-picker-leaf {{ $selectedType === 'company' ? 'cr-cat-picker-leaf--on' : '' }}"
-                                    wire:click="pickMpk('company')"
-                                    wire:loading.attr="disabled"
+                                    data-mpk-type="company"
                                 >Cała firma</button>
                             </div>
                         </div>
@@ -118,8 +119,8 @@
                                         class="cr-cat-picker-leaf cr-mpk-dept {{ $depth > 0 ? 'cr-mpk-dept--child' : '' }} {{ $selectedType === 'department' && (int) $selectedId === (int) $option['id'] ? 'cr-cat-picker-leaf--on' : '' }}"
                                         style="--depth: {{ $depth }}"
                                         x-show="deptVisible({{ (int) $option['id'] }})"
-                                        wire:click="pickMpk('department', {{ (int) $option['id'] }})"
-                                        wire:loading.attr="disabled"
+                                        data-mpk-type="department"
+                                        data-mpk-id="{{ (int) $option['id'] }}"
                                         @if($depth > 0) aria-label="{{ $option['label'] }}, poddział{{ $under ? ' w '.$under : '' }}" @endif
                                     >
                                         <span class="cr-mpk-dept__name">{{ $option['label'] }}</span>
@@ -141,8 +142,8 @@
                                         type="button"
                                         class="cr-cat-picker-leaf {{ $selectedType === 'project' && (int) $selectedId === (int) $option['id'] ? 'cr-cat-picker-leaf--on' : '' }}"
                                         x-show="matches(@js($option['label']))"
-                                        wire:click="pickMpk('project', {{ (int) $option['id'] }})"
-                                        wire:loading.attr="disabled"
+                                        data-mpk-type="project"
+                                        data-mpk-id="{{ (int) $option['id'] }}"
                                     >{{ $option['label'] }}</button>
                                 @empty
                                     <p class="small text-muted mb-0">Brak projektów.</p>
@@ -156,10 +157,10 @@
                     </p>
 
                     <div class="d-flex justify-content-between align-items-center gap-2 mt-3 pt-2 border-top border-secondary border-opacity-25">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="clearMpk" wire:loading.attr="disabled">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-mpk-clear>
                             Przywróć automatyczne MPK
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="closeMpkPicker" wire:loading.attr="disabled">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bank-picker-close>
                             Anuluj
                         </button>
                     </div>
@@ -262,5 +263,4 @@
         </style>
         </div>
     @endteleport
-@endif
 

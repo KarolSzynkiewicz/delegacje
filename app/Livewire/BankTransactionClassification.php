@@ -65,7 +65,7 @@ class BankTransactionClassification extends Component
         $this->categoryPickerOpen = false;
     }
 
-    public function pickCategory(string $leaf): void
+    public function pickCategory(string $leaf, ?string $for = null): void
     {
         $this->assertCanUpdate();
         abort_unless(CostTaxonomy::isValid($leaf), 422);
@@ -119,9 +119,12 @@ class BankTransactionClassification extends Component
         $this->concernableSearch = '';
     }
 
-    public function pickConcernable(int $id): void
+    public function pickConcernable(int $id, ?string $for = null, ?string $type = null): void
     {
         $this->assertCanUpdate();
+        if (filled($type)) {
+            $this->concernablePickerType = $type;
+        }
         $type = $this->concernablePickerType;
         abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
         $class = $this->concernableModelClass($type);
@@ -183,7 +186,7 @@ class BankTransactionClassification extends Component
         $this->mpkSearch = '';
     }
 
-    public function pickMpk(string $type, ?int $id = null): void
+    public function pickMpk(string $type, ?int $id = null, ?string $for = null): void
     {
         $this->assertCanUpdate();
         abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
@@ -208,7 +211,7 @@ class BankTransactionClassification extends Component
         $this->dispatch('bank-classification-saved', id: $this->transactionId, field: 'mpk');
     }
 
-    public function clearMpk(): void
+    public function clearMpk(?string $for = null): void
     {
         $this->assertCanUpdate();
         $tx = $this->transaction();
@@ -302,11 +305,25 @@ class BankTransactionClassification extends Component
      */
     protected function mpkCatalog(): array
     {
-        if (! $this->mpkPickerOpen) {
-            return ['departments' => [], 'projects' => []];
-        }
+        return CostMpk::pickerCatalog();
+    }
 
-        return CostMpk::pickerCatalog($this->mpkSearch);
+    #[\Livewire\Attributes\Renderless]
+    public function concernPickerCatalog(string $for, string $type, string $term = ''): void
+    {
+        $this->assertCanUpdate();
+        abort_unless(array_key_exists($type, CostEntry::concernableTypeOptions()), 422);
+        $this->concernablePickerType = $type;
+        $tx = $this->transaction();
+        $options = \App\Support\ConcernTags::options($type, trim($term), 40)
+            ->map(fn (array $option) => ['id' => (int) $option['id'], 'label' => (string) $option['label']])
+            ->values()
+            ->all();
+        $selected = collect(app(\App\Services\BankConcernSync::class)->pairs($tx))
+            ->map(fn (array $pair) => $pair[0].':'.$pair[1])
+            ->all();
+
+        $this->dispatch('bank-concern-options', type: $type, options: $options, selected: $selected);
     }
 
     private function assertCanUpdate(): void

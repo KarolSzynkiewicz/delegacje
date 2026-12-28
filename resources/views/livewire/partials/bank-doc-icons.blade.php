@@ -134,7 +134,7 @@
                 </div>
             @endforeach
             @if($canEdit)
-                <button type="button" class="bank-doc-pop__add" wire:click="openLinkPicker(@js($pickerKey), 'ksef')">+ KSeF</button>
+                <button type="button" class="bank-doc-pop__add" data-bank-open="link" data-picker-for="{{ $pickerKey }}" data-link-kind="ksef">+ KSeF</button>
             @endif
         </div>
     @elseif($ksefLinks->count() === 1)
@@ -162,7 +162,7 @@
         <button
             type="button"
             class="bank-doc-ico"
-            wire:click="openLinkPicker(@js($pickerKey), 'ksef')"
+            data-bank-open="link" data-picker-for="{{ $pickerKey }}" data-link-kind="ksef"
             data-tip="Dodaj fakturę KSeF"
         >
             <i class="bi bi-file-earmark-check" aria-hidden="true"></i>

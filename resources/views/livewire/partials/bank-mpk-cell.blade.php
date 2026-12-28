@@ -1,4 +1,7 @@
 @php
+    if (isset($mpkOwner)) {
+        [$mpkType, $mpkId] = \App\Support\CostMpk::resolve($mpkOwner);
+    }
     $mpkText = $label ?: null;
     $mpkEmpty = $empty ?? '…';
     $mpkTip = $tip ?? ($mpkText ?: 'Ustaw MPK');
@@ -8,7 +11,10 @@
         <button
             type="button"
             @class(['bank-mpk-chip', 'bank-mpk-chip--empty' => ! $mpkText])
-            wire:click="openMpkPicker(@js($pickerKey))"
+            data-bank-open="mpk"
+            data-picker-for="{{ $pickerKey }}"
+            data-mpk-type="{{ $mpkType ?? '' }}"
+            data-mpk-id="{{ $mpkId ?? '' }}"
             data-tip="{{ $mpkTip }}"
         ><span class="bank-mpk-chip__value">{{ $mpkText ?: $mpkEmpty }}</span></button>
     @elseif($mpkText)

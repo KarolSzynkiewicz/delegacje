@@ -64,7 +64,7 @@
                             type="button"
                             @class(['bank-cat-chip', 'bank-cat-chip--empty' => ! $split->category])
                             data-edi-category
-                            wire:click="openCategoryPicker(@js($pickerKey))"
+                            data-bank-open="category" data-picker-for="{{ $pickerKey }}" data-selected-category="{{ $split->category }}"
                             data-tip="{{ $catTitle ?: 'Ustaw kategorię P&L' }}"
                         >
                             @if($split->category)
@@ -98,6 +98,7 @@
 
                 @include('livewire.partials.bank-mpk-cell', [
                     'pickerKey' => $pickerKey,
+                    'mpkOwner' => $split,
                     'label' => $mpkLabel,
                     'canUpdate' => $canUpdate,
                 ])
