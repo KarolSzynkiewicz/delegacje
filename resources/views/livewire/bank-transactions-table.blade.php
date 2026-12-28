@@ -2030,27 +2030,8 @@
         }
         .bank-concern-line:hover { color: #93c5fd; }
         .bank-concern-line--readonly { cursor: default; }
-        .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; max-width: 100%; }
-        .concern-tag {
-            display: inline-flex; align-items: center; gap: .12rem;
-            max-width: 100%; padding: .08rem .38rem; border-radius: 999px;
-            font-size: .66rem; line-height: 1.2; color: #fde68a;
-            background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
-        }
-        .concern-tag__link { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9.5rem; }
-        .concern-tag__link:hover { color: #fef3c7; }
-        .concern-tag__x {
-            border: 0; background: transparent; color: #fcd34d; padding: 0; line-height: 1;
-            font-size: .78rem; cursor: pointer;
-        }
-        .concern-tag--add {
-            cursor: pointer; color: var(--text-muted); background: transparent;
-            border-style: dashed; border-color: rgba(148, 163, 184, 0.35);
-        }
-        .concern-tag--add:hover {
-            color: #93c5fd; border-color: rgba(96, 165, 250, 0.5);
-            background: rgba(96, 165, 250, 0.08);
-        }
+        .bank-pnl-cat .concern-tags { gap: .14rem .18rem; }
+        .bank-pnl-cat .concern-tag { font-size: .64rem; padding: .04rem .3rem; }
         .bank-pnl-period, .bank-pnl-flag {
             display: flex; align-items: center; justify-content: center; min-width: 0;
             align-self: center; min-height: 42px;
@@ -2059,9 +2040,9 @@
         .bank-pnl-cat .concern-tags { width: 100%; }
         .bank-pnl-cat .concern-tag { max-width: 100%; }
         .bank-pnl-cat .concern-tag__link {
-            max-width: calc(100% - 1.1rem); white-space: normal; overflow: visible;
-            text-overflow: unset; overflow-wrap: anywhere;
+            max-width: calc(100% - 1.1rem);
         }
+        .bank-pnl-cat .concern-tag--event .concern-tag__link { max-width: 100%; }
         .bank-pnl-stack .bank-col-head:not(:first-child) { justify-content: center; }
         .bank-ops-row--parent .bank-pnl-period { visibility: hidden; }
         .bank-cal { position: relative; }

@@ -153,6 +153,12 @@ class BankTransactionMpkTest extends TestCase
             'slug' => 'logistyka-test',
             'sort_order' => 1,
         ]);
+        $child = Department::create([
+            'name' => 'Poddział test',
+            'slug' => 'poddzial-test',
+            'parent_id' => $department->id,
+            'sort_order' => 2,
+        ]);
 
         Livewire::actingAs($admin)
             ->withQueryParams(['period' => '2026-12'])
@@ -163,8 +169,13 @@ class BankTransactionMpkTest extends TestCase
             ->call('openMpkPicker', (string) $tx->id)
             ->assertSet('mpkPickerFor', (string) $tx->id)
             ->assertSee('Cała firma')
-            ->call('setMpkPickerType', 'project')
-            ->call('pickMpk', $project->id)
+            ->assertSee('Działy')
+            ->assertSee('Projekty')
+            ->assertSee('Logistyka test')
+            ->assertSee('Poddział test')
+            ->assertSee('cr-mpk-dept--child', false)
+            ->assertSee('poddział · Logistyka test')
+            ->call('pickMpk', 'project', $project->id)
             ->assertSet('mpkPickerFor', null);
 
         $tx->refresh();
@@ -185,8 +196,7 @@ class BankTransactionMpkTest extends TestCase
         Livewire::actingAs($admin)
             ->test(BankTransactionsTable::class)
             ->call('openMpkPicker', (string) $tx->id)
-            ->call('setMpkPickerType', 'department')
-            ->call('pickMpk', $department->id);
+            ->call('pickMpk', 'department', $department->id);
 
         $tx->refresh();
         $this->assertSame(CostEntry::MPK_DEPARTMENT, $tx->mpk_type);
@@ -195,8 +205,7 @@ class BankTransactionMpkTest extends TestCase
         Livewire::actingAs($admin)
             ->test(\App\Livewire\BankTransactionClassification::class, ['transaction' => $tx])
             ->call('openMpkPicker')
-            ->call('setMpkPickerType', 'company')
-            ->call('pickMpk');
+            ->call('pickMpk', 'company');
 
         $tx->refresh();
         $this->assertSame(CostEntry::MPK_COMPANY, $tx->mpk_type);

@@ -100,13 +100,7 @@
         </div>
     </div>
     <style>
-        .concern-tags { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center; }
-        .concern-tag {
-            display: inline-flex; align-items: center; gap: .12rem;
-            padding: .12rem .45rem; border-radius: 999px;
-            font-size: .78rem; line-height: 1.2; color: #fde68a;
-            background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .28);
-        }
-        .concern-tag__link { color: inherit; text-decoration: none; }
+        .concern-tag { font-size: .76rem; padding: .1rem .42rem; }
+        .concern-tag__link { max-width: none; }
     </style>
 </x-app-layout>

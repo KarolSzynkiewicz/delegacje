@@ -139,6 +139,18 @@ class ConcernTags
         return $items;
     }
 
+    /**
+     * Sekcja UI: osoby / zdarzenia / reszta obiektów.
+     */
+    public static function section(?string $type): string
+    {
+        return match ($type) {
+            'employee' => 'people',
+            'logistics_event', 'transport' => 'events',
+            default => 'other',
+        };
+    }
+
     public static function hashtag(?string $label): ?string
     {
         $label = trim((string) $label);

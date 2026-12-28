@@ -6,6 +6,8 @@ use App\Models\BankTransaction;
 use App\Models\BankTransactionSplit;
 use App\Models\CostEntry;
 use App\Models\CostLink;
+use App\Models\Department;
+use App\Models\Project;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -35,6 +37,81 @@ final class CostMpk
         }
 
         return self::derive($row);
+    }
+
+    /**
+     * Katalog do pickera MPK: działy w kolejności drzewa i projekty, bez przełączania zakładek.
+     *
+     * @return array{departments: list<array{id: int, parent_id: ?int, label: string, depth: int, under: ?string}>, projects: list<array{id: int, label: string}>}
+     */
+    public static function pickerCatalog(string $term = ''): array
+    {
+        $term = trim($term);
+        $departments = Department::query()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'parent_id', 'sort_order']);
+
+        $rows = [];
+        foreach (CostMpkRules::departmentRows($departments) as $row) {
+            $department = $row['department'];
+            $rows[] = [
+                'id' => (int) $department->id,
+                'parent_id' => $department->parent_id ? (int) $department->parent_id : null,
+                'label' => $department->name,
+                'depth' => (int) $row['depth'],
+                'under' => null,
+            ];
+        }
+
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[$row['id']] = $row;
+        }
+        foreach ($rows as $index => $row) {
+            $parts = [];
+            $parentId = $row['parent_id'];
+            $guard = 0;
+            while ($parentId && isset($byId[$parentId]) && $guard < 20) {
+                array_unshift($parts, $byId[$parentId]['label']);
+                $parentId = $byId[$parentId]['parent_id'];
+                $guard++;
+            }
+            $rows[$index]['under'] = $parts === [] ? null : implode(' · ', $parts);
+        }
+
+        if ($term !== '') {
+            $needle = mb_strtolower($term);
+            $keep = [];
+            foreach ($rows as $row) {
+                if (str_contains(mb_strtolower($row['label']), $needle)) {
+                    $keep[$row['id']] = true;
+                }
+            }
+            $byId = [];
+            foreach ($rows as $row) {
+                $byId[$row['id']] = $row;
+            }
+            foreach (array_keys($keep) as $id) {
+                $parentId = $byId[$id]['parent_id'] ?? null;
+                while ($parentId && isset($byId[$parentId])) {
+                    $keep[$parentId] = true;
+                    $parentId = $byId[$parentId]['parent_id'];
+                }
+            }
+            $rows = array_values(array_filter($rows, fn (array $row) => isset($keep[$row['id']])));
+        }
+
+        return [
+            'departments' => $rows,
+            'projects' => Project::query()
+                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+                ->orderBy('name')
+                ->limit(200)
+                ->get(['id', 'name'])
+                ->map(fn (Project $p) => ['id' => (int) $p->id, 'label' => $p->name])
+                ->all(),
+        ];
     }
 
     public static function label(Model $row): ?string

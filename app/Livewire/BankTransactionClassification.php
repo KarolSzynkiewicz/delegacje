@@ -166,10 +166,6 @@ class BankTransactionClassification extends Component
         $this->assertCanUpdate();
         $this->categoryPickerOpen = false;
         $this->concernablePickerOpen = false;
-        $tx = $this->transaction();
-        $this->mpkPickerType = array_key_exists((string) $tx->mpk_type, CostEntry::mpkTypeOptions())
-            ? (string) $tx->mpk_type
-            : CostEntry::MPK_COMPANY;
         $this->mpkSearch = '';
         $this->mpkPickerOpen = true;
     }
@@ -187,10 +183,9 @@ class BankTransactionClassification extends Component
         $this->mpkSearch = '';
     }
 
-    public function pickMpk(?int $id = null): void
+    public function pickMpk(string $type, ?int $id = null): void
     {
         $this->assertCanUpdate();
-        $type = $this->mpkPickerType;
         abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
 
         $mpkId = null;
@@ -273,8 +268,7 @@ class BankTransactionClassification extends Component
             'pickerSelectedConcernKeys' => collect(app(\App\Services\BankConcernSync::class)->pairs($tx))
                 ->map(fn (array $pair) => $pair[0].':'.$pair[1])
                 ->all(),
-            'mpkTypeOptions' => CostEntry::mpkTypeOptions(),
-            'mpkOptions' => $this->mpkOptions(),
+            'mpkCatalog' => $this->mpkCatalog(),
         ]);
     }
 
@@ -304,36 +298,15 @@ class BankTransactionClassification extends Component
     }
 
     /**
-     * @return Collection<int, array{id: int, label: string}>
+     * @return array{departments: list<array{id: int, label: string}>, projects: list<array{id: int, label: string}>}
      */
-    protected function mpkOptions(): Collection
+    protected function mpkCatalog(): array
     {
         if (! $this->mpkPickerOpen) {
-            return collect();
+            return ['departments' => [], 'projects' => []];
         }
 
-        $term = trim($this->mpkSearch);
-
-        if ($this->mpkPickerType === CostEntry::MPK_COMPANY) {
-            return collect([['id' => 0, 'label' => 'Cała firma']]);
-        }
-
-        if ($this->mpkPickerType === CostEntry::MPK_DEPARTMENT) {
-            return Department::query()
-                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->limit(25)
-                ->get(['id', 'name'])
-                ->map(fn (Department $d) => ['id' => $d->id, 'label' => $d->name]);
-        }
-
-        return Project::query()
-            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-            ->orderBy('name')
-            ->limit(25)
-            ->get(['id', 'name'])
-            ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->name]);
+        return CostMpk::pickerCatalog($this->mpkSearch);
     }
 
     private function assertCanUpdate(): void

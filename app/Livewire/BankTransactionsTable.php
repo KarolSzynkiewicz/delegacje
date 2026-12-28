@@ -1210,11 +1210,6 @@ class BankTransactionsTable extends Component
         $this->concernablePickerFor = null;
         $this->linkPickerFor = null;
         $this->mpkPickerFor = $for;
-        $row = $this->mpkPickerRow($target);
-        $type = (string) ($row?->mpk_type ?? '');
-        $this->mpkPickerType = array_key_exists($type, CostEntry::mpkTypeOptions())
-            ? $type
-            : CostEntry::MPK_COMPANY;
         $this->mpkSearch = '';
     }
 
@@ -1231,11 +1226,10 @@ class BankTransactionsTable extends Component
         $this->mpkSearch = '';
     }
 
-    public function pickMpk(?int $targetId = null): void
+    public function pickMpk(string $type, ?int $targetId = null): void
     {
         $this->assertCanUpdate();
         abort_unless($this->mpkPickerFor !== null, 400);
-        $type = $this->mpkPickerType;
         abort_unless(array_key_exists($type, CostEntry::mpkTypeOptions()), 422);
 
         $id = null;
@@ -1507,8 +1501,7 @@ class BankTransactionsTable extends Component
             'allCategoryLeafOptions' => CostTaxonomy::leafOptions(),
             'concernableTypeOptions' => CostEntry::concernableTypeOptions(),
             'concernableOptions' => $this->concernableOptions(),
-            'mpkTypeOptions' => CostEntry::mpkTypeOptions(),
-            'mpkOptions' => $this->mpkOptions(),
+            'mpkCatalog' => $this->mpkCatalog(),
             'linkPickerOptions' => $this->linkPickerOptions(),
             'linkPickerHubTxId' => $this->linkPickerHubTransactionId(),
             'hasFilters' => $this->hasActiveFilters(),
@@ -2268,32 +2261,15 @@ class BankTransactionsTable extends Component
     }
 
     /**
-     * @return Collection<int, array{id: int, label: string}>
+     * @return array{departments: list<array{id: int, label: string}>, projects: list<array{id: int, label: string}>}
      */
-    protected function mpkOptions(): Collection
+    protected function mpkCatalog(): array
     {
         if ($this->mpkPickerFor === null) {
-            return collect();
+            return ['departments' => [], 'projects' => []];
         }
 
-        $term = trim($this->mpkSearch);
-        $limit = $term === '' ? 80 : 40;
-
-        if ($this->mpkPickerType === CostEntry::MPK_COMPANY) {
-            return collect([['id' => 0, 'label' => 'Cała firma']]);
-        }
-
-        if ($this->mpkPickerType === CostEntry::MPK_DEPARTMENT) {
-            return Department::query()
-                ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->limit($limit)
-                ->get(['id', 'name'])
-                ->map(fn (Department $d) => ['id' => $d->id, 'label' => $d->name]);
-        }
-
-        return $this->loadConcernableOptions('project', $term, $limit);
+        return CostMpk::pickerCatalog($this->mpkSearch);
     }
 
     /**
