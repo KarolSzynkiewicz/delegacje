@@ -63,6 +63,28 @@ class WorkItemBacklogTest extends TestCase
         $this->assertSame(WorkItemStatus::Pending, $item->status);
     }
 
+    public function test_sync_does_not_recast_a_task_that_later_gets_a_slot(): void
+    {
+        $this->actingAs($this->user);
+
+        $task = ProjectTask::query()->create([
+            'name' => 'Zwykłe zadanie ze slotem',
+            'status' => TaskStatus::PENDING,
+            'assigned_to' => $this->user->id,
+            'created_by' => $this->user->id,
+        ]);
+
+        $this->assertSame(WorkItemType::Task, WorkItem::query()->where('source_id', $task->id)->first()?->type);
+
+        $task->update([
+            'starts_at' => now()->addDay()->setTime(10, 0),
+            'ends_at' => now()->addDay()->setTime(11, 0),
+        ]);
+
+        $this->assertSame(WorkItemType::Task, WorkItem::query()->where('source_id', $task->id)->first()?->type);
+        $this->assertFalse($task->fresh()->isMeeting());
+    }
+
     public function test_grid_shows_created_by_and_filters_to_items_i_initiated(): void
     {
         $other = User::factory()->create(['name' => 'Ola Kowalska']);

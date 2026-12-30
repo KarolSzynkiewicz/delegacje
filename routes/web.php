@@ -61,7 +61,6 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
         return view('welcome2');
     })->name('home2');
 
-
     // ===== ACTION ROUTES =====
     // IMPORTANT: Action routes MUST be defined BEFORE resource routes to avoid route conflicts
     // Laravel matches routes in order, so specific routes (like /prepare) must come before parameterized routes (like /{id})
@@ -76,40 +75,8 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->name('system-actions.sync-permissions')
             ->defaults('resource', 'system-actions');
 
-        Route::post('/system-actions/run-migrations', [SystemActionsController::class, 'runMigrations'])
-            ->name('system-actions.run-migrations')
-            ->defaults('resource', 'system-actions');
-
         Route::post('/system-actions/clear-cache', [SystemActionsController::class, 'clearCache'])
             ->name('system-actions.clear-cache')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/sync-location-purposes', [SystemActionsController::class, 'syncLocationPurposes'])
-            ->name('system-actions.sync-location-purposes')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/fix-location-names', [SystemActionsController::class, 'fixLocationNames'])
-            ->name('system-actions.fix-location-names')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/sync-work-items', [SystemActionsController::class, 'syncWorkItems'])
-            ->name('system-actions.sync-work-items')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/backfill-meeting-types', [SystemActionsController::class, 'backfillMeetingTypes'])
-            ->name('system-actions.backfill-meeting-types')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/backfill-paid-labor-costs', [SystemActionsController::class, 'backfillPaidLaborCosts'])
-            ->name('system-actions.backfill-paid-labor-costs')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/normalize-bank-transaction-fields/preview', [SystemActionsController::class, 'previewNormalizeBankTransactionFields'])
-            ->name('system-actions.normalize-bank-transaction-fields.preview')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/normalize-bank-transaction-fields/apply', [SystemActionsController::class, 'applyNormalizeBankTransactionFields'])
-            ->name('system-actions.normalize-bank-transaction-fields.apply')
             ->defaults('resource', 'system-actions');
 
         Route::get('/system-actions/backup-database', [SystemActionsController::class, 'backupDatabase'])
@@ -851,6 +818,10 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             return view('system-actions');
         })->name('system-actions.index');
 
+        Route::get('/system-config', [\App\Http\Controllers\SystemConfigController::class, 'index'])
+            ->name('system-config.index')
+            ->defaults('resource', 'system-actions');
+
         Route::get('/audit-logs', [AuditLogController::class, 'index'])
             ->name('audit-logs.index')
             ->defaults('resource', 'audit-logs');
@@ -928,6 +899,12 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
         Route::get('time-logs', [\App\Http\Controllers\MineController::class, 'timeLogs'])->name('time-logs.index');
         Route::get('time-logs/monthly-grid', [\App\Http\Controllers\MineController::class, 'monthlyGrid'])->name('time-logs.monthly-grid');
         Route::get('office-hours', [\App\Http\Controllers\OfficeHoursController::class, 'mine'])->name('office-hours.index');
+        Route::get('leave', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'index'])->name('leave.index');
+        Route::get('leave/create', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'create'])->name('leave.create');
+        Route::post('leave', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'store'])->name('leave.store');
+        Route::get('leave/{leaveRequest}', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'show'])->name('leave.show');
+        Route::get('leave/{leaveRequest}/edit', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'edit'])->name('leave.edit');
+        Route::put('leave/{leaveRequest}', [\App\Http\Controllers\OfficeLeaveRequestController::class, 'update'])->name('leave.update');
         Route::get('employees', [\App\Http\Controllers\MineController::class, 'employees'])->name('employees.index');
         Route::get('assignments', [\App\Http\Controllers\MineController::class, 'assignments'])->name('assignments.index');
         Route::get('employee-evaluations', [\App\Http\Controllers\MineController::class, 'employeeEvaluations'])->name('employee-evaluations.index');

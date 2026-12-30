@@ -1,15 +1,17 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header :title="$approval->name">
+        <x-ui.page-header :title="$approval->officeLeaveRequest ? 'Wniosek urlopowy' : $approval->name">
             <x-slot name="left">
                 <x-ui.button variant="ghost" href="{{ route('tasks.home') }}" action="back">
                     Powrót
                 </x-ui.button>
             </x-slot>
-            <x-slot name="right">
-                <x-ui.badge variant="accent">Zatwierdzenie</x-ui.badge>
-                <x-ui.approval-decision :decision="$approval->decision" size="lg" with-label />
-            </x-slot>
+            @unless($approval->officeLeaveRequest)
+                <x-slot name="right">
+                    <x-ui.badge variant="accent">Zatwierdzenie</x-ui.badge>
+                    <x-ui.approval-decision :decision="$approval->decision" size="lg" with-label />
+                </x-slot>
+            @endunless
         </x-ui.page-header>
     </x-slot>
 

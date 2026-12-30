@@ -143,7 +143,12 @@
             @elseif ($selection['kind'] === 'dept' && $selection['department'])
                 @php
                     $department = $selection['department'];
-                    $memberIds = $department->members->pluck('id');
+                    $reports = $department->members
+                        ->reject(fn ($member) => (int) $member->id === (int) $department->head_user_id)
+                        ->sortBy('name')
+                        ->values();
+                    $memberIds = $reports->pluck('id');
+                    $peopleCount = $reports->count() + ($department->head_user_id ? 1 : 0);
                 @endphp
                 <span class="org-kicker">Dział</span>
                 <label class="visually-hidden" for="dept-name-{{ $department->id }}">Nazwa</label>
@@ -162,7 +167,7 @@
                     </div>
                     <div>
                         <dt>W dziale</dt>
-                        <dd>{{ $this->countLabel($department->members->count() + ($department->head_user_id ? 1 : 0), 'osoba', 'osoby', 'osób') }}</dd>
+                        <dd>{{ $this->countLabel($peopleCount, 'osoba', 'osoby', 'osób') }}</dd>
                     </div>
                 </dl>
                 <label class="form-label" for="dept-parent-{{ $department->id }}">Poziom w strukturze</label>
@@ -192,11 +197,11 @@
 
                 <div class="org-side__block" x-data="{ q: '' }">
                     <div class="org-side__block-label">Podwładni</div>
-                    @if ($department->members->isEmpty())
+                    @if ($reports->isEmpty())
                         <p class="text-muted small mb-2">Nikt poza kierownikiem.</p>
                     @else
                         <div class="org-side__reports">
-                            @foreach ($department->members->sortBy('name') as $member)
+                            @foreach ($reports as $member)
                                 <button type="button" class="org-report" wire:click="select('member:{{ $department->id }}:{{ $member->id }}')">
                                     <x-ui.avatar :image-url="$member->image_url" :alt="$member->name" :initials="$member->initials" size="28px" />
                                     <span>{{ $member->name }}</span>

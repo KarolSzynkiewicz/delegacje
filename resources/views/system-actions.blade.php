@@ -62,133 +62,6 @@
             </div>
         </x-ui.card>
 
-        <x-ui.card class="mb-4">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
-                <div>
-                    <h5 class="mb-2">
-                        <i class="bi bi-person-badge text-warning"></i>
-                        Backfill «Utworzono przez»
-                    </h5>
-                    <p class="text-muted mb-0 small">
-                        Przebudowuje indeks backlogu (<code>work_items</code>) i uzupełnia kolumnę
-                        <strong>Utworzono przez</strong> ze źródeł: zadań, podzadań, procedur, kompletacji, wzmianek i zatwierdzeń.
-                        Idempotentna — można odpalać ponownie.
-                    </p>
-                </div>
-                <form method="POST" action="{{ route('system-actions.sync-work-items') }}" class="flex-shrink-0">
-                    @csrf
-                    <x-ui.button
-                        variant="warning"
-                        type="submit"
-                        onclick="return confirm('Uzupełnić «Utworzono przez» i przebudować indeks backlogu? Może chwilę potrwać.')"
-                    >
-                        <i class="bi bi-arrow-repeat"></i> Uzupełnij utworzono przez
-                    </x-ui.button>
-                </form>
-            </div>
-        </x-ui.card>
-
-        <x-ui.card class="mb-4">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
-                <div>
-                    <h5 class="mb-2">
-                        <i class="bi bi-calendar-event text-warning"></i>
-                        Backfill typów spotkań i oddzwonień
-                    </h5>
-                    <p class="text-muted mb-0 small">
-                        Ustawia typ backlogu na <strong>Spotkanie</strong> / <strong>Oddzwonienie</strong>
-                        tam, gdzie karta nadal jest Zadaniem, ale stara heurystyka (godzina na karcie
-                        albo nazwa <code>Spotkanie:</code> / <code>Oddzwonić do</code>) mówi inaczej.
-                        Nie cofa już ustawionych typów — po odpięciu spotkanie zostaje spotkaniem.
-                        Idempotentna — można odpalać ponownie.
-                    </p>
-                </div>
-                <form method="POST" action="{{ route('system-actions.backfill-meeting-types') }}" class="flex-shrink-0">
-                    @csrf
-                    <x-ui.button
-                        variant="warning"
-                        type="submit"
-                        onclick="return confirm('Ustawić typy Spotkanie / Oddzwonienie na kartach zgadywanych ze slotu albo nazwy?')"
-                    >
-                        <i class="bi bi-arrow-repeat"></i> Uzupełnij typy spotkań
-                    </x-ui.button>
-                </form>
-            </div>
-        </x-ui.card>
-
-        <x-ui.card class="mb-4">
-            <form method="POST" action="{{ route('system-actions.backfill-paid-labor-costs') }}">
-                @csrf
-                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3">
-                    <div>
-                        <h5 class="mb-2">
-                            <i class="bi bi-cash-stack text-warning"></i>
-                            Backfill kosztów z wypłat i zaliczek
-                        </h5>
-                        <p class="text-muted mb-0 small">
-                            Dopisuje do rejestru kosztów brakujące pozycje z payrolli o statusie
-                            <strong>Wypłacony</strong> i z zaliczek. Payroll wchodzi, gdy jego okres
-                            nachodzi na wybrany zakres; zaliczka — gdy data wypłaty mieści się w zakresie.
-                            Niewypłacone payrollki i pozycje spoza okresu zostają. Idempotentna — można odpalać ponownie.
-                        </p>
-                    </div>
-                    <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2 flex-shrink-0">
-                        <div style="min-width: 10rem;">
-                            <x-ui.input type="date" name="date_from" label="Od" required="true" class="form-control-sm" />
-                        </div>
-                        <div style="min-width: 10rem;">
-                            <x-ui.input type="date" name="date_to" label="Do" required="true" class="form-control-sm" />
-                        </div>
-                        <x-ui.button
-                            variant="warning"
-                            type="submit"
-                            class="mb-0"
-                            onclick="return confirm('Dopisać do rejestru kosztów wypłacone payrollki i zaliczki z wybranego okresu?')"
-                        >
-                            <i class="bi bi-arrow-repeat"></i> Uzupełnij koszty
-                        </x-ui.button>
-                    </div>
-                </div>
-            </form>
-        </x-ui.card>
-
-        <x-ui.card class="mb-4">
-            <form method="POST" action="{{ route('system-actions.normalize-bank-transaction-fields.preview') }}">
-                @csrf
-                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3">
-                    <div>
-                        <h5 class="mb-2">
-                            <i class="bi bi-bank text-warning"></i>
-                            Normalizacja pól wyciągów bankowych
-                        </h5>
-                        <p class="text-muted mb-0 small">
-                            Rozbija sklejone opisy (CA: Wpłacający/tytuł/rachunek, SG CARTE bez powtórzonej kwoty),
-                            uzupełnia kontrahenta/IBAN/referencje. Czyści tylko oczywiste śmieci
-                            (tytuł=opis, opłata jako kontrahent). Nie rusza fingerprintów, kwot ani dat.
-                            Najpierw podgląd before→after, potem zatwierdzenie.
-                        </p>
-                    </div>
-                    <div class="d-flex flex-column gap-2 flex-shrink-0" style="min-width: 16rem;">
-                        <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2">
-                            <div style="min-width: 10rem;">
-                                <x-ui.input type="date" name="date_from" label="Od (opcjonalnie)" class="form-control-sm" />
-                            </div>
-                            <div style="min-width: 10rem;">
-                                <x-ui.input type="date" name="date_to" label="Do (opcjonalnie)" class="form-control-sm" />
-                            </div>
-                        </div>
-                        <x-ui.button
-                            variant="warning"
-                            type="submit"
-                            class="mb-0 align-self-stretch align-self-sm-end"
-                        >
-                            <i class="bi bi-eye"></i> Podgląd zmian
-                        </x-ui.button>
-                    </div>
-                </div>
-            </form>
-        </x-ui.card>
-
         <div class="row">
             <div class="col-lg-8">
                 <x-ui.card label="Cache i Optymalizacja">
@@ -216,32 +89,6 @@
                                     type="submit"
                                 >
                                     <i class="bi bi-shield-check"></i> Synchronizuj
-                                </x-ui.button>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- Uruchom migracje -->
-                    <div class="border rounded p-3 mb-3 bg-warning bg-opacity-10">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="flex-grow-1">
-                                <h5 class="mb-2">
-                                    <i class="bi bi-database text-warning"></i>
-                                    Uruchom migracje
-                                </h5>
-                                <p class="text-muted mb-0 small">
-                                    <strong>🔧 Produkcja:</strong> Uruchamia pending migracje bazy danych. 
-                                    <strong>Użyj po deploy ze zmianami w bazie!</strong>
-                                </p>
-                            </div>
-                            <form method="POST" action="{{ route('system-actions.run-migrations') }}" class="ms-3">
-                                @csrf
-                                <x-ui.button 
-                                    variant="warning" 
-                                    type="submit"
-                                    onclick="return confirm('Czy na pewno chcesz uruchomić migracje bazy danych?')"
-                                >
-                                    <i class="bi bi-database"></i> Uruchom
                                 </x-ui.button>
                             </form>
                         </div>
@@ -375,24 +222,6 @@
             </div>
 
             <div class="col-lg-8 mt-4">
-                <x-ui.card label="Integracja AI">
-                    <p class="text-muted mb-4">
-                        Klucz API dostawcy modelu językowego. Aplikacja rozmawia z modelem przez wspólny
-                        interfejs (<code>LlmClient</code>), więc zmiana dostawcy to wybór z listy poniżej —
-                        bez zmian w kodzie. Klucz zapisujemy zaszyfrowany i nigdy nie pokazujemy w całości.
-                    </p>
-
-                    <div class="border rounded p-3 mb-0 bg-primary bg-opacity-10">
-                        <h5 class="mb-3">
-                            <i class="bi bi-robot text-primary"></i>
-                            Dostawca modelu językowego
-                        </h5>
-                        <livewire:llm-provider-settings wire:key="llm-provider-settings" />
-                    </div>
-                </x-ui.card>
-            </div>
-
-            <div class="col-lg-8 mt-4">
                 <x-ui.card label="Backup danych">
                     <p class="text-muted mb-4">
                         Pobierz pełny backup wszystkich danych z bazy danych jako plik JSON. Backup zawiera wszystkie rekordy ze wszystkich tabel — bez plików graficznych przechowywanych na dysku.
@@ -422,59 +251,6 @@
             </div>
 
             <div class="col-lg-4">
-                <x-ui.card label="Dane i spójność" class="mb-4">
-                    <p class="text-muted mb-4 small">
-                        Jednorazowe akcje naprawcze dla danych w bazie.
-                    </p>
-
-                    <!-- Sync typów lokalizacji -->
-                    <div class="border rounded p-3 mb-3">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="flex-grow-1">
-                                <h5 class="mb-2">
-                                    <i class="bi bi-geo-alt text-primary"></i>
-                                    Aktualizuj typy lokalizacji
-                                </h5>
-                                <p class="text-muted mb-0 small">
-                                    Ustawia cele lokalizacji na podstawie powiązanych danych:
-                                    mieszkania → <strong>Kwatera</strong>,
-                                    projekty → <strong>Projekt</strong>,
-                                    naprawy → <strong>Warsztat</strong>.
-                                    Idempotentna.
-                                </p>
-                            </div>
-                        </div>
-                        <form method="POST" action="{{ route('system-actions.sync-location-purposes') }}" class="mt-3">
-                            @csrf
-                            <x-ui.button variant="primary" type="submit" class="w-100">
-                                <i class="bi bi-arrow-repeat"></i> Aktualizuj typy
-                            </x-ui.button>
-                        </form>
-                    </div>
-
-                    <!-- Napraw nazwy lokalizacji -->
-                    <div class="border rounded p-3 mb-3">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="flex-grow-1">
-                                <h5 class="mb-2">
-                                    <i class="bi bi-pencil-square text-warning"></i>
-                                    Napraw nazwy lokalizacji mieszkań
-                                </h5>
-                                <p class="text-muted mb-0 small">
-                                    Gdy nazwa lokalizacji = adres ulicy (błąd ze starego geo-search),
-                                    zastępuje ją nazwą powiązanego mieszkania.
-                                </p>
-                            </div>
-                        </div>
-                        <form method="POST" action="{{ route('system-actions.fix-location-names') }}" class="mt-3">
-                            @csrf
-                            <x-ui.button variant="warning" type="submit" class="w-100">
-                                <i class="bi bi-pencil-square"></i> Napraw nazwy
-                            </x-ui.button>
-                        </form>
-                    </div>
-                </x-ui.card>
-
                 <x-ui.card label="Informacje">
                     <dl class="mb-0">
                         <dt class="fw-semibold mb-1">Środowisko:</dt>

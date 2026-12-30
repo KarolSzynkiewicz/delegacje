@@ -116,6 +116,7 @@ class OfficeHoursService
             ->pluck('fte', 'id');
 
         $pending = [];
+        $existingLeave = $this->existingLeaveKeys(array_keys($cells));
 
         foreach ($cells as $key => $payload) {
             try {
@@ -137,6 +138,20 @@ class OfficeHoursService
             $notes = $this->normalizeNotes($payload['notes'] ?? null, "cells.{$key}.notes", $errors);
             $startAttr = "cells.{$key}.starts_at";
             $endAttr = "cells.{$key}.ends_at";
+            $leaveKey = $profileId.'_'.$date;
+            $alreadyLeave = isset($existingLeave[$leaveKey]);
+
+            if ($alreadyLeave && ! $isLeave) {
+                $errors["cells.{$key}.location"][] = 'Urlop pochodzi z zaakceptowanego wniosku i nie da się go zdjąć w siatce.';
+
+                continue;
+            }
+
+            if ($isLeave && ! $alreadyLeave) {
+                $errors["cells.{$key}.location"][] = 'Urlop pojawia się w siatce dopiero po akceptacji wniosku.';
+
+                continue;
+            }
 
             if ($isLeave) {
                 $fte = (float) ($fteByProfile[$profileId] ?? 1);
@@ -285,6 +300,43 @@ class OfficeHoursService
     public function monthNormHours(Carbon $monthStart, Carbon $monthEnd, float $fte): float
     {
         return round($this->weekdayCount($monthStart, $monthEnd) * self::STANDARD_DAY_HOURS * $fte, 2);
+    }
+
+    /**
+     * @param  list<string|int>  $keys
+     * @return array<string, true>
+     */
+    private function existingLeaveKeys(array $keys): array
+    {
+        $pairs = [];
+        foreach ($keys as $key) {
+            try {
+                [$profileId, $date] = $this->parseCellKey((string) $key);
+                $pairs[] = [$profileId, $date];
+            } catch (\Throwable) {
+                // skip
+            }
+        }
+
+        if ($pairs === []) {
+            return [];
+        }
+
+        $profileIds = array_values(array_unique(array_column($pairs, 0)));
+        $dates = array_values(array_unique(array_column($pairs, 1)));
+
+        $rows = OfficeWorkDay::query()
+            ->whereIn('office_profile_id', $profileIds)
+            ->whereIn('work_date', $dates)
+            ->where('location', OfficeWorkLocation::Leave->value)
+            ->get(['office_profile_id', 'work_date']);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[$row->office_profile_id.'_'.$row->work_date->toDateString()] = true;
+        }
+
+        return $out;
     }
 
     /**

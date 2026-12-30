@@ -26,7 +26,7 @@
             </div>
         </div>
         <div class="small text-muted">
-            Saldo = wymiar + korekty − dni urlopu w siatce godzin.
+            Saldo = wymiar + korekty − wykorzystane − oczekujące.
         </div>
     </div>
 
@@ -40,6 +40,7 @@
                             <th class="text-end font-mono">Wymiar</th>
                             <th class="text-end font-mono">Korekty</th>
                             <th class="text-end font-mono">Wykorz.</th>
+                            <th class="text-end font-mono">Oczek.</th>
                             <th class="text-end font-mono">Pozostało</th>
                             <th></th>
                         </tr>
@@ -61,6 +62,7 @@
                                     {{ $b['adjustments'] > 0 ? '+'.$b['adjustments'] : $b['adjustments'] }}
                                 </td>
                                 <td class="text-end font-mono">{{ $b['used'] }}</td>
+                                <td class="text-end font-mono">{{ $b['pending'] ?? 0 }}</td>
                                 <td class="text-end font-mono fw-semibold {{ $b['overused'] ? 'text-danger' : '' }}">
                                     {{ $b['remaining'] }}
                                 </td>
@@ -76,7 +78,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-muted text-center py-4">
+                                <td colspan="7" class="text-muted text-center py-4">
                                     Brak aktywnych profili biurowych.
                                 </td>
                             </tr>

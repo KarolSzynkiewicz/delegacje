@@ -11,7 +11,7 @@ use App\Services\RoutePermissionService;
 use Livewire\Component;
 
 /**
- * Konfiguracja dostawcy AI w Akcjach systemowych.
+ * Konfiguracja dostawcy AI w Konfiguracji systemu.
  *
  * Komponent nie zna żadnego konkretnego API — operuje na rejestrze dostawców
  * z config/llm.php, repozytorium kluczy i handlerze LlmManager.
@@ -159,7 +159,8 @@ class LlmProviderSettings extends Component
     private function authorizeAccess(): void
     {
         $user = auth()->user();
-        $permission = app(RoutePermissionService::class)->getPermissionForRoute('system-actions.index');
+        $permission = app(RoutePermissionService::class)->getPermissionForRoute('system-config.index')
+            ?? app(RoutePermissionService::class)->getPermissionForRoute('system-actions.index');
 
         abort_unless(
             $user instanceof User && ($permission === null || $user->hasPermission($permission)),

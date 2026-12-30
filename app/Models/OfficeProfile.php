@@ -54,6 +54,16 @@ class OfficeProfile extends Model
         return $this->hasMany(OfficeLeaveAdjustment::class)->latest('id');
     }
 
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(OfficeLeaveRequest::class)->latest('id');
+    }
+
+    public function leaveOccupancies(): HasMany
+    {
+        return $this->hasMany(OfficeLeaveOccupancy::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true)

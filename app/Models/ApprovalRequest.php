@@ -20,6 +20,7 @@ class ApprovalRequest extends Model
         'created_by',
         'comment_id',
         'procedure_run_id',
+        'office_leave_request_id',
         'sprint_id',
         'category',
         'priority',
@@ -69,6 +70,11 @@ class ApprovalRequest extends Model
         return $this->belongsTo(ProcedureRun::class);
     }
 
+    public function officeLeaveRequest(): BelongsTo
+    {
+        return $this->belongsTo(OfficeLeaveRequest::class, 'office_leave_request_id');
+    }
+
     public function sprint(): BelongsTo
     {
         return $this->belongsTo(Sprint::class);
@@ -102,6 +108,13 @@ class ApprovalRequest extends Model
     public function decide(ApprovalDecision $decision, User $actor, string $note = ''): void
     {
         if ($this->isDecided()) {
+            return;
+        }
+
+        if ($this->office_leave_request_id) {
+            app(\App\Services\OfficeLeaveRequestService::class)->decideApproval($this, $decision, $actor, $note);
+            $this->refresh();
+
             return;
         }
 

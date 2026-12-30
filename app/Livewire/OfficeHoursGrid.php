@@ -132,13 +132,12 @@ class OfficeHoursGrid extends Component
 
         $current = OfficeWorkLocation::tryFrom($this->cells[$key]['location'] ?? '')
             ?? OfficeWorkLocation::Office;
+        if ($current === OfficeWorkLocation::Leave) {
+            return;
+        }
+
         $next = $current->next();
         $this->cells[$key]['location'] = $next->value;
-
-        if ($next === OfficeWorkLocation::Leave) {
-            $this->cells[$key]['starts_at'] = '';
-            $this->cells[$key]['ends_at'] = '';
-        }
     }
 
     public function openNoteModal(string $key): void
@@ -208,8 +207,7 @@ class OfficeHoursGrid extends Component
             }
             $loc = $cell['location'] ?? OfficeWorkLocation::Office->value;
             $hasTimes = ($cell['starts_at'] ?? '') !== '' && ($cell['ends_at'] ?? '') !== '';
-            $isLeave = $loc === OfficeWorkLocation::Leave->value;
-            if ($hasTimes || $isLeave) {
+            if ($hasTimes && $loc !== OfficeWorkLocation::Leave->value) {
                 $template = $cell;
                 $templateKey = $key;
                 break;
@@ -229,6 +227,9 @@ class OfficeHoursGrid extends Component
             }
             $key = $service->cellKey($profileId, $d->format('Y-m-d'));
             if ($key === $templateKey) {
+                continue;
+            }
+            if (($this->cells[$key]['location'] ?? '') === OfficeWorkLocation::Leave->value) {
                 continue;
             }
             $this->cells[$key] = [

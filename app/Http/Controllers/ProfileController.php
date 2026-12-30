@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Services\ImageService;
 use App\Services\OfficeLeaveBalanceService;
+use App\Services\OrganizationRoster;
 use App\Support\ProfileDevices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,18 +19,24 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request, OfficeLeaveBalanceService $leaveBalance): View
+    public function edit(Request $request, OfficeLeaveBalanceService $leaveBalance, OrganizationRoster $roster): View
     {
         $user = $request->user();
-        $user->load(['roles', 'managedProjects', 'officeProfile']);
+        $user->load(['roles', 'managedProjects', 'officeProfile', 'departments.head', 'headedDepartments']);
 
         $leave = $user->officeProfile
             ? $leaveBalance->forProfile($user->officeProfile)
             : null;
 
+        $leaveRequests = $user->officeProfile
+            ? $user->officeProfile->leaveRequests()->with('currentApproval')->limit(8)->get()
+            : collect();
+
         return view('profile.edit', [
             'user' => $user,
             'leave' => $leave,
+            'leaveRequests' => $leaveRequests,
+            'organization' => $roster->profile($user),
             'sessions' => ProfileDevices::sessions($user),
             'pushDevices' => ProfileDevices::pushDevices($user),
         ]);

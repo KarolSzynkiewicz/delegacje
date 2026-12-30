@@ -241,7 +241,7 @@ class OfficeHoursTest extends TestCase
         ]);
     }
 
-    public function test_leave_day_saves_without_times(): void
+    public function test_leave_cannot_be_marked_from_the_hours_grid(): void
     {
         $profile = OfficeProfile::factory()->create(['fte' => 1]);
         $date = now()->startOfMonth()->addDays(5);
@@ -253,17 +253,14 @@ class OfficeHoursTest extends TestCase
         Livewire::actingAs($this->admin)
             ->test(OfficeHoursGrid::class, ['month' => $date->format('Y-m'), 'viewMode' => 'month', 'onlyMine' => false])
             ->call('toggleLocation', $key) // office → remote
-            ->call('toggleLocation', $key) // remote → leave
+            ->call('toggleLocation', $key) // remote → office, urlop tylko z wniosku
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertDatabaseHas('office_work_days', [
+        $this->assertDatabaseMissing('office_work_days', [
             'office_profile_id' => $profile->id,
             'work_date' => $date->toDateString(),
             'location' => 'leave',
-            'hours' => 8,
-            'starts_at' => null,
-            'ends_at' => null,
         ]);
     }
 

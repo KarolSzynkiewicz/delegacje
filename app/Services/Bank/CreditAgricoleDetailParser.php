@@ -6,7 +6,7 @@ use App\Models\BankAccount;
 
 /**
  * Wspólne rozbicie szczegółów operacji Credit Agricole (CA24 / wyciąg PDF).
- * Używane przez CreditAgricolePdfParser (import) i BankTransactionFieldNormalizer (backfill).
+ * Używane przez CreditAgricolePdfParser (import).
  */
 class CreditAgricoleDetailParser
 {
@@ -217,6 +217,7 @@ class CreditAgricoleDetailParser
             if (preg_match('/^('.$labelAlt.'):\s*(.*)$/iu', $line, $m)) {
                 $current = $this->canonicalLabel($m[1]);
                 $fields[$current] = trim($m[2]);
+
                 continue;
             }
 

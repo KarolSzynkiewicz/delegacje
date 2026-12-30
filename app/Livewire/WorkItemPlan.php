@@ -405,11 +405,17 @@ class WorkItemPlan extends Component
             return;
         }
 
-        $approval->decide(
-            ApprovalDecision::from($decision),
-            auth()->user(),
-            $this->approvalComment,
-        );
+        try {
+            $approval->decide(
+                ApprovalDecision::from($decision),
+                auth()->user(),
+                $this->approvalComment,
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->addError('approvalComment', collect($e->errors())->flatten()->first() ?: 'Nie udało się zapisać decyzji.');
+
+            return;
+        }
         $this->approvalComment = '';
         $this->closeEvent();
         $this->refreshPlanQueue();
@@ -1240,6 +1246,8 @@ class WorkItemPlan extends Component
                 'procedureRun.template',
                 'procedureRun.task',
                 'procedureRun.subject',
+                'officeLeaveRequest.user',
+                'officeLeaveRequest.approvals.decidedBy',
             ]);
         } else {
             $approval = null;

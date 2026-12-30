@@ -2,7 +2,11 @@
     /** @var \App\Models\Department $department */
     $department = $node['department'];
     $childCount = count($node['children']);
-    $peopleCount = $department->members->count() + ($department->head_user_id ? 1 : 0);
+    $reports = $department->members
+        ->reject(fn ($member) => (int) $member->id === (int) $department->head_user_id)
+        ->sortBy('name')
+        ->values();
+    $peopleCount = $reports->count() + ($department->head_user_id ? 1 : 0);
     $isSelected = $selected === 'dept:'.$department->id;
 @endphp
 
@@ -35,24 +39,10 @@
             @endif
         </div>
 
-        @if ($peopleCount > 0)
+        @if ($reports->isNotEmpty())
             <div class="org-roster">
-                <div class="org-roster__label">Osoby w dziale ({{ $peopleCount }})</div>
-                @if ($department->head)
-                    <div class="org-roster__row">
-                        <x-ui.avatar
-                            :image-url="$department->head->image_url"
-                            :alt="$department->head->name"
-                            :initials="$department->head->initials"
-                            size="26px"
-                        />
-                        <span class="min-w-0">
-                            <span class="org-roster__name">{{ $department->head->name }}</span>
-                            <span class="org-roster__role">Kierownik</span>
-                        </span>
-                    </div>
-                @endif
-                @foreach ($department->members->sortBy('name') as $member)
+                <div class="org-roster__label">Podwładni ({{ $reports->count() }})</div>
+                @foreach ($reports as $member)
                     <button
                         type="button"
                         class="org-roster__row {{ $selected === 'member:'.$department->id.':'.$member->id ? 'is-selected' : '' }}"

@@ -353,6 +353,13 @@ return [
         'label' => 'Role i uprawnienia',
     ],
 
+    'system_config' => [
+        'route' => 'system-config.index',
+        'icon' => 'bi bi-sliders',
+        'label' => 'Konfiguracja systemu',
+        'permission' => 'system-actions.view',
+    ],
+
     'system_actions' => [
         'route' => 'system-actions.index',
         'icon' => 'bi bi-gear',

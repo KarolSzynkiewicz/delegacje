@@ -7,8 +7,18 @@
     $procedureRun = $approval->procedureRun;
     $subjectCard = $procedureRun?->sourceCard();
     $procedureTask = $procedureRun?->task;
+    $leaveRequest = $approval->officeLeaveRequest;
 @endphp
 
+@if($leaveRequest)
+    @include('approval-requests.partials.leave-body', [
+        'approval' => $approval,
+        'leaveRequest' => $leaveRequest,
+        'embedded' => $embedded,
+        'showComments' => $showComments,
+        'canDecide' => $canDecide,
+    ])
+@else
 <x-ui.card class="mb-4">
     <div class="mb-4">
         <h3 class="fs-5 fw-semibold mb-2">{{ $approval->name }}</h3>
@@ -77,6 +87,15 @@
                 @endif
             </dd>
         @endif
+        @if($approval->officeLeaveRequest)
+            <dt class="col-sm-4 text-muted">Urlop</dt>
+            <dd class="col-sm-8">
+                {{ $approval->officeLeaveRequest->type->label() }}
+                · {{ $approval->officeLeaveRequest->rangeLabel() }}
+                · {{ $approval->officeLeaveRequest->days_count }} dni
+                · {{ $approval->officeLeaveRequest->status->label() }}
+            </dd>
+        @endif
     </dl>
 </x-ui.card>
 
@@ -136,4 +155,5 @@
 
 @if($showComments)
     <x-comments :commentable="$approval" :embedded="$embedded" />
+@endif
 @endif

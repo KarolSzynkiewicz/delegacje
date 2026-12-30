@@ -148,6 +148,14 @@ class OrganizationChartTest extends TestCase
             'parent_id' => $sales->id,
         ]);
 
+        $chart = $this->actingAs($this->admin)->get(route('organization.index'));
+        $chart->assertOk();
+        $salesTile = Str::between($chart->getContent(), 'wire:key="branch-'.$sales->id.'"', 'wire:key="branch-'.$logistics->id.'"');
+        $this->assertSame(1, substr_count($salesTile, 'Bartek Szef'));
+        $this->assertStringContainsString('Cela Pracownik', $salesTile);
+        $this->assertStringContainsString('Dawid Kolega', $salesTile);
+        $this->assertStringContainsString('Podwładni (2)', $salesTile);
+
         $memberPage = $this->actingAs($this->admin)->get(route('users.show', $member));
         $memberReports = Str::between($memberPage->getContent(), 'org-profile__reports', 'org-profile__peers');
         $memberPeers = Str::between($memberPage->getContent(), 'org-profile__peers', 'org-profile-peers-end');

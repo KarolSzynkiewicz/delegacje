@@ -39,8 +39,8 @@ enum OfficeWorkLocation: string
     {
         return match ($this) {
             self::Office => self::Remote,
-            self::Remote => self::Leave,
-            self::Leave => self::Office,
+            self::Remote => self::Office,
+            self::Leave => self::Leave,
         };
     }
 

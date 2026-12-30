@@ -6,6 +6,7 @@ use App\Enums\ApprovalDecision;
 use App\Models\ApprovalRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ApprovalRequestController extends Controller
@@ -24,6 +25,10 @@ class ApprovalRequestController extends Controller
             'procedureRun.template',
             'procedureRun.task',
             'procedureRun.subject',
+            'officeLeaveRequest.user',
+            'officeLeaveRequest.days',
+            'officeLeaveRequest.events.actor',
+            'officeLeaveRequest.approvals.decidedBy',
         ]);
 
         return view('approval-requests.show', [
@@ -46,11 +51,17 @@ class ApprovalRequestController extends Controller
             'comment' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $approvalRequest->decide(
-            ApprovalDecision::from($validated['decision']),
-            $request->user(),
-            (string) ($validated['comment'] ?? ''),
-        );
+        try {
+            $approvalRequest->decide(
+                ApprovalDecision::from($validated['decision']),
+                $request->user(),
+                (string) ($validated['comment'] ?? ''),
+            );
+        } catch (ValidationException $e) {
+            return redirect()
+                ->route('approval-requests.show', $approvalRequest)
+                ->with('error', collect($e->errors())->flatten()->first() ?: 'Nie udało się zapisać decyzji.');
+        }
 
         $label = $approvalRequest->fresh()->decision?->label() ?? 'decyzja';
 

@@ -105,6 +105,7 @@ return [
             'organization_costs',
             'users',
             'user_roles',
+            'system_config',
             'system_actions',
             'pulse',
             'audit_logs',

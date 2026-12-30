@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\OfficeLeaveRequestStatus;
 use App\Enums\OfficeWorkLocation;
 use App\Models\OfficeLeaveAdjustment;
+use App\Models\OfficeLeaveRequestDay;
 use App\Models\OfficeProfile;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -11,7 +13,7 @@ use Illuminate\Support\Collection;
 class OfficeLeaveBalanceService
 {
     /**
-     * Saldo urlopu za rok: wymiar + korekty − wykorzystane (dni Leave w siatce).
+     * Saldo urlopu za rok: wymiar + korekty − wykorzystane − oczekujące.
      *
      * @return array{
      *     year: int,
@@ -19,6 +21,7 @@ class OfficeLeaveBalanceService
      *     adjustments: int,
      *     available: int,
      *     used: int,
+     *     pending: int,
      *     remaining: int,
      *     overused: bool,
      *     days: list<string>,
@@ -26,7 +29,7 @@ class OfficeLeaveBalanceService
      *     adjustment_rows: list<array{id: int, days: int, signed: string, reason: string, effective_on: ?string, created_at: ?string, creator: ?string}>
      * }
      */
-    public function forProfile(OfficeProfile $profile, ?int $year = null): array
+    public function forProfile(OfficeProfile $profile, ?int $year = null, ?int $ignoreRequestId = null): array
     {
         $year = $year ?? (int) now()->year;
         $entitlement = max(0, (int) ($profile->annual_leave_days ?? 26));
@@ -50,7 +53,8 @@ class OfficeLeaveBalanceService
             ->values();
 
         $used = $days->count();
-        $remaining = $available - $used;
+        $pending = $this->pendingDays($profile, $year, $ignoreRequestId);
+        $remaining = $available - $used - $pending;
 
         return [
             'year' => $year,
@@ -58,6 +62,7 @@ class OfficeLeaveBalanceService
             'adjustments' => $adjustments,
             'available' => $available,
             'used' => $used,
+            'pending' => $pending,
             'remaining' => $remaining,
             'overused' => $remaining < 0,
             'days' => $days->all(),
@@ -72,6 +77,21 @@ class OfficeLeaveBalanceService
                 'creator' => $row->creator?->name,
             ])->all(),
         ];
+    }
+
+    private function pendingDays(OfficeProfile $profile, int $year, ?int $ignoreRequestId = null): int
+    {
+        return (int) OfficeLeaveRequestDay::query()
+            ->where('consumes_balance', true)
+            ->whereYear('work_date', $year)
+            ->whereHas('request', function ($query) use ($profile, $ignoreRequestId) {
+                $query->where('office_profile_id', $profile->id)
+                    ->where('status', OfficeLeaveRequestStatus::Pending->value);
+                if ($ignoreRequestId) {
+                    $query->where('id', '!=', $ignoreRequestId);
+                }
+            })
+            ->count();
     }
 
     /**
@@ -92,6 +112,7 @@ class OfficeLeaveBalanceService
             $current = Carbon::parse($iso)->startOfDay();
             if ((int) round($current->diffInDays($prev)) === 1) {
                 $prev = $current;
+
                 continue;
             }
 

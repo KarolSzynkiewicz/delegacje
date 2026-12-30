@@ -23,12 +23,22 @@ class LlmProviderSettingsTest extends TestCase
         return $user;
     }
 
-    public function test_system_actions_page_renders_with_llm_card(): void
+    public function test_system_config_page_renders_with_llm_card(): void
+    {
+        $this->actingAs($this->admin())
+            ->get(route('system-config.index'))
+            ->assertOk()
+            ->assertSee('Konfiguracja systemu')
+            ->assertSee('Integracja AI')
+            ->assertSee('Polityka zatwierdzania urlopów');
+    }
+
+    public function test_system_actions_page_no_longer_shows_llm_card(): void
     {
         $this->actingAs($this->admin())
             ->get('/system-actions')
             ->assertOk()
-            ->assertSee('Integracja AI');
+            ->assertDontSee('Integracja AI');
     }
 
     public function test_saving_key_stores_it_encrypted_and_activates_provider(): void
