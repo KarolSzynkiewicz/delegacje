@@ -75,7 +75,7 @@
                     Zaloguj się
                 </x-ui.button>
 
-                @if (Route::has('register'))
+                @if (\App\Support\PublicRegistration::enabled())
                     <p class="mb-0 text-center cl-landing-auth__meta">
                         Nie masz konta?
                         <a href="{{ route('register') }}" class="cl-landing-auth__link">Zarejestruj się</a>

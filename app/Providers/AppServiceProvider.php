@@ -93,11 +93,6 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        // Force debug mode if enabled via cache (for production debugging)
-        if (\Illuminate\Support\Facades\Cache::get('force_debug_mode', false)) {
-            config(['app.debug' => true]);
-        }
-
         // Railway (i inne reverse proxy) serwują inny host niż APP_URL
         // (np. delegacje-production-b45f.up.railway.app vs wpisany w env).
         // Absolute route() wtedy robi cross-origin fetch bez ciasteczka sesji → CSRF mismatch.

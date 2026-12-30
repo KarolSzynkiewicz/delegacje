@@ -133,38 +133,6 @@ class SystemActionsController extends Controller
     }
 
     /**
-     * Toggle debug mode on.
-     */
-    public function debugOn(): RedirectResponse
-    {
-        try {
-            Cache::put('force_debug_mode', true, now()->addHour());
-
-            return redirect()->route('system-actions.index')
-                ->with('success', '🐛 Debug mode WŁĄCZONY na 1 godzinę! Odśwież stronę aby zobaczyć szczegółowe błędy.');
-        } catch (\Exception $e) {
-            return redirect()->route('system-actions.index')
-                ->with('error', 'Błąd: '.$e->getMessage());
-        }
-    }
-
-    /**
-     * Toggle debug mode off.
-     */
-    public function debugOff(): RedirectResponse
-    {
-        try {
-            Cache::forget('force_debug_mode');
-
-            return redirect()->route('system-actions.index')
-                ->with('success', '✅ Debug mode WYŁĄCZONY! Błędy znów ukryte.');
-        } catch (\Exception $e) {
-            return redirect()->route('system-actions.index')
-                ->with('error', 'Błąd: '.$e->getMessage());
-        }
-    }
-
-    /**
      * Clear all cache.
      */
     public function clearCache(): RedirectResponse

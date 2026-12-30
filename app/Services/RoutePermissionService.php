@@ -344,6 +344,7 @@ class RoutePermissionService
             'no-role',
             'logout',
             'home',
+            'home2', // Katalog UI /2 — każdy zalogowany z rolą
             'dashboard', // Dashboard / tablica — każdy zalogowany
             'dashboard.*',
             'pulse', // Laravel Pulse — osobny gate viewPulse (tylko admin)

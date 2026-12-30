@@ -55,12 +55,12 @@ Route::prefix('rekrutacja')->name('recruitment.')->group(function () {
     Route::get('/zgoda-marketingowa', [RecruitmentConsentController::class, 'marketing'])->name('consent.marketing');
 });
 
-// ui build helper
-Route::get('/2', function () {
-    return view('welcome2');
-})->name('home2');
-
 Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->group(function () {
+    // ui build helper — tylko zalogowany użytkownik z rolą
+    Route::get('/2', function () {
+        return view('welcome2');
+    })->name('home2');
+
 
     // ===== ACTION ROUTES =====
     // IMPORTANT: Action routes MUST be defined BEFORE resource routes to avoid route conflicts
@@ -78,14 +78,6 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
 
         Route::post('/system-actions/run-migrations', [SystemActionsController::class, 'runMigrations'])
             ->name('system-actions.run-migrations')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/debug-on', [SystemActionsController::class, 'debugOn'])
-            ->name('system-actions.debug-on')
-            ->defaults('resource', 'system-actions');
-
-        Route::post('/system-actions/debug-off', [SystemActionsController::class, 'debugOff'])
-            ->name('system-actions.debug-off')
             ->defaults('resource', 'system-actions');
 
         Route::post('/system-actions/clear-cache', [SystemActionsController::class, 'clearCache'])

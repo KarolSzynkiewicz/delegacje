@@ -4,7 +4,6 @@ namespace App\Mcp\Http;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Laravel\Passport\ClientRepository;
 
 class RegisterOAuthClientController
@@ -20,11 +19,7 @@ class RegisterOAuthClientController
         $validated = $request->validate([
             'redirect_uris' => ['required', 'array', 'min:1'],
             'redirect_uris.*' => ['required', 'url', function (string $attribute, mixed $value, \Closure $fail): void {
-                if (in_array('*', config('mcp.redirect_domains', []), true)) {
-                    return;
-                }
-
-                if (! Str::startsWith((string) $value, $this->allowedDomains())) {
+                if (! $this->redirectUriAllowed((string) $value)) {
                     $fail($attribute.' is not a permitted redirect domain.');
                 }
             }],
@@ -55,19 +50,73 @@ class RegisterOAuthClientController
         ], 201);
     }
 
+    protected function redirectUriAllowed(string $uri): bool
+    {
+        $parts = parse_url($uri);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower((string) $parts['scheme']);
+        $host = strtolower((string) $parts['host']);
+        $local = app()->environment(['local', 'testing']);
+
+        if ($scheme !== 'https') {
+            $localHttp = $local && $scheme === 'http' && in_array($host, ['localhost', '127.0.0.1'], true);
+            if (! $localHttp) {
+                return false;
+            }
+        }
+
+        if ($this->allowsAnyRedirect()) {
+            return true;
+        }
+
+        foreach ($this->allowedHosts() as $allowedHost) {
+            if ($host === $allowedHost) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function allowsAnyRedirect(): bool
+    {
+        return app()->environment(['local', 'testing'])
+            && in_array('*', config('mcp.redirect_domains', []), true);
+    }
+
     /**
      * @return array<int, string>
      */
-    protected function allowedDomains(): array
+    protected function allowedHosts(): array
     {
-        /** @var array<int, string> $allowedDomains */
-        $allowedDomains = config('mcp.redirect_domains', []);
+        $domains = config('mcp.redirect_domains', []);
+        if (! is_array($domains) || $domains === [] || in_array('*', $domains, true)) {
+            $domains = config('mcp.default_redirect_domains', []);
+        }
 
-        return collect($allowedDomains)
-            ->map(fn (string $domain): string => Str::endsWith($domain, '/')
-                ? $domain
-                : "{$domain}/"
-            )
-            ->all();
+        $hosts = [];
+        foreach ($domains as $domain) {
+            $domain = trim((string) $domain);
+            if ($domain === '' || $domain === '*') {
+                continue;
+            }
+
+            $host = parse_url($domain, PHP_URL_HOST);
+            if (! is_string($host) || $host === '') {
+                $host = $domain;
+            }
+
+            $hosts[] = strtolower($host);
+        }
+
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (is_string($appHost) && $appHost !== '') {
+            $hosts[] = strtolower($appHost);
+        }
+
+        return array_values(array_unique($hosts));
     }
 }
