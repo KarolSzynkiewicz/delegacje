@@ -56,12 +56,12 @@
                 :image-url="$comment->user?->image_url"
                 :alt="$comment->user?->name"
                 :initials="$comment->user?->initials ?? '?'"
-                size="28px"
+                size="36px"
                 :border="false"
             />
             <div class="comment-item__meta">
                 <span class="comment-item__name">{{ $comment->user->name }}</span>
-                <span class="comment-item__time">{{ $comment->created_at->format('d.m.Y H:i') }}</span>
+                <span class="comment-item__time" title="{{ $comment->created_at->format('d.m.Y H:i') }}">{{ $comment->created_at->diffForHumans() }}</span>
                 @if($comment->pinned)
                     <span class="comment-item__pin"><i class="bi bi-pin-angle-fill"></i> Przypięty</span>
                 @endif

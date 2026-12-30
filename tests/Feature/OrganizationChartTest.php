@@ -62,8 +62,9 @@ class OrganizationChartTest extends TestCase
     public function test_empty_chart_offers_presets_and_approving_one_keeps_the_rest(): void
     {
         $this->actingAs($this->admin)
-            ->get(route('organization.index'))
+            ->get(route('system-config.index'))
             ->assertOk()
+            ->assertSee('Konfigurator działów')
             ->assertSee('CEO')
             ->assertSee('Handlowy')
             ->assertSee('Logistyka')
@@ -148,7 +149,7 @@ class OrganizationChartTest extends TestCase
             'parent_id' => $sales->id,
         ]);
 
-        $chart = $this->actingAs($this->admin)->get(route('organization.index'));
+        $chart = $this->actingAs($this->admin)->get(route('system-config.index'));
         $chart->assertOk();
         $salesTile = Str::between($chart->getContent(), 'wire:key="branch-'.$sales->id.'"', 'wire:key="branch-'.$logistics->id.'"');
         $this->assertSame(1, substr_count($salesTile, 'Bartek Szef'));

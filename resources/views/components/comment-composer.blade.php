@@ -27,11 +27,24 @@
         @input="onEditorInput()"
         @keydown="onKeydown($event)"
         @paste="onPaste($event)"
-        @blur="tryCommitMention(); tryCommitSubtask(); syncBody()"
+        @blur="tryCommitMention(); tryCommitSubtask(); syncBody(); closeSuggest()"
     ></div>
 
     <div class="comments-composer-toolbar">
         <div class="comments-composer-tools" role="toolbar" aria-label="Akcje komentarza">
+            <button
+                type="button"
+                class="comments-icon-btn comments-voice-btn"
+                :class="listening ? 'is-listening' : ''"
+                x-show="speechSupported"
+                x-cloak
+                :title="listening ? 'Zatrzymaj dyktowanie' : 'Dyktuj komentarz'"
+                :aria-label="listening ? 'Zatrzymaj dyktowanie' : 'Dyktuj komentarz'"
+                :aria-pressed="listening ? 'true' : 'false'"
+                x-on:click="toggleDictation()"
+            >
+                <i class="bi" :class="listening ? 'bi-mic-fill' : 'bi-mic'"></i>
+            </button>
             <button
                 type="button"
                 class="comments-icon-btn"
@@ -104,19 +117,23 @@
                     @click="selectItem(item)"
                     @mouseenter="activeIdx = idx"
                 >
-                    <span x-show="item.kind === 'user'" class="d-flex align-items-center gap-2 w-100 min-w-0">
-                        <span
-                            class="d-inline-flex align-items-center justify-content-center rounded-circle fw-semibold flex-shrink-0"
-                            :class="item.isEveryone ? 'bg-warning bg-opacity-25 text-warning' : 'bg-primary bg-opacity-25 text-primary'"
-                            style="width:1.6rem;height:1.6rem;font-size:.62rem;"
-                            x-text="item.initials"
-                        ></span>
-                        <span class="small fw-medium text-truncate" x-text="item.isEveryone ? ('@wszyscy' + mentionSuffix + ' — powiadomienie do wszystkich') : ('@' + item.name + mentionSuffix)"></span>
-                    </span>
-                    <span x-show="item.kind === 'subtask'" class="d-flex align-items-center gap-2 w-100 min-w-0">
-                        <span class="badge bg-secondary bg-opacity-50 text-body flex-shrink-0" x-text="'#' + item.num"></span>
-                        <span class="small text-truncate" style="max-width:14rem;" x-text="item.name"></span>
-                    </span>
+                    <template x-if="item.kind === 'user'">
+                        <span class="d-flex align-items-center gap-2 w-100 min-w-0">
+                            <span
+                                class="d-inline-flex align-items-center justify-content-center rounded-circle fw-semibold flex-shrink-0"
+                                :class="item.isEveryone ? 'bg-warning bg-opacity-25 text-warning' : 'bg-primary bg-opacity-25 text-primary'"
+                                style="width:1.6rem;height:1.6rem;font-size:.62rem;"
+                                x-text="item.initials"
+                            ></span>
+                            <span class="small fw-medium text-truncate" x-text="item.isEveryone ? ('@wszyscy' + mentionSuffix + ' — powiadomienie do wszystkich') : ('@' + item.name + mentionSuffix)"></span>
+                        </span>
+                    </template>
+                    <template x-if="item.kind === 'subtask'">
+                        <span class="d-flex align-items-center gap-2 w-100 min-w-0">
+                            <span class="badge bg-secondary bg-opacity-50 text-body flex-shrink-0" x-text="'#' + item.num"></span>
+                            <span class="small text-truncate" style="max-width:14rem;" x-text="item.name"></span>
+                        </span>
+                    </template>
                 </button>
             </li>
         </template>

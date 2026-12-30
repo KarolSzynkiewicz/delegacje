@@ -25,12 +25,20 @@ class LlmProviderSettingsTest extends TestCase
 
     public function test_system_config_page_renders_with_llm_card(): void
     {
-        $this->actingAs($this->admin())
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
             ->get(route('system-config.index'))
             ->assertOk()
             ->assertSee('Konfiguracja systemu')
+            ->assertSee('Konfigurator działów')
             ->assertSee('Integracja AI')
-            ->assertSee('Polityka zatwierdzania urlopów');
+            ->assertSee('Polityka zatwierdzania urlopów')
+            ->assertDontSee('Dziennik zmian');
+
+        $this->actingAs($admin)
+            ->get('/changelog')
+            ->assertNotFound();
     }
 
     public function test_system_actions_page_no_longer_shows_llm_card(): void

@@ -228,8 +228,8 @@
 
                     @if(auth()->user()?->hasPermission('organization.view'))
                         <div class="mt-3">
-                            <a href="{{ route('organization.index') }}" class="btn btn-sm btn-outline-secondary">
-                                Działy
+                            <a href="{{ route('system-config.index') }}" class="btn btn-sm btn-outline-secondary">
+                                Konfiguracja systemu
                             </a>
                         </div>
                     @endif

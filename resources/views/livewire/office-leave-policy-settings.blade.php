@@ -164,8 +164,7 @@
             </div>
 
             <p class="small text-muted mb-0 mt-3">
-                Kierownika działu i CEO ustawiasz w
-                <a href="{{ route('organization.index') }}">Administracja → Działy</a>.
+                Kierownika działu i CEO ustawiasz w konfiguratorze działów powyżej.
             </p>
         </div>
 

@@ -48,7 +48,8 @@ class SecurityHardeningTest extends TestCase
             ->assertOk()
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     }
 
     public function test_cors_does_not_allow_unknown_browser_origin(): void

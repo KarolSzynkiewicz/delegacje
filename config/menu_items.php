@@ -328,12 +328,6 @@ return [
         'label' => 'Dokumenty pracowników',
     ],
 
-    'organization' => [
-        'route' => 'organization.index',
-        'icon' => 'bi bi-diagram-3',
-        'label' => 'Działy',
-    ],
-
     'organization_costs' => [
         'route' => 'organization.costs',
         'icon' => 'bi bi-pie-chart',
@@ -364,6 +358,7 @@ return [
         'route' => 'system-actions.index',
         'icon' => 'bi bi-gear',
         'label' => 'Akcje systemowe',
+        'admin_only' => true,
     ],
 
     'pulse' => [
@@ -377,14 +372,6 @@ return [
         'route' => 'audit-logs.index',
         'icon' => 'bi bi-journal-text',
         'label' => 'Logi systemowe',
-    ],
-
-    'system_changelog' => [
-        'route' => 'changelog.index',
-        'icon' => 'bi bi-megaphone',
-        'label' => 'Dziennik zmian',
-        // To samo co logi — jawne, bo mapowanie trasy → uprawnienie bywa `changelog.view` zamiast `audit-logs.view`.
-        'permission' => 'audit-logs.view',
     ],
 
     'prompt_engine' => [

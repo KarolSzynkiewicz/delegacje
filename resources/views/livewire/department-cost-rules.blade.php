@@ -227,7 +227,7 @@
                 <x-ui.card reveal>
                     <p class="dcr-empty mb-0">
                         Nie ma jeszcze działów.
-                        <a href="{{ route('organization.index') }}">Dodaj je na schemacie</a>,
+                        <a href="{{ route('system-config.index') }}">Dodaj je w konfiguracji systemu</a>,
                         potem wróć i przypisz rodzaje kosztu.
                     </p>
                 </x-ui.card>

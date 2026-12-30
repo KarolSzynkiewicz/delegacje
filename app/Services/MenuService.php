@@ -9,8 +9,7 @@ class MenuService
 {
     public function __construct(
         protected RoutePermissionService $routePermissionService
-    ) {
-    }
+    ) {}
 
     /**
      * Pobiera przefiltrowane menu na podstawie uprawnień.
@@ -28,9 +27,9 @@ class MenuService
             function () use ($user) {
                 $menuConfig = config('menu', []);
                 $menuItems = config('menu_items', []);
-                
+
                 $menu = $this->processMenuConfig($menuConfig, $menuItems, $user);
-                
+
                 // Wyczyść cache jeśli użytkownik zmienił zarządzane projekty
                 // (cache jest automatycznie czyszczony przy zmianie ról, ale nie przy zmianie projektów)
                 // To jest workaround - w idealnym przypadku powinno być czyszczone przy zmianie project_managers
@@ -42,7 +41,7 @@ class MenuService
     /**
      * Czyści cache menu dla wszystkich użytkowników.
      * Wywołaj po zmianie uprawnień lub ról.
-     * 
+     *
      * Note: To clear all menu cache, we'd need to iterate through all users.
      * For simplicity, we clear all cache. In production, consider using
      * a cache tag system (Redis) or iterate through users.
@@ -76,19 +75,20 @@ class MenuService
             // String → link
             if (is_string($item)) {
                 $itemData = $itemsMap[$item] ?? null;
-                if (!$itemData) {
+                if (! $itemData) {
                     continue; // Skip jeśli nie ma mapowania
                 }
 
                 // Generate permission and routePattern from route
                 $itemData = $this->enrichMenuItem($itemData);
-                
+
                 if ($this->hasAccess($itemData, $user)) {
                     $processed[] = [
                         'type' => 'link',
                         ...$itemData,
                     ];
                 }
+
                 continue;
             }
 
@@ -97,32 +97,32 @@ class MenuService
                 // Sprawdź czy to sekcja "Mój zespół" - ukryj jeśli użytkownik nie jest kierownikiem projektu
                 if ($item['label'] === 'Mój zespół') {
                     // Admin zawsze widzi sekcję "Moje"
-                    if ($user && !$user->isAdmin()) {
+                    if ($user && ! $user->isAdmin()) {
                         $managedProjectIds = $user->getManagedProjectIds();
                         if (empty($managedProjectIds)) {
                             continue; // Pomiń sekcję "Moje" jeśli użytkownik nie zarządza żadnym projektem
                         }
-                    } elseif (!$user) {
+                    } elseif (! $user) {
                         // Jeśli użytkownik nie jest zalogowany, ukryj sekcję "Moje"
                         continue;
                     }
                 }
-                
+
                 $dropdownItems = [];
-                
+
                 foreach ($item['items'] as $itemKey) {
-                    if (!is_string($itemKey)) {
+                    if (! is_string($itemKey)) {
                         continue;
                     }
-                    
+
                     $itemData = $itemsMap[$itemKey] ?? null;
-                    if (!$itemData) {
+                    if (! $itemData) {
                         continue;
                     }
 
                     // Generate permission and routePattern from route
                     $itemData = $this->enrichMenuItem($itemData);
-                    
+
                     if ($this->hasAccess($itemData, $user)) {
                         $dropdownItems[] = [
                             'type' => 'item',
@@ -132,7 +132,7 @@ class MenuService
                 }
 
                 // Renderuj dropdown tylko jeśli ma widoczne dzieci
-                if (!empty($dropdownItems)) {
+                if (! empty($dropdownItems)) {
                     // Oblicz routePatterns dla dropdownu (suma wszystkich dzieci)
                     $routePatterns = [];
                     foreach ($dropdownItems as $dropdownItem) {
@@ -165,8 +165,8 @@ class MenuService
     protected function enrichMenuItem(array $itemData): array
     {
         $route = $itemData['route'] ?? null;
-        
-        if (!$route) {
+
+        if (! $route) {
             return $itemData;
         }
 
@@ -181,26 +181,26 @@ class MenuService
 
             return $itemData;
         }
-        
+
         // Generate permission from route using RoutePermissionService
         $permission = $this->routePermissionService->getPermissionForRoute($route);
         if ($permission) {
             $itemData['permission'] = $permission;
         }
-        
+
         // Generate routePattern from route (remove last part, add .*)
         $routePattern = $this->generateRoutePattern($route);
         if ($routePattern) {
             $itemData['routePattern'] = $routePattern;
         }
-        
+
         return $itemData;
     }
 
     /**
      * Generuje routePattern z route name.
      * Usuwa ostatnią część (action) i dodaje .*
-     * 
+     *
      * Examples:
      * - time-logs.index -> time-logs.*
      * - projects.assignments.create -> projects.assignments.*
@@ -209,16 +209,16 @@ class MenuService
     protected function generateRoutePattern(string $route): string
     {
         $parts = explode('.', $route);
-        
+
         // If route has no dots, just add .*
         if (count($parts) === 1) {
             return "{$route}.*";
         }
-        
+
         // Remove last part (action) and add .*
         array_pop($parts);
         $base = implode('.', $parts);
-        
+
         return "{$base}.*";
     }
 
@@ -227,13 +227,17 @@ class MenuService
      */
     protected function hasAccess(array $itemData, $user): bool
     {
+        if (! empty($itemData['admin_only'])) {
+            return (bool) $user?->isAdmin();
+        }
+
         // Jeśli nie ma ustawionego permission, zawsze dostępne
-        if (!isset($itemData['permission'])) {
+        if (! isset($itemData['permission'])) {
             return true;
         }
 
         // Jeśli użytkownik nie jest zalogowany
-        if (!$user) {
+        if (! $user) {
             return false;
         }
 

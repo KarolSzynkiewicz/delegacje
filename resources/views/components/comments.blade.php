@@ -49,18 +49,6 @@
         @endif
         {{ $cardLabel }}
     </span>
-    <form action="{{ route('comments.store') }}" method="POST" enctype="multipart/form-data">
-        @csrf
-        <input type="hidden" name="commentable_type" value="{{ $commentableType->value }}">
-        <input type="hidden" name="commentable_id" value="{{ $commentable->id }}">
-        <x-comment-composer
-            :placeholder="$isTask ? '@osoba, @osoba! , @osoba? , #1 albo załącznik…' : '@osoba, @osoba! albo @osoba?…'"
-            :autocomplete-payload="$commentAutocompletePayload"
-            :submit-title="$buttonTextValue"
-            :file-input-id="'comment-files-'.$commentableType->value.'-'.$commentable->id"
-            :submit-on-enter="$submitOnEnter"
-        />
-    </form>
 
     @php
         $allCommentsFlat = $commentable->comments()
@@ -113,6 +101,19 @@
             class="py-3"
         />
     @endif
+
+    <form action="{{ route('comments.store') }}" method="POST" enctype="multipart/form-data">
+        @csrf
+        <input type="hidden" name="commentable_type" value="{{ $commentableType->value }}">
+        <input type="hidden" name="commentable_id" value="{{ $commentable->id }}">
+        <x-comment-composer
+            :placeholder="$isTask ? '@osoba, @osoba! , @osoba? , #1 albo załącznik…' : '@osoba, @osoba! albo @osoba?…'"
+            :autocomplete-payload="$commentAutocompletePayload"
+            :submit-title="$buttonTextValue"
+            :file-input-id="'comment-files-'.$commentableType->value.'-'.$commentable->id"
+            :submit-on-enter="$submitOnEnter"
+        />
+    </form>
 </x-ui.card>
 
 @once

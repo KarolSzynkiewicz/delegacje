@@ -38,15 +38,122 @@ window.commentBodyAutocomplete = function commentBodyAutocomplete(payload, optio
         mentionSuffix: '',
         isEmpty: true,
         submitOnEnter,
+        speechSupported: false,
+        listening: false,
+        recognition: null,
 
         boot() {
+            this.speechSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
             this.renderFromText(this.$refs.body?.value || '');
             this.syncBody();
             this.$el.closest('form')?.addEventListener('submit', () => {
+                this.stopDictation();
                 this.tryCommitMention();
                 this.tryCommitSubtask();
                 this.syncBody();
             });
+        },
+
+        speechCtor() {
+            return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+        },
+
+        ensureEditorCaret() {
+            const editor = this.$refs.editor;
+            if (!editor) {
+                return;
+            }
+            editor.focus();
+            const sel = window.getSelection();
+            if (!sel) {
+                return;
+            }
+            if (sel.rangeCount === 0 || !editor.contains(sel.anchorNode)) {
+                const range = document.createRange();
+                range.selectNodeContents(editor);
+                range.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        },
+
+        insertDictation(text) {
+            const chunk = String(text || '').replace(/\s+/g, ' ').trim();
+            if (chunk === '') {
+                return;
+            }
+            this.ensureEditorCaret();
+            const before = this.textBeforeCaret();
+            const pad = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+            this.insertText(pad + chunk);
+            this.onEditorInput();
+        },
+
+        toggleDictation() {
+            if (this.listening) {
+                this.stopDictation();
+                return;
+            }
+            this.startDictation();
+        },
+
+        startDictation() {
+            const Ctor = this.speechCtor();
+            if (!Ctor || this.listening) {
+                return;
+            }
+            const recognition = new Ctor();
+            recognition.lang = 'pl-PL';
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.onresult = (event) => {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i += 1) {
+                    if (event.results[i].isFinal) {
+                        transcript += event.results[i][0].transcript;
+                    }
+                }
+                this.insertDictation(transcript);
+            };
+            recognition.onerror = () => {
+                this.listening = false;
+            };
+            recognition.onend = () => {
+                if (!this.listening || this.recognition !== recognition) {
+                    return;
+                }
+                try {
+                    recognition.start();
+                } catch (e) {
+                    this.listening = false;
+                }
+            };
+            this.recognition = recognition;
+            this.listening = true;
+            this.ensureEditorCaret();
+            try {
+                recognition.start();
+            } catch (e) {
+                this.listening = false;
+                this.recognition = null;
+            }
+        },
+
+        stopDictation() {
+            this.listening = false;
+            const recognition = this.recognition;
+            this.recognition = null;
+            if (!recognition) {
+                return;
+            }
+            recognition.onend = null;
+            recognition.onresult = null;
+            recognition.onerror = null;
+            try {
+                recognition.stop();
+            } catch (e) {
+                // Recognition may already be stopped.
+            }
         },
 
         onFiles(event) {

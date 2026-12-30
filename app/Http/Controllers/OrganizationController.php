@@ -7,9 +7,9 @@ use Illuminate\View\View;
 
 class OrganizationController extends Controller
 {
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        return view('organization.index');
+        return redirect()->route('system-config.index');
     }
 
     public function costs(): View
@@ -19,6 +19,6 @@ class OrganizationController extends Controller
 
     public function update(): RedirectResponse
     {
-        return redirect()->route('organization.index');
+        return redirect()->route('system-config.index');
     }
 }

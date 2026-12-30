@@ -826,11 +826,6 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->name('audit-logs.index')
             ->defaults('resource', 'audit-logs');
 
-        Route::get('/changelog', function () {
-            return view('changelog.index');
-        })->name('changelog.index')
-            ->defaults('resource', 'audit-logs');
-
         Route::get('/prompts', [PromptEngineController::class, 'index'])
             ->name('prompts.index')
             ->defaults('resource', 'tasks');

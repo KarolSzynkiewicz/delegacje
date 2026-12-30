@@ -23,8 +23,7 @@ class UserRoleController extends Controller
      */
     public function create(): View
     {
-        // Pobierz WSZYSTKIE uprawnienia z bazy (Spatie) zamiast z routes
-        $allPermissions = \Spatie\Permission\Models\Permission::orderBy('name')->get();
+        $allPermissions = $this->assignablePermissions();
 
         return view('user-roles.create', compact('allPermissions'));
     }
@@ -45,10 +44,7 @@ class UserRoleController extends Controller
             'guard_name' => 'web',
         ]);
 
-        // Synchronizuj uprawnienia - bez firstOrCreate
-        if (isset($validated['permissions'])) {
-            $role->syncPermissions($validated['permissions']);
-        }
+        $role->syncPermissions($this->assignablePermissionNames($validated['permissions'] ?? []));
 
         // Clear menu cache for all users since permissions changed
         app(MenuService::class)->clearMenuCache();
@@ -71,8 +67,7 @@ class UserRoleController extends Controller
      */
     public function edit(Role $userRole): View
     {
-        // Pobierz WSZYSTKIE uprawnienia z bazy (Spatie) zamiast z routes
-        $allPermissions = \Spatie\Permission\Models\Permission::orderBy('name')->get();
+        $allPermissions = $this->assignablePermissions();
         $userRole->load('permissions');
 
         return view('user-roles.edit', compact('userRole', 'allPermissions'));
@@ -93,12 +88,7 @@ class UserRoleController extends Controller
             'name' => $validated['name'],
         ]);
 
-        // Synchronizuj uprawnienia - bez firstOrCreate
-        if (isset($validated['permissions'])) {
-            $userRole->syncPermissions($validated['permissions']);
-        } else {
-            $userRole->syncPermissions([]);
-        }
+        $userRole->syncPermissions($this->assignablePermissionNames($validated['permissions'] ?? []));
 
         // Clear menu cache for all users since permissions changed
         app(MenuService::class)->clearMenuCache();
@@ -140,12 +130,8 @@ class UserRoleController extends Controller
             'permissions.*' => 'exists:permissions,name', // Musi istnieć w bazie!
         ]);
 
-        // Synchronizuj uprawnienia - bez firstOrCreate
-        if (isset($validated['permissions'])) {
-            $userRole->syncPermissions($validated['permissions']);
-        } else {
-            $userRole->syncPermissions([]);
-        }
+        $permissions = $this->assignablePermissionNames($validated['permissions'] ?? []);
+        $userRole->syncPermissions($permissions);
 
         // Clear menu cache for all users since permissions changed
         app(MenuService::class)->clearMenuCache();
@@ -153,7 +139,31 @@ class UserRoleController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Uprawnienia zostały zaktualizowane.',
-            'count' => isset($validated['permissions']) ? count($validated['permissions']) : 0,
+            'count' => count($permissions),
         ]);
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, \Spatie\Permission\Models\Permission>
+     */
+    private function assignablePermissions()
+    {
+        return \Spatie\Permission\Models\Permission::query()
+            ->orderBy('name')
+            ->get()
+            ->reject(fn ($permission) => str_starts_with($permission->name, 'system-actions.'))
+            ->values();
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    private function assignablePermissionNames(array $permissions): array
+    {
+        return array_values(array_filter(
+            $permissions,
+            fn (string $name) => ! str_starts_with($name, 'system-actions.')
+        ));
     }
 }

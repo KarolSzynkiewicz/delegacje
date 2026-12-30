@@ -35,7 +35,8 @@ class PlanningWeekCommentsTest extends TestCase
         $this->actingAs($this->user)
             ->get(route('weekly-overview.index', ['start_date' => $monday->format('Y-m-d')]))
             ->assertOk()
-            ->assertSee('Komentarze tygodnia', false);
+            ->assertSee('Komentarze tygodnia', false)
+            ->assertSeeInOrder(['Brak komentarzy', 'Treść komentarza'], false);
 
         $this->assertDatabaseHas('planning_weeks', [
             'week_start' => $monday->toDateString(),

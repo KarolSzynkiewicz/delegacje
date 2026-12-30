@@ -101,7 +101,6 @@ return [
         'label' => 'Administracja',
         'icon' => 'bi bi-shield-lock',
         'items' => [
-            'organization',
             'organization_costs',
             'users',
             'user_roles',
@@ -109,7 +108,6 @@ return [
             'system_actions',
             'pulse',
             'audit_logs',
-            'system_changelog',
             'prompt_engine',
         ],
     ],

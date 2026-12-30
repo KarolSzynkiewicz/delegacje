@@ -102,6 +102,10 @@
                             if (count($parts) === 2) {
                                 $resource = $parts[0];
                                 $action = $parts[1];
+
+                                if ($resource === 'system-actions') {
+                                    continue;
+                                }
                                 
                                 // Get resource label from menu_items.php via RoutePermissionService
                                 $resourceName = $routePermissionService->getResourceLabel($resource);
