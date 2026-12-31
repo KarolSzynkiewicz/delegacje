@@ -61,7 +61,7 @@
             </p>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleDocs">
-            Dokumentacja SOD
+            Jak to działa
         </button>
     </div>
 
@@ -73,13 +73,13 @@
             </div>
             <ul class="small mb-0 ps-3">
                 <li><strong>I</strong> — kroki po kolei. <strong>LUB</strong> — kilka kart naraz, wystarczy jedna decyzja; pozostałe karty się zamykają.</li>
-                <li><strong>Bezpośredni przełożony</strong> — pierwszy kierownik w działach pracownika. Gdy pracownik jest w kilku działach, system bierze pierwszy dział z kierownikiem.</li>
-                <li>Kierownik składający własny wniosek idzie do kierownika działu nadrzędnego. System to zapisuje w historii wniosku.</li>
-                <li>Brak działu albo pion bez kierownika eskaluje do CEO. Pracownik i historia wniosku dostają komunikat, bez cichego podstawienia.</li>
-                <li><strong>Kierownik wybranego działu</strong> — dla osób z organizacji idzie do wskazanego kierownika. Gdy wniosek składa sam ten kierownik albo dział nie ma obsady, eskalacja idzie do CEO.</li>
-                <li><strong>W górę hierarchii</strong> — kolejka obowiązkowych akceptacji: każdy kolejny kierownik po poprzednim. To nie jest eskalacja po czasie. Pusty poziom jest pomijany. Pusty cały pion eskaluje do CEO z komunikatem.</li>
-                <li>CEO nie musi mieć działu. Wniosek CEO zatwierdza się automatycznie.</li>
-                <li>Dział bez kierownika, brak CEO przy kroku CEO oraz łączenie „w górę” z inną rolą przez LUB blokują zapis polityki.</li>
+                <li><strong>Bezpośredni przełożony</strong> — kierownik działu pracownika. Jeśli w tym dziale nie ma kierownika, wniosek trafia do kierownika wyżej w hierarchii.</li>
+                <li>Nikt nie zatwierdza własnego wniosku. Wyjątkiem jest CEO: wniosek CEO zatwierdza się automatycznie.</li>
+                <li>Kierownik składający własny wniosek przekazuje go kierownikowi działu nadrzędnego.</li>
+                <li>Gdy pracownik nie ma działu albo w pionie nie ma kierownika, wniosek trafia do CEO.</li>
+                <li><strong>Kierownik wybranego działu</strong> — wniosek trafia do wskazanego kierownika. Jeśli wniosek składa sam ten kierownik albo dział nie ma kierownika, wniosek trafia do CEO.</li>
+                <li><strong>W górę hierarchii</strong> — kolejka obowiązkowych akceptacji: każdy kolejny kierownik zatwierdza po poprzednim. Pusty poziom jest pomijany. Jeśli w całym pionie nie ma kierownika, wniosek trafia do CEO.</li>
+                <li>CEO nie musi należeć do działu.</li>
             </ul>
         </div>
     @endif
