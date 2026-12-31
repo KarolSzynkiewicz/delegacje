@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\OrganizationChart;
 use App\Models\Department;
+use App\Models\OfficeProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -214,5 +215,63 @@ class OrganizationChartTest extends TestCase
 
         $this->assertDatabaseMissing('departments', ['id' => $child->id]);
         $this->assertSame($root->id, $grand->fresh()->parent_id);
+    }
+
+    public function test_chart_marks_staffed_headless_department_and_office_user_without_department(): void
+    {
+        $ceo = User::factory()->create(['name' => 'Anna Ceo']);
+        $staff = User::factory()->create(['name' => 'Cela Pracownik']);
+        $loner = User::factory()->create(['name' => 'Ewa Bezdzialu']);
+        OfficeProfile::factory()->create(['user_id' => $loner->id, 'is_active' => true]);
+        OfficeProfile::factory()->create(['user_id' => $ceo->id, 'is_active' => true]);
+
+        $empty = Department::query()->create([
+            'name' => 'Pusty',
+            'sort_order' => 1,
+        ]);
+        $staffed = Department::query()->create([
+            'name' => 'Obsada',
+            'sort_order' => 2,
+        ]);
+        $staffed->members()->attach($staff->id);
+
+        Livewire::actingAs($this->admin)
+            ->test(OrganizationChart::class)
+            ->call('setCeo', (string) $ceo->id)
+            ->assertSee('Dział ma ludzi i nie ma kierownika')
+            ->assertSee('Ewa Bezdzialu')
+            ->assertSee('Bez działu')
+            ->assertSee('Pracownik biurowy nie ma przypisanego działu')
+            ->assertDontSee('org-tile--unassigned', false)
+            ->call('select', 'dept:'.$staffed->id)
+            ->assertSee('Ewa Bezdzialu');
+
+        $chart = Livewire::actingAs($this->admin)
+            ->test(OrganizationChart::class)
+            ->call('select', 'dept:'.$staffed->id);
+        $addList = Str::between($chart->html(), 'org-people', 'Usuń dział');
+        $this->assertStringContainsString('Ewa Bezdzialu', $addList);
+        $this->assertStringNotContainsString('Cela Pracownik', $addList);
+        $this->assertStringNotContainsString('Anna Ceo', $addList);
+
+        Livewire::actingAs($this->admin)
+            ->test(OrganizationChart::class)
+            ->call('toggleMember', $empty->id, $staff->id)
+            ->assertHasErrors('member');
+
+        $this->assertDatabaseMissing('department_user', [
+            'department_id' => $empty->id,
+            'user_id' => $staff->id,
+        ]);
+
+        $page = $this->actingAs($this->admin)->get(route('system-config.index'));
+        $page->assertOk()
+            ->assertDontSee('Działy bez kierownika:')
+            ->assertDontSee('org-tile--unassigned', false)
+            ->assertSee('is-warning', false);
+
+        $emptyTile = Str::between($page->getContent(), 'wire:key="branch-'.$empty->id.'"', 'wire:key="branch-'.$staffed->id.'"');
+        $this->assertStringNotContainsString('is-warning', $emptyTile);
+        $this->assertStringContainsString('Nie obsadzony', $emptyTile);
     }
 }

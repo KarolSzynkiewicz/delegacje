@@ -294,29 +294,13 @@ class ViewTest extends TestCase
         $response->assertViewIs('dashboard');
         $response->assertSee('Tablica');
         $response->assertSee('Nowy wątek');
+        $response->assertDontSee('Przegląd systemu');
     }
 
-    public function test_dashboard_overview_renders(): void
+    public function test_dashboard_overview_is_gone(): void
     {
-        $response = $this->actingAs($this->user)
-            ->get(route('dashboard.overview'));
-
-        $response->assertStatus(200);
-        $response->assertViewIs('dashboard.overview');
-        $response->assertSee('Poznaj boty');
-        $response->assertSee('Chrono');
-        $response->assertSee('Argus');
-        $response->assertSee('Impek');
-        $response->assertSee('Edi');
-        $response->assertSee('Przegląd tygodniowy');
-        $response->assertSee('Widok miesięczny');
-        $response->assertSee('Wygeneruj dla wszystkich');
-        $response->assertSee('LISTA PŁAC');
-        $response->assertSee('Stan na');
-        $response->assertSee('Dashboard finansowy');
-        $response->assertSee('Magazyny i asortyment');
-        $response->assertSee('Kandydaci i proces');
-        $response->assertSee('Zadania i sprint');
-        $response->assertSee('Sprint 14');
+        $this->actingAs($this->user)
+            ->get('/dashboard/przeglad')
+            ->assertNotFound();
     }
 }

@@ -8,7 +8,6 @@ use App\Support\Calendar\Layers\ProjectAssignmentLayer;
 use App\Support\Calendar\Layers\ReturnTripLayer;
 use App\Support\Calendar\Layers\RotationLayer;
 use App\Support\Calendar\Layers\SprintLayer;
-use App\Support\Calendar\Layers\TaskLayer;
 use App\Support\Calendar\Layers\TransferLayer;
 use App\Support\Calendar\Layers\VehicleAssignmentLayer;
 use App\Support\Calendar\Layers\VehicleServiceLayer;
@@ -27,11 +26,11 @@ return [
     */
 
     'layers' => [
-        TaskLayer::class,
+        OfficeLeaveLayer::class,
         SprintLayer::class,
 
-        DepartureLayer::class,
         ReturnTripLayer::class,
+        DepartureLayer::class,
         TransferLayer::class,
 
         VehicleAssignmentLayer::class,
@@ -42,8 +41,25 @@ return [
 
         RotationLayer::class,
         ProjectAssignmentLayer::class,
+    ],
 
-        OfficeLeaveLayer::class,
+    /*
+    |--------------------------------------------------------------------------
+    | Warstwy włączone przy wejściu na /kalendarz
+    |--------------------------------------------------------------------------
+    |
+    | Pozostałe warstwy zostają na liście filtrów, ale są wyłączone, dopóki
+    | użytkownik ich nie zaznaczy. Pusty parametr `off` w URL-u oznacza
+    | „pokaż wszystko”.
+    |
+    */
+
+    'default_visible' => [
+        'office_leave',
+        'sprints',
+        'return_trips',
+        'departures',
+        'transfers',
     ],
 
     /*
@@ -56,12 +72,12 @@ return [
     */
 
     'groups' => [
-        'Zadania',
+        'Biuro',
+        'Sprinty',
         'Logistyka',
         'Pojazdy',
         'Zakwaterowanie',
         'Pracownicy',
-        'Biuro',
     ],
 
     /*

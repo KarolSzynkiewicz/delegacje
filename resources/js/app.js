@@ -4,7 +4,6 @@ import { registerBankPickers } from './bank-pickers';
 registerBankPickers();
 import { registerAssignmentTimeline } from './assignment-timeline';
 import { registerProjectDemandTimeline } from './project-demand-timeline';
-import './dashboard-snaps';
 import './procedure-run-flow';
 import './forum-composer';
 import './comment-composer';

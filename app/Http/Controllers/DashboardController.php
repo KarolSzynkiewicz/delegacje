@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Enums\ProjectStatus;
 use App\Enums\ProjectType;
 use App\Services\ProfitabilityService;
-use App\Support\DashboardSnaps\DummyWorld;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -15,16 +14,6 @@ class DashboardController extends Controller
     public function __construct(
         protected ProfitabilityService $profitabilityService
     ) {}
-
-    /**
-     * Stary przegląd snapów systemu (demo ekranów).
-     */
-    public function overview(): View
-    {
-        return view('dashboard.overview', [
-            'snaps' => DummyWorld::make()->toView(),
-        ]);
-    }
 
     /**
      * Dashboard rentowności (zyski i straty) — panel kontrolingowy.

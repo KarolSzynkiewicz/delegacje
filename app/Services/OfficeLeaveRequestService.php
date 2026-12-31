@@ -50,7 +50,9 @@ class OfficeLeaveRequestService
             $this->assertNoConflicts($profile, $dates);
             $this->assertBalance($profile, $type, $dates);
 
-            $chain = $this->approvers->chainFor($user);
+            $resolved = $this->approvers->resolve($user);
+            $autoApprove = $resolved['auto_approve'];
+            $chain = $resolved['chain'];
             $request = OfficeLeaveRequest::query()->create([
                 'office_profile_id' => $profile->id,
                 'user_id' => $user->id,
@@ -58,17 +60,33 @@ class OfficeLeaveRequestService
                 'starts_on' => $startsOn->toDateString(),
                 'ends_on' => $endsOn->toDateString(),
                 'days_count' => count($dates),
-                'status' => OfficeLeaveRequestStatus::Pending,
+                'status' => $autoApprove ? OfficeLeaveRequestStatus::Approved : OfficeLeaveRequestStatus::Pending,
                 'approval_step' => 0,
                 'approver_chain' => $chain,
-                'current_approver_id' => $chain[0][0]['id'],
+                'current_approver_id' => $autoApprove ? null : $chain[0][0]['id'],
                 'notes' => $notes,
+                'decided_at' => $autoApprove ? now() : null,
+                'decided_by' => $autoApprove ? $user->id : null,
             ]);
 
             $this->replaceDays($request, $dates, $type->consumesBalance());
             $this->occupy($profile, $request, $dates);
-            $this->recordEvent($request, null, OfficeLeaveRequestStatus::Pending, $user, 'Złożono wniosek');
-            $this->openApprovalCards($request->fresh(['user']));
+            $this->recordEvent($request, null, $autoApprove ? OfficeLeaveRequestStatus::Approved : OfficeLeaveRequestStatus::Pending, $user, 'Złożono wniosek');
+            foreach ($resolved['notices'] as $notice) {
+                $this->recordEvent(
+                    $request,
+                    $autoApprove ? OfficeLeaveRequestStatus::Approved : OfficeLeaveRequestStatus::Pending,
+                    $autoApprove ? OfficeLeaveRequestStatus::Approved : OfficeLeaveRequestStatus::Pending,
+                    $user,
+                    'Ścieżka: '.$notice
+                );
+            }
+
+            if ($autoApprove) {
+                $this->writeApprovedLeaveToGrid($request);
+            } else {
+                $this->openApprovalCards($request->fresh(['user']));
+            }
 
             return $request->fresh(['days', 'currentApproval', 'currentApprover', 'events']);
         });
@@ -229,6 +247,21 @@ class OfficeLeaveRequestService
 
     private function approve(OfficeLeaveRequest $request, User $actor, string $note): void
     {
+        $this->writeApprovedLeaveToGrid($request);
+
+        $from = $request->status;
+        $request->update([
+            'status' => OfficeLeaveRequestStatus::Approved,
+            'current_approver_id' => null,
+            'decision_note' => trim($note) !== '' ? trim($note) : null,
+            'decided_at' => now(),
+            'decided_by' => $actor->id,
+        ]);
+        $this->recordEvent($request, $from, OfficeLeaveRequestStatus::Approved, $actor, 'Zaakceptowano urlop');
+    }
+
+    private function writeApprovedLeaveToGrid(OfficeLeaveRequest $request): void
+    {
         $profile = $request->profile()->firstOrFail();
         $fte = (float) ($profile->fte ?? 1);
         $hours = round(OfficeHoursService::STANDARD_DAY_HOURS * $fte, 2);
@@ -249,16 +282,6 @@ class OfficeLeaveRequestService
                 ]
             );
         }
-
-        $from = $request->status;
-        $request->update([
-            'status' => OfficeLeaveRequestStatus::Approved,
-            'current_approver_id' => null,
-            'decision_note' => trim($note) !== '' ? trim($note) : null,
-            'decided_at' => now(),
-            'decided_by' => $actor->id,
-        ]);
-        $this->recordEvent($request, $from, OfficeLeaveRequestStatus::Approved, $actor, 'Zaakceptowano urlop');
     }
 
     private function reject(OfficeLeaveRequest $request, User $actor, string $note): void

@@ -36,6 +36,7 @@ class ForumBoardTest extends TestCase
             ->assertOk()
             ->assertSee('Tablica')
             ->assertSee('Nowy wątek')
+            ->assertDontSee('Przegląd systemu')
             ->assertSee('Tablica jest pusta');
     }
 

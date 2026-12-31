@@ -1,4 +1,4 @@
-<div>
+<div class="payrolls-table">
     @if(session('success'))
         <x-ui.alert variant="success" dismissible class="mb-3">
             {{ session('success') }}
@@ -7,7 +7,7 @@
 
     <x-data-table-filters
         :count="$payrolls->total()"
-        :has-filters="(bool) (!empty($search) || !empty($statusFilter) || !empty($companyFilter) || !empty($dateFrom) || !empty($dateTo) || !empty($komornikFilter))"
+        :has-filters="(bool) (!empty($search) || !empty($statusFilter) || !empty($companyFilter) || !empty($periodMonth) || !empty($komornikFilter))"
         item-label="payrolli"
     >
         <x-slot:actions>
@@ -61,18 +61,24 @@
             </select>
         </div>
 
-        <div class="dt-filter-field">
-            <label for="dateFrom" class="form-label small">
-                <i class="bi bi-calendar-event me-1"></i> Data od
+        <div class="dt-filter-field dt-month-field">
+            <label for="periodMonth" class="form-label small">
+                <i class="bi bi-calendar3 me-1"></i> Miesiąc
             </label>
-            <input type="date" id="dateFrom" wire:model.live="dateFrom" class="form-control" max="{{ $dateTo ? $dateTo : '' }}">
-        </div>
-
-        <div class="dt-filter-field">
-            <label for="dateTo" class="form-label small">
-                <i class="bi bi-calendar-check me-1"></i> Data do
-            </label>
-            <input type="date" id="dateTo" wire:model.live="dateTo" class="form-control" min="{{ $dateFrom ? $dateFrom : '' }}">
+            <div class="dt-month-field__control">
+                <input
+                    type="month"
+                    id="periodMonth"
+                    wire:model.live="periodMonth"
+                    class="form-control {{ $periodMonth ? 'is-filled' : '' }}"
+                    lang="pl"
+                >
+                @if(empty($periodMonth))
+                    <span class="dt-month-field__placeholder">Wszystkie</span>
+                @elseif(preg_match('/^\d{4}-\d{2}$/', $periodMonth) === 1)
+                    <span class="dt-month-field__value">{{ \Carbon\Carbon::createFromFormat('Y-m-d', $periodMonth.'-01')->locale('pl')->translatedFormat('F Y') }}</span>
+                @endif
+            </div>
         </div>
     </x-data-table-filters>
 
@@ -268,11 +274,11 @@
         @else
             <x-ui.empty-state 
                 icon="inbox"
-                :message="!empty($search) || !empty($statusFilter) || !empty($dateFrom) || !empty($dateTo) ? 'Nie znaleziono payrolli spełniających kryteria wyszukiwania.' : 'Brak payrolli w systemie.'"
-                :has-filters="!empty($search) || !empty($statusFilter) || !empty($dateFrom) || !empty($dateTo)"
+                :message="!empty($search) || !empty($statusFilter) || !empty($companyFilter) || !empty($periodMonth) || !empty($komornikFilter) ? 'Nie znaleziono payrolli spełniających kryteria wyszukiwania.' : 'Brak payrolli w systemie.'"
+                :has-filters="!empty($search) || !empty($statusFilter) || !empty($companyFilter) || !empty($periodMonth) || !empty($komornikFilter)"
                 clear-filters-action="wire:clearFilters"
             >
-                @if(empty($search) && empty($statusFilter) && empty($dateFrom) && empty($dateTo))
+                @if(empty($search) && empty($statusFilter) && empty($companyFilter) && empty($periodMonth) && empty($komornikFilter))
                     <x-ui.button variant="primary" href="{{ route('payrolls.create') }}">
                         <i class="bi bi-plus-circle"></i> Wygeneruj pierwszy payroll
                     </x-ui.button>

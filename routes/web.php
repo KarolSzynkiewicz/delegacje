@@ -79,10 +79,6 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
             ->name('system-actions.clear-cache')
             ->defaults('resource', 'system-actions');
 
-        Route::get('/system-actions/backup-database', [SystemActionsController::class, 'backupDatabase'])
-            ->name('system-actions.backup-database')
-            ->defaults('resource', 'system-actions');
-
         Route::get('/system-actions/documents/merge', [\App\Http\Controllers\DocumentSystemActionController::class, 'mergeForm'])
             ->name('system-actions.documents.merge')
             ->defaults('resource', 'system-actions');
@@ -794,7 +790,6 @@ Route::middleware(['auth', 'verified', 'role.required', 'permission.check'])->gr
     // ===== VIEW ROUTES =====
     Route::group(['defaults' => ['permission_type' => 'view']], function () {
         Route::get('/dashboard', [\App\Http\Controllers\ForumPostController::class, 'index'])->name('dashboard');
-        Route::get('/dashboard/przeglad', [DashboardController::class, 'overview'])->name('dashboard.overview');
         Route::get('/dashboard/posts/create', [\App\Http\Controllers\ForumPostController::class, 'create'])->name('dashboard.posts.create');
         Route::post('/dashboard/posts/images', [\App\Http\Controllers\ForumPostController::class, 'uploadImage'])->name('dashboard.posts.images');
         Route::post('/dashboard/posts', [\App\Http\Controllers\ForumPostController::class, 'store'])->name('dashboard.posts.store');

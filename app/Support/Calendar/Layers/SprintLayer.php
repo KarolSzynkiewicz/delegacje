@@ -21,7 +21,7 @@ class SprintLayer extends CalendarLayer
 
     public function group(): string
     {
-        return 'Zadania';
+        return 'Sprinty';
     }
 
     public function icon(): string

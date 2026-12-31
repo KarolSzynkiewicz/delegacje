@@ -16,35 +16,33 @@
             $gridNavParams = array_merge($selectedProjectParam, $selectedUserParam, $layerParam);
         @endphp
 
-        @if(!($isMineRoute ?? false))
-            <x-ui.period-nav class="mb-0">
-                <x-slot name="prev">
-                    <x-ui.button variant="ghost" href="{{ route($monthlyGridRoute, array_merge(['month' => $prevMonth], $gridNavParams)) }}" class="btn-sm w-100">
-                        <i class="bi bi-chevron-left"></i>
-                        <span>Poprzedni miesiąc</span>
-                    </x-ui.button>
-                </x-slot>
-                <h2 class="fw-semibold fs-4 mb-0">
-                    Ewidencja Godzin – Widok Miesięczny
-                </h2>
-                <x-slot name="next">
-                    <x-ui.button variant="primary" href="{{ route($monthlyGridRoute, array_merge(['month' => $nextMonth], $gridNavParams)) }}" class="btn-sm w-100">
-                        <span>Następny miesiąc</span>
-                        <i class="bi bi-chevron-right"></i>
-                    </x-ui.button>
-                </x-slot>
-            </x-ui.period-nav>
-        @else
-            <div class="text-center mb-0">
-                <h2 class="fw-semibold fs-4 mb-0">
-                    Ewidencja Godzin Zespołu – Widok Miesięczny
-                </h2>
-            </div>
-        @endif
+        <x-ui.page-header :title="($isMineRoute ?? false) ? 'Ewidencja Godzin Zespołu – Widok Miesięczny' : 'Ewidencja Godzin – Widok Miesięczny'" />
     </x-slot>
 
     <div class="time-logs-monthly-grid-root">
     <div class="py-2">
+            @if(!($isMineRoute ?? false))
+                <x-ui.period-switch
+                    class="mb-4"
+                    :prev-href="route($monthlyGridRoute, array_merge(['month' => $prevMonth], $gridNavParams))"
+                    :next-href="route($monthlyGridRoute, array_merge(['month' => $nextMonth], $gridNavParams))"
+                    prev-label="Poprzedni miesiąc"
+                    next-label="Następny miesiąc"
+                    hint="Ewidencja za miesiąc"
+                    :value="\Illuminate\Support\Str::ucfirst($currentDate->locale('pl')->translatedFormat('F Y'))"
+                    :meta="$monthStart->format('d.m.Y').' – '.$monthEnd->format('d.m.Y')"
+                />
+            @else
+                <div class="text-center mb-4">
+                    <div class="fw-bold mb-1">
+                        {{ $currentDate->locale('pl')->translatedFormat('F Y') }}
+                    </div>
+                    <div class="small text-muted">
+                        {{ $monthStart->format('d.m.Y') }} – {{ $monthEnd->format('d.m.Y') }}
+                    </div>
+                </div>
+            @endif
+
                 <!-- Wybór projektu -->
                 @php
                     $selectedProjectParamBody = isset($selectedProjectId) && $selectedProjectId ? ['project_id' => $selectedProjectId] : [];
@@ -130,16 +128,6 @@
                     $totalUserPages = $userPerPage > 0 ? (int) ceil($totalUsersForPagination / $userPerPage) : 1;
                     if ($totalUserPages < 1) $totalUserPages = 1;
                 @endphp
-
-            <!-- Informacje o miesiącu - pod headerem -->
-            <div class="text-center mb-4">
-                <div class="fw-bold mb-1">
-                    {{ $currentDate->locale('pl')->translatedFormat('F Y') }}
-                </div>
-                <div class="small text-muted">
-                    {{ $monthStart->format('d.m.Y') }} – {{ $monthEnd->format('d.m.Y') }}
-                </div>
-            </div>
 
             <!-- Komunikaty -->
             @if(session('success'))

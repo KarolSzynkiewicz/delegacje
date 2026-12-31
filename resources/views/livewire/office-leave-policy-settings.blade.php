@@ -45,16 +45,51 @@
         .ol-preview__arrow { text-align: center; color: var(--text-muted); font-size: .8rem; margin: .15rem 0 .4rem; }
         .ol-preview__sum { font-size: .84rem; font-weight: 600; margin: .7rem 0 .35rem; }
         .ol-preview__foot { color: var(--text-muted); font-size: .75rem; margin: 0; }
+        .ol-docs { border: 1px solid var(--glass-border); border-radius: 16px; padding: 1rem; background: rgba(8, 12, 22, 0.45); }
+        .ol-docs li + li { margin-top: .35rem; }
         @media (max-width: 991.98px) {
             .ol-flow { grid-template-columns: 1fr; }
         }
     </style>
 
-    <h3 class="ol-flow__title">Polityka zatwierdzania urlopów</h3>
-    <p class="ol-flow__lead">
-        Ułóż przepływ: kroki łączysz przez <strong>I</strong> (wszyscy po kolei), a w kroku możesz dodać kilka osób przez <strong>lub</strong> (wystarczy jedna).
-        Każdy zatwierdzający dostaje własną kartę wniosku.
-    </p>
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-2">
+        <div>
+            <h3 class="ol-flow__title">Polityka zatwierdzania urlopów</h3>
+            <p class="ol-flow__lead mb-0">
+                Ułóż przepływ: kroki łączysz przez <strong>I</strong> (wszyscy po kolei), a w kroku możesz dodać kilka osób przez <strong>lub</strong> (wystarczy jedna).
+                Każdy zatwierdzający dostaje własną kartę wniosku.
+            </p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleDocs">
+            Dokumentacja SOD
+        </button>
+    </div>
+
+    @if($showDocs)
+        <div class="ol-docs mb-3">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <strong>Jak działa ścieżka urlopu</strong>
+                <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleDocs">Zamknij</button>
+            </div>
+            <ul class="small mb-0 ps-3">
+                <li><strong>I</strong> — kroki po kolei. <strong>LUB</strong> — kilka kart naraz, wystarczy jedna decyzja; pozostałe karty się zamykają.</li>
+                <li><strong>Bezpośredni przełożony</strong> — pierwszy kierownik w działach pracownika. Gdy pracownik jest w kilku działach, system bierze pierwszy dział z kierownikiem.</li>
+                <li>Kierownik składający własny wniosek idzie do kierownika działu nadrzędnego. System to zapisuje w historii wniosku.</li>
+                <li>Brak działu albo pion bez kierownika eskaluje do CEO. Pracownik i historia wniosku dostają komunikat, bez cichego podstawienia.</li>
+                <li><strong>Kierownik wybranego działu</strong> — dla osób z organizacji idzie do wskazanego kierownika. Gdy wniosek składa sam ten kierownik albo dział nie ma obsady, eskalacja idzie do CEO.</li>
+                <li><strong>W górę hierarchii</strong> — kolejka obowiązkowych akceptacji: każdy kolejny kierownik po poprzednim. To nie jest eskalacja po czasie. Pusty poziom jest pomijany. Pusty cały pion eskaluje do CEO z komunikatem.</li>
+                <li>CEO nie musi mieć działu. Wniosek CEO zatwierdza się automatycznie.</li>
+                <li>Dział bez kierownika, brak CEO przy kroku CEO oraz łączenie „w górę” z inną rolą przez LUB blokują zapis polityki.</li>
+            </ul>
+        </div>
+    @endif
+
+    @foreach($orgWarnings as $warning)
+        <x-ui.alert variant="warning" class="mb-3">{{ $warning }}</x-ui.alert>
+    @endforeach
+    @error('steps')
+        <x-ui.alert variant="danger" class="mb-3">{{ $message }}</x-ui.alert>
+    @enderror
 
     <div class="ol-flow">
         <div>
@@ -143,7 +178,9 @@
                                 >
                                     <option value="">Wybierz dział…</option>
                                     @foreach($departments as $department)
-                                        <option value="{{ $department->id }}">{{ $department->name }}</option>
+                                        <option value="{{ $department->id }}" @disabled(! $department->head_user_id)>
+                                            {{ $department->name }}{{ $department->head_user_id ? '' : ' · brak kierownika' }}
+                                        </option>
                                     @endforeach
                                 </select>
                                 @error("steps.{$stepIndex}.roles.{$roleIndex}.department_id")

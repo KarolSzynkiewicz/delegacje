@@ -58,6 +58,9 @@ class ResourceCalendarTest extends TestCase
         $component = Livewire::actingAs($this->admin)->test(ResourceCalendar::class);
 
         $component->assertSet('view', 'month')
+            ->assertSee('Sprint kalendarzowy')
+            ->assertDontSee('Jan Kowalski')
+            ->call('showAllLayers')
             ->assertSee('Jan Kowalski')
             ->assertSee('Sprint kalendarzowy');
 
@@ -66,6 +69,34 @@ class ResourceCalendarTest extends TestCase
         $component->call('goToDay', CarbonImmutable::today()->toDateString())
             ->assertSet('view', 'day')
             ->assertSee('Jan Kowalski');
+    }
+
+    public function test_calendar_opens_with_leave_sprints_and_logistics_layers(): void
+    {
+        $component = Livewire::actingAs($this->admin)->test(ResourceCalendar::class);
+        $html = $component->html();
+
+        $component->assertSee('Urlopy biurowe')
+            ->assertSee('Sprinty')
+            ->assertSee('Zjazdy')
+            ->assertSee('Wyjazdy')
+            ->assertSee('Transfery')
+            ->assertSee('Filtry:');
+
+        $this->assertTrue($component->get('hidden') !== '');
+        $this->assertTrue($component->instance()->isLayerEnabled('office_leave'));
+        $this->assertTrue($component->instance()->isLayerEnabled('sprints'));
+        $this->assertTrue($component->instance()->isLayerEnabled('return_trips'));
+        $this->assertTrue($component->instance()->isLayerEnabled('departures'));
+        $this->assertTrue($component->instance()->isLayerEnabled('transfers'));
+        $this->assertFalse($component->instance()->isLayerEnabled('rotations'));
+        $this->assertStringNotContainsString("toggleLayer('tasks')", $html);
+
+        $leavePos = strpos($html, 'Urlopy biurowe');
+        $sprintPos = strpos($html, 'Sprinty');
+        $this->assertNotFalse($leavePos);
+        $this->assertNotFalse($sprintPos);
+        $this->assertLessThan($sprintPos, $leavePos);
     }
 
     public function test_layer_can_be_toggled_off_and_is_reported_as_an_active_filter(): void
@@ -79,11 +110,12 @@ class ResourceCalendarTest extends TestCase
 
         $component = Livewire::actingAs($this->admin)->test(ResourceCalendar::class);
 
-        $component->assertSee('Anna Nowak')
-            ->assertDontSee('Filtry:');
+        $component->assertDontSee('Anna Nowak')
+            ->assertSee('Filtry:')
+            ->call('toggleLayer', 'rotations')
+            ->assertSee('Anna Nowak');
 
         $component->call('toggleLayer', 'rotations')
-            ->assertSet('hidden', 'rotations')
             ->assertSee('Filtry:')
             ->assertSee('Ukryto: Rotacje pracowników')
             ->assertDontSee('Anna Nowak');
@@ -127,6 +159,7 @@ class ResourceCalendarTest extends TestCase
 
         Livewire::actingAs($this->admin)
             ->test(ResourceCalendar::class)
+            ->call('showAllLayers')
             ->set('search', 'Zieliński')
             ->assertSee('Piotr Zieliński')
             ->assertDontSee('Sprint niepowiązany');
@@ -153,7 +186,9 @@ class ResourceCalendarTest extends TestCase
         $this->assertStringNotContainsString("toggleLayer('0')", $html);
 
         // Pierwsza warstwa w grupie musi dać się wyłączyć pojedynczo.
-        $component->call('toggleLayer', 'tasks')->assertSet('hidden', 'tasks');
+        $component->call('showAllLayers')
+            ->call('toggleLayer', 'sprints')
+            ->assertSet('hidden', 'sprints');
     }
 
     /**
@@ -173,6 +208,7 @@ class ResourceCalendarTest extends TestCase
 
         $html = Livewire::actingAs($this->admin)
             ->test(ResourceCalendar::class)
+            ->call('showAllLayers')
             ->set('anchor', $monday->toDateString())
             ->set('search', 'Długi')
             ->html();
@@ -199,6 +235,7 @@ class ResourceCalendarTest extends TestCase
 
         $html = Livewire::actingAs($this->admin)
             ->test(ResourceCalendar::class)
+            ->call('showAllLayers')
             ->set('anchor', $sunday->toDateString())
             ->set('search', 'Przełom')
             ->html();
@@ -215,7 +252,7 @@ class ResourceCalendarTest extends TestCase
         $keys = app(CalendarRegistry::class)->visibleFor($user)->keys();
 
         $this->assertNotContains('rotations', $keys->all());
-        $this->assertNotContains('tasks', $keys->all());
+        $this->assertNotContains('sprints', $keys->all());
         $this->assertNotContains('office_leave', $keys->all());
     }
 

@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Enums\OfficeLeaveType;
 use App\Models\OfficeLeaveRequest;
+use App\Services\OfficeLeaveApproverResolver;
 use App\Services\OfficeLeaveBalanceService;
 use App\Services\OfficeLeaveRequestService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OfficeLeaveRequestController extends Controller
@@ -29,7 +31,7 @@ class OfficeLeaveRequestController extends Controller
         ]);
     }
 
-    public function create(Request $request, OfficeLeaveBalanceService $balance): View|RedirectResponse
+    public function create(Request $request, OfficeLeaveBalanceService $balance, OfficeLeaveApproverResolver $approvers): View|RedirectResponse
     {
         $profile = $request->user()->officeProfile;
         if (! $profile) {
@@ -38,10 +40,20 @@ class OfficeLeaveRequestController extends Controller
                 ->with('error', 'Wniosek o urlop wymaga profilu biurowego.');
         }
 
+        $routing = ['notices' => [], 'auto_approve' => false, 'error' => null];
+        try {
+            $resolved = $approvers->resolve($request->user());
+            $routing['notices'] = $resolved['notices'];
+            $routing['auto_approve'] = $resolved['auto_approve'];
+        } catch (ValidationException $e) {
+            $routing['error'] = collect($e->errors())->flatten()->first();
+        }
+
         return view('mine.leave.create', [
             'leave' => $balance->forProfile($profile),
             'types' => OfficeLeaveType::options(),
             'requestModel' => null,
+            'routing' => $routing,
         ]);
     }
 
@@ -49,10 +61,22 @@ class OfficeLeaveRequestController extends Controller
     {
         $validated = $this->validated($request);
         $leaveRequest = $service->submit($request->user(), $validated);
+        $notices = $leaveRequest->routingNotices();
 
-        return redirect()
+        $redirect = redirect()
             ->route('mine.leave.show', $leaveRequest)
-            ->with('success', 'Wniosek złożony. Czeka na zatwierdzenie w zadaniach.');
+            ->with(
+                'success',
+                $leaveRequest->status === \App\Enums\OfficeLeaveRequestStatus::Approved
+                    ? 'Wniosek złożony i zatwierdzony automatycznie.'
+                    : 'Wniosek złożony. Czeka na zatwierdzenie w zadaniach.'
+            );
+
+        if ($notices !== []) {
+            $redirect->with('warning', implode(' ', $notices));
+        }
+
+        return $redirect;
     }
 
     public function show(Request $request, OfficeLeaveRequest $leaveRequest): View

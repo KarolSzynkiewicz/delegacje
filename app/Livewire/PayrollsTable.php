@@ -22,9 +22,8 @@ class PayrollsTable extends Component
 
     public $companyFilter = '';
 
-    public $dateFrom = '';
-
-    public $dateTo = '';
+    /** YYYY-MM — payroll nachodzi na wybrany miesiąc. */
+    public string $periodMonth = '';
 
     /** '' | yes | no */
     public string $komornikFilter = '';
@@ -55,8 +54,7 @@ class PayrollsTable extends Component
         'search' => ['except' => ''],
         'statusFilter' => ['except' => ''],
         'companyFilter' => ['except' => ''],
-        'dateFrom' => ['except' => ''],
-        'dateTo' => ['except' => ''],
+        'periodMonth' => ['except' => ''],
         'komornikFilter' => ['except' => ''],
         'sortField' => ['except' => 'period_start'],
         'sortDirection' => ['except' => 'desc'],
@@ -78,12 +76,7 @@ class PayrollsTable extends Component
         $this->resetPage();
     }
 
-    public function updatingDateFrom()
-    {
-        $this->resetPage();
-    }
-
-    public function updatingDateTo()
+    public function updatingPeriodMonth()
     {
         $this->resetPage();
     }
@@ -103,8 +96,7 @@ class PayrollsTable extends Component
         $this->search = '';
         $this->statusFilter = '';
         $this->companyFilter = '';
-        $this->dateFrom = '';
-        $this->dateTo = '';
+        $this->periodMonth = '';
         $this->komornikFilter = '';
         $this->sortField = 'period_start';
         $this->sortDirection = 'desc';
@@ -295,12 +287,11 @@ class PayrollsTable extends Component
             });
         }
 
-        // Filtrowanie po datach (payroll okres nachodzi na zakres)
-        if (! empty($this->dateFrom)) {
-            $query->whereDate('period_end', '>=', $this->dateFrom);
-        }
-        if (! empty($this->dateTo)) {
-            $query->whereDate('period_start', '<=', $this->dateTo);
+        // Miesiąc: payroll nachodzi na wybrany rok/miesiąc.
+        if (preg_match('/^\d{4}-\d{2}$/', $this->periodMonth) === 1) {
+            $month = Carbon::createFromFormat('Y-m-d', $this->periodMonth.'-01')->startOfMonth();
+            $query->whereDate('period_end', '>=', $month->toDateString())
+                ->whereDate('period_start', '<=', $month->copy()->endOfMonth()->toDateString());
         }
 
         if ($this->komornikFilter === 'yes') {

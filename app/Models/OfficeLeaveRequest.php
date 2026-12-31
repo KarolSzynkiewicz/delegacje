@@ -171,6 +171,21 @@ class OfficeLeaveRequest extends Model
         return $this->approvalSteps()[$this->approval_step] ?? [];
     }
 
+    /**
+     * @return list<string>
+     */
+    public function routingNotices(): array
+    {
+        $this->loadMissing('events');
+
+        return $this->events
+            ->pluck('note')
+            ->filter(fn ($note) => is_string($note) && str_starts_with($note, 'Ścieżka: '))
+            ->map(fn (string $note) => substr($note, strlen('Ścieżka: ')))
+            ->values()
+            ->all();
+    }
+
     public function currentApproverNames(): string
     {
         $ids = $this->currentStepApproverIds();

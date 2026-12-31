@@ -18,6 +18,8 @@ class OfficeLeavePolicySettings extends Component
 
     public ?string $openMenu = null;
 
+    public bool $showDocs = false;
+
     public function mount(): void
     {
         abort_unless($this->canManage(), 403);
@@ -120,9 +122,31 @@ class OfficeLeavePolicySettings extends Component
         $policy = OfficeLeavePolicy::current();
         $steps = $policy->normalizeSteps($this->steps);
 
+        $departments = Department::query()->get(['id', 'name', 'head_user_id'])->keyBy('id');
+        $ceoId = \App\Models\Organization::current()->ceo_user_id;
+        $usesCeo = false;
+
         foreach ($steps as $stepIndex => $step) {
+            $types = collect($step['roles'])->pluck('type');
+            if ($types->contains(OfficeLeaveApproverRole::Upline->value) && count($step['roles']) > 1) {
+                $this->addError(
+                    'steps',
+                    'Rola „Kierownicy w górę hierarchii” musi być jedyną rolą w kroku. Nie łącz jej przez LUB.'
+                );
+
+                return;
+            }
+
             foreach ($step['roles'] as $roleIndex => $role) {
-                if ($role['type'] === OfficeLeaveApproverRole::DepartmentHead->value && ! $role['department_id']) {
+                if ($role['type'] === OfficeLeaveApproverRole::Ceo->value) {
+                    $usesCeo = true;
+                }
+
+                if ($role['type'] !== OfficeLeaveApproverRole::DepartmentHead->value) {
+                    continue;
+                }
+
+                if (! $role['department_id']) {
                     $this->addError(
                         "steps.{$stepIndex}.roles.{$roleIndex}.department_id",
                         'Wybierz dział, którego kierownik zatwierdza urlopy.'
@@ -130,7 +154,23 @@ class OfficeLeavePolicySettings extends Component
 
                     return;
                 }
+
+                $department = $departments->get((int) $role['department_id']);
+                if (! $department || ! $department->head_user_id) {
+                    $this->addError(
+                        "steps.{$stepIndex}.roles.{$roleIndex}.department_id",
+                        'Dział '.($department->name ?? '').' nie ma kierownika. Ustaw kierownika w konfiguratorze działów.'
+                    );
+
+                    return;
+                }
             }
+        }
+
+        if ($usesCeo && ! $ceoId) {
+            $this->addError('steps', 'Polityka wskazuje CEO, ale CEO nie jest ustawiony. Ustaw CEO w konfiguratorze działów.');
+
+            return;
         }
 
         $policy->update([
@@ -143,14 +183,25 @@ class OfficeLeavePolicySettings extends Component
         $this->policyFlash = 'Zapisano politykę zatwierdzania urlopów.';
     }
 
+    public function toggleDocs(): void
+    {
+        abort_unless($this->canManage(), 403);
+
+        $this->showDocs = ! $this->showDocs;
+    }
+
     public function render()
     {
-        $departments = Department::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']);
+        $departments = Department::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'head_user_id']);
+        $ceoId = \App\Models\Organization::current()->ceo_user_id;
 
         return view('livewire.office-leave-policy-settings', [
             'roleGroups' => OfficeLeaveApproverRole::grouped(),
             'departments' => $departments,
             'preview' => $this->preview($departments),
+            'orgWarnings' => array_values(array_filter([
+                ! $ceoId ? 'Nie ustawiono CEO. Wnioski bez kierownika nie będą miały dokąd eskalować.' : null,
+            ])),
         ]);
     }
 
@@ -178,9 +229,13 @@ class OfficeLeavePolicySettings extends Component
                 $label = $type->label();
                 if ($type === OfficeLeaveApproverRole::DepartmentHead) {
                     $departmentId = (int) ($role['department_id'] ?? 0);
+                    $department = $departments->firstWhere('id', $departmentId);
                     $label .= $departmentId && $names->has($departmentId)
                         ? ' · '.$names[$departmentId]
                         : ' · wybierz dział';
+                    if ($department && ! $department->head_user_id) {
+                        $label .= ' · brak kierownika';
+                    }
                 }
                 $people[] = $label;
             }

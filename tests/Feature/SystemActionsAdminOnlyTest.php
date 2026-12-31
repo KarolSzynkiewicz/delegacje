@@ -79,6 +79,14 @@ class SystemActionsAdminOnlyTest extends TestCase
 
         $this->actingAs($this->admin)
             ->get(route('system-actions.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertDontSee('Pobierz backup bazy danych')
+            ->assertDontSee('Backup danych')
+            ->assertDontSee('Import pełnego profilu kandydata')
+            ->assertDontSee('Import bazy kandydatów');
+
+        $this->actingAs($this->admin)
+            ->get('/system-actions/backup-database')
+            ->assertNotFound();
     }
 }

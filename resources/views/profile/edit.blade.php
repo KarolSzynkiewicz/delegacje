@@ -16,28 +16,57 @@
 
 <x-app-layout>
     <style>
-        .profile-hero { display: flex; align-items: center; gap: 1.15rem; }
+        .profile-hero { display: flex; align-items: flex-start; gap: 1.15rem; }
         .profile-hero__photo {
             position: relative; width: 92px; height: 92px; flex-shrink: 0; border-radius: 999px;
-            display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+            display: inline-flex; align-items: center; justify-content: center;
             cursor: pointer; background: rgba(15, 23, 42, 0.45);
         }
+        .profile-hero__photo-media {
+            width: 100%; height: 100%; border-radius: inherit; overflow: hidden;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
         .profile-hero__photo img { width: 100%; height: 100%; object-fit: cover; }
-        .profile-hero__photo.is-empty {
+        .profile-hero__photo.is-empty .profile-hero__photo-media {
             flex-direction: column; gap: 0.15rem; border: 1.5px dashed rgba(148, 163, 184, 0.55);
             color: var(--text-muted); text-align: center; padding: 0.45rem;
         }
-        .profile-hero__photo.is-empty:hover, .profile-hero__photo.is-over {
+        .profile-hero__photo.is-empty:hover .profile-hero__photo-media,
+        .profile-hero__photo.is-over .profile-hero__photo-media {
             border-color: var(--primary); color: #e2e8f0; background: rgba(59, 130, 246, 0.08);
         }
         .profile-hero__photo.is-empty i { font-size: 1.15rem; }
         .profile-hero__photo.is-empty span { font-size: 0.62rem; line-height: 1.15; }
         .profile-hero__cam {
-            position: absolute; right: 2px; bottom: 2px; width: 26px; height: 26px;
+            position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px;
             display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
             background: #121826; border: 1px solid var(--glass-border); color: var(--text-main);
         }
-        .profile-hero__hint { color: var(--text-muted); font-size: 0.78rem; margin: 0.35rem 0 0; }
+        .profile-hero__photo:hover .profile-hero__cam { border-color: var(--primary); color: #fff; }
+        .profile-hero__identity { flex: 1; min-width: 0; }
+        .profile-hero__top {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 0.85rem;
+        }
+        .profile-hero__name-row { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; min-width: 0; }
+        .profile-hero__name-field {
+            display: inline-flex; align-items: center; gap: 0.35rem; min-width: 0; max-width: 100%;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+        }
+        .profile-hero__name-field:focus-within { border-bottom-color: var(--primary); }
+        .profile-hero__name-field i { color: var(--text-muted); font-size: 0.85rem; }
+        .profile-hero__name-input {
+            background: transparent; border: 0; color: var(--text-main); font-size: 1.45rem;
+            font-weight: 650; line-height: 1.15; padding: 0.05rem 0; min-width: 7rem; max-width: 18rem;
+            field-sizing: content; width: auto;
+        }
+        .profile-hero__name-input:focus { outline: none; }
+        .profile-hero__email { display: flex; }
+        .profile-hero__hint {
+            display: flex; align-items: flex-start; gap: 0.4rem;
+            color: var(--text-muted); font-size: 0.78rem; margin: 0.45rem 0 0;
+        }
+        .profile-hero__hint i { color: #93c5fd; margin-top: 0.1rem; }
+        .profile-hero__save { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-top: 0.85rem; }
         .profile-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.85rem; margin-bottom: 1rem; }
         .profile-card__head .profile-card__title { margin-bottom: 0.2rem; }
         .profile-card__sub { color: var(--text-muted); font-size: 0.82rem; margin: 0; }
@@ -66,7 +95,8 @@
         }
         @media (max-width: 640px) {
             .profile-hero { align-items: flex-start; flex-direction: column; }
-            .profile-card__head { flex-direction: column; }
+            .profile-hero__top, .profile-card__head { flex-direction: column; }
+            .profile-hero__name-input { max-width: 100%; }
         }
     </style>
 
@@ -87,50 +117,6 @@
         }"
     >
         <x-ui.card class="cl-reveal">
-            <div class="profile-hero">
-                <label
-                    for="profile-image"
-                    class="profile-hero__photo"
-                    :class="{ 'is-empty': ! preview, 'is-over': over }"
-                    @dragover.prevent="over = true"
-                    @dragleave.prevent="over = false"
-                    @drop.prevent="over = false; pick($event.dataTransfer.files)"
-                    title="{{ $imageUrl ? 'Zmień zdjęcie' : 'Dodaj zdjęcie' }}"
-                >
-                    <template x-if="preview">
-                        <img :src="preview" alt="{{ $user->name }}">
-                    </template>
-                    <template x-if="preview">
-                        <span class="profile-hero__cam"><i class="bi bi-camera"></i></span>
-                    </template>
-                    <template x-if="! preview">
-                        <i class="bi bi-camera"></i>
-                    </template>
-                    <template x-if="! preview">
-                        <span>Dodaj zdjęcie</span>
-                    </template>
-                </label>
-                <div class="profile-hero__identity">
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h2 class="profile-hero__name">{{ $user->name }}</h2>
-                        @foreach($user->roles as $role)
-                            <x-ui.badge variant="info">{{ $role->name }}</x-ui.badge>
-                        @endforeach
-                        @if($organization['is_ceo'])
-                            <x-ui.badge variant="accent">CEO</x-ui.badge>
-                        @endif
-                    </div>
-                    <div class="profile-hero__email">
-                        <i class="bi bi-envelope"></i>
-                        <span>{{ $user->email }}</span>
-                    </div>
-                    <p class="profile-hero__hint" x-text="fileName ? ('Wybrane: ' + fileName + ' · zapisz zmiany') : 'Kliknij zdjęcie albo upuść plik · maks. 2 MB · JPEG, PNG, GIF, WEBP'"></p>
-                    <x-input-error class="mt-2" :messages="$errors->get('image')" />
-                </div>
-            </div>
-        </x-ui.card>
-
-        <x-ui.card class="cl-reveal">
             <form
                 method="post"
                 action="{{ route('profile.update') }}"
@@ -150,35 +136,73 @@
                     @change="pick($event.target.files)"
                 >
 
-                <div class="profile-card__head">
-                    <div>
-                        <h3 class="profile-card__title">Dane użytkownika</h3>
-                        <p class="profile-card__sub">Tak widzą Cię inni w systemie</p>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="passwordOpen = ! passwordOpen">
-                        <i class="bi bi-lock me-1"></i>
-                        <span x-text="passwordOpen ? 'Ukryj hasło' : 'Zmień hasło'">Zmień hasło</span>
-                    </button>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label" for="profile-name">Nazwa użytkownika <span class="text-danger">*</span></label>
-                    <input
-                        id="profile-name"
-                        name="name"
-                        type="text"
-                        class="form-control"
-                        value="{{ old('name', $user->name) }}"
-                        required
+                <div class="profile-hero">
+                    <label
+                        for="profile-image"
+                        class="profile-hero__photo"
+                        :class="{ 'is-empty': ! preview, 'is-over': over }"
+                        @dragover.prevent="over = true"
+                        @dragleave.prevent="over = false"
+                        @drop.prevent="over = false; pick($event.dataTransfer.files)"
+                        title="{{ $imageUrl ? 'Zmień zdjęcie' : 'Dodaj zdjęcie' }}"
                     >
-                    <x-input-error class="mt-2" :messages="$errors->get('name')" />
-                </div>
-
-                <div class="profile-card__actions">
-                    @if (session('status') === 'profile-updated')
-                        <span class="text-success small">Zapisano</span>
-                    @endif
-                    <button type="submit" class="btn btn-primary">Zapisz zmiany</button>
+                        <span class="profile-hero__photo-media">
+                            <template x-if="preview">
+                                <img :src="preview" alt="{{ $user->name }}">
+                            </template>
+                            <template x-if="! preview">
+                                <i class="bi bi-camera"></i>
+                            </template>
+                            <template x-if="! preview">
+                                <span>Dodaj zdjęcie</span>
+                            </template>
+                        </span>
+                        <span class="profile-hero__cam" aria-hidden="true"><i class="bi bi-camera"></i></span>
+                    </label>
+                    <div class="profile-hero__identity">
+                        <div class="profile-hero__top">
+                            <div class="profile-hero__name-row">
+                                <label class="profile-hero__name-field" for="profile-name">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    <input
+                                        id="profile-name"
+                                        name="name"
+                                        type="text"
+                                        class="profile-hero__name-input"
+                                        value="{{ old('name', $user->name) }}"
+                                        aria-label="Nazwa użytkownika"
+                                        required
+                                    >
+                                </label>
+                                @foreach($user->roles as $role)
+                                    <x-ui.badge variant="info">{{ $role->name }}</x-ui.badge>
+                                @endforeach
+                                @if($organization['is_ceo'])
+                                    <x-ui.badge variant="accent">CEO</x-ui.badge>
+                                @endif
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @click="passwordOpen = ! passwordOpen">
+                                <i class="bi bi-lock me-1"></i>
+                                <span x-text="passwordOpen ? 'Ukryj hasło' : 'Zmień hasło'">Zmień hasło</span>
+                            </button>
+                        </div>
+                        <div class="profile-hero__email">
+                            <i class="bi bi-envelope"></i>
+                            <span>{{ $user->email }}</span>
+                        </div>
+                        <p class="profile-hero__hint">
+                            <i class="bi bi-camera" aria-hidden="true"></i>
+                            <span x-text="fileName ? ('Wybrane: ' + fileName + ' · zapisz zmiany') : 'Kliknij awatar z aparatem albo upuść zdjęcie · maks. 2 MB · JPEG, PNG, GIF, WEBP'">Kliknij awatar z aparatem albo upuść zdjęcie · maks. 2 MB · JPEG, PNG, GIF, WEBP</span>
+                        </p>
+                        <x-input-error class="mt-2" :messages="$errors->get('image')" />
+                        <x-input-error class="mt-2" :messages="$errors->get('name')" />
+                        <div class="profile-hero__save">
+                            @if (session('status') === 'profile-updated')
+                                <span class="text-success small">Zapisano</span>
+                            @endif
+                            <button type="submit" class="btn btn-primary">Zapisz zmiany</button>
+                        </div>
+                    </div>
                 </div>
             </form>
 

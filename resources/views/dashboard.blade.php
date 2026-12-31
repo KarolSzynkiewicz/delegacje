@@ -1,20 +1,14 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Tablica">
-            <x-slot:left>
-                <x-ui.button variant="ghost" href="{{ route('dashboard.overview') }}">
-                    Przegląd systemu
-                </x-ui.button>
-            </x-slot:left>
-            <x-slot:right>
-                <x-ui.button variant="primary" href="{{ route('dashboard.posts.create') }}" action="create">
-                    Nowy wątek
-                </x-ui.button>
-            </x-slot:right>
-        </x-ui.page-header>
+        <div class="forum-head">
+            <h2 class="forum-head__title mb-0">Tablica</h2>
+            <x-ui.button variant="primary" href="{{ route('dashboard.posts.create') }}" action="create" class="forum-head__cta">
+                Nowy wątek
+            </x-ui.button>
+        </div>
     </x-slot>
 
-    <div x-data>
+    <div class="forum-board" x-data>
         @if(session('success'))
             <x-ui.alert variant="success" dismissible class="mb-4">{{ session('success') }}</x-ui.alert>
         @endif
@@ -26,21 +20,21 @@
                     type="search"
                     name="q"
                     value="{{ $q }}"
-                    placeholder="Szukaj po tytule, treści, tagu…"
+                    placeholder="Szukaj po tytule, treści albo #tagu"
                     aria-label="Szukaj wątków"
                 >
             </label>
             @if($tagSlug)
                 <input type="hidden" name="tag" value="{{ $tagSlug }}">
             @endif
-            <x-ui.button variant="ghost" type="submit">Szukaj</x-ui.button>
-            @if($q !== '' || $tagSlug !== '')
-                <x-ui.button variant="ghost" href="{{ route('dashboard') }}">Wyczyść</x-ui.button>
-            @endif
         </form>
 
         @if($tags->isNotEmpty())
             <div class="forum-tag-cloud" aria-label="Tagi">
+                <a
+                    href="{{ route('dashboard', array_filter(['q' => $q ?: null])) }}"
+                    class="forum-tag {{ $tagSlug === '' ? 'is-active' : '' }}"
+                >Wszystkie</a>
                 @foreach($tags as $tag)
                     <a
                         href="{{ route('dashboard', array_filter(['q' => $q ?: null, 'tag' => $tag->slug])) }}"
@@ -51,6 +45,31 @@
                     </a>
                 @endforeach
             </div>
+        @endif
+
+        @if($q !== '' || $tagSlug !== '')
+            @php
+                $shown = $posts->total();
+                $mod10 = $shown % 10;
+                $mod100 = $shown % 100;
+                $threadWord = 'wątków';
+                if ($shown === 1) {
+                    $threadWord = 'wątek';
+                } elseif ($mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14)) {
+                    $threadWord = 'wątki';
+                }
+            @endphp
+            <p class="forum-filter-note">
+                Pokazuję {{ $shown }} {{ $threadWord }}
+                @if($tagSlug !== '')
+                    z tagiem <strong>#{{ $activeTag?->name ?? $tagSlug }}</strong>
+                @endif
+                @if($q !== '')
+                    dla „{{ $q }}”
+                @endif
+                ·
+                <a href="{{ route('dashboard') }}">wyczyść</a>
+            </p>
         @endif
 
         @if($posts->isEmpty())
@@ -69,7 +88,7 @@
                 </x-ui.empty-state>
             </x-ui.card>
         @else
-            <div class="d-flex flex-column gap-3">
+            <div class="forum-board__list">
                 @foreach($posts as $post)
                     @include('dashboard.posts._card', ['post' => $post])
                 @endforeach

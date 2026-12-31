@@ -51,33 +51,24 @@
         $weekIsCurrent = $navigation['current']['start']->isSameDay(now()->startOfWeek());
         $currentWeekParams = $projectId ? ['project_id' => $projectId] : [];
     @endphp
-    <x-ui.period-nav class="cl-reveal mb-4 ui-period-nav--week">
-        <x-slot name="prev">
-            <x-ui.button variant="ghost" href="{{ $navigation['prevUrl'] }}" class="w-100" aria-label="Poprzedni tydzień">
-                <i class="bi bi-chevron-left" aria-hidden="true"></i>
-                <span>Poprzedni tydzień</span>
-            </x-ui.button>
-        </x-slot>
-        <div>
-            <h3 class="fs-5 fw-bold mb-0">
-                Tydzień {{ $navigation['current']['number'] }}
-            </h3>
-            <p class="small text-muted mb-0 ui-period-nav__meta">
-                <span>{{ $navigation['current']['start']->format('d.m.Y') }} – {{ $navigation['current']['end']->format('d.m.Y') }}</span>
-                @unless($weekIsCurrent)
-                    <a href="{{ route('weekly-overview.index', $currentWeekParams) }}" class="wo-week-back d-md-none">
-                        Wróć do bieżącego
-                    </a>
-                @endunless
-            </p>
-        </div>
-        <x-slot name="next">
-            <x-ui.button variant="primary" href="{{ $navigation['nextUrl'] }}" class="w-100" aria-label="Następny tydzień">
-                <span>Następny tydzień</span>
-                <i class="bi bi-chevron-right" aria-hidden="true"></i>
-            </x-ui.button>
-        </x-slot>
-    </x-ui.period-nav>
+    <x-ui.period-switch
+        class="cl-reveal mb-4"
+        :prev-href="$navigation['prevUrl']"
+        :next-href="$navigation['nextUrl']"
+        prev-label="Poprzedni tydzień"
+        next-label="Następny tydzień"
+        hint="Przegląd za tydzień"
+        :value="'Tydzień '.$navigation['current']['number']"
+        :meta="$navigation['current']['start']->format('d.m.Y').' – '.$navigation['current']['end']->format('d.m.Y')"
+    >
+        @unless($weekIsCurrent)
+            <x-slot name="aside">
+                <a href="{{ route('weekly-overview.index', $currentWeekParams) }}" class="wo-week-back d-md-none">
+                    Wróć do bieżącego
+                </a>
+            </x-slot>
+        @endunless
+    </x-ui.period-switch>
 
     @include('weekly-overview.partials.week-summary', [
         'returnTrips' => $returnTrips,

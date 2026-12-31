@@ -55,12 +55,32 @@ class PayrollsTableKomornikFilterTest extends TestCase
             ->assertDontSee('Z Komornikiem');
     }
 
-    private function payrollFor(Employee $employee): Payroll
+    public function test_month_filter_keeps_payrolls_overlapping_that_month(): void
+    {
+        $september = Employee::factory()->create(['first_name' => 'Ala', 'last_name' => 'Wrzesien']);
+        $october = Employee::factory()->create(['first_name' => 'Olek', 'last_name' => 'Pazdziernik']);
+
+        $this->payrollFor($september, '2026-09-01', '2026-09-30');
+        $this->payrollFor($october, '2026-10-01', '2026-10-31');
+
+        Livewire::test(PayrollsTable::class)
+            ->assertSee('Ala Wrzesien')
+            ->assertSee('Olek Pazdziernik')
+            ->assertSee('Rozliczenie zbiorowe')
+            ->assertSee('Miesiąc')
+            ->assertDontSee('Data od')
+            ->assertDontSee('Data do')
+            ->set('periodMonth', '2026-09')
+            ->assertSee('Ala Wrzesien')
+            ->assertDontSee('Olek Pazdziernik');
+    }
+
+    private function payrollFor(Employee $employee, string $start = '2026-09-01', string $end = '2026-09-30'): Payroll
     {
         return Payroll::query()->create([
             'employee_id' => $employee->id,
-            'period_start' => '2026-09-01',
-            'period_end' => '2026-09-30',
+            'period_start' => $start,
+            'period_end' => $end,
             'hours_amount' => 0,
             'adjustments_amount' => 0,
             'total_amount' => 0,

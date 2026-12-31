@@ -147,10 +147,13 @@
                         ->reject(fn ($member) => (int) $member->id === (int) $department->head_user_id)
                         ->sortBy('name')
                         ->values();
-                    $memberIds = $reports->pluck('id');
                     $peopleCount = $reports->count() + ($department->head_user_id ? 1 : 0);
+                    $needsHead = ! $department->head_user_id && $reports->isNotEmpty();
                 @endphp
                 <span class="org-kicker">Dział</span>
+                @if ($needsHead)
+                    <x-ui.alert variant="warning" class="mb-3">Dział ma ludzi i nie ma kierownika. Ustaw kierownika. Urlopy z tego działu eskalują do CEO.</x-ui.alert>
+                @endif
                 <label class="visually-hidden" for="dept-name-{{ $department->id }}">Nazwa</label>
                 <input
                     id="dept-name-{{ $department->id }}"
@@ -219,10 +222,7 @@
                             autocomplete="off"
                         >
                         <div class="org-people">
-                            @foreach ($users as $person)
-                                @if ($department->head_user_id === $person->id)
-                                    @continue
-                                @endif
+                            @forelse ($available as $person)
                                 <label
                                     class="org-people__row"
                                     data-name="{{ mb_strtolower($person->name) }}"
@@ -231,13 +231,17 @@
                                     <input
                                         type="checkbox"
                                         class="form-check-input mt-0"
-                                        @checked($memberIds->contains($person->id))
                                         wire:change="toggleMember({{ $department->id }}, {{ $person->id }})"
                                     >
                                     <span>{{ $person->name }}</span>
                                 </label>
-                            @endforeach
+                            @empty
+                                <p class="text-muted small mb-0 px-1">Nie ma osób bez działu do dodania.</p>
+                            @endforelse
                         </div>
+                        @error('member')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
                     @endif
                 </div>
                 @if ($canUpdate)
@@ -278,5 +282,20 @@
                 @endif
             @endif
         </x-ui.card>
+
+        @if ($unassigned->isNotEmpty())
+            <x-ui.card label="Bez działu" class="mt-3">
+                <x-ui.alert variant="warning" class="mb-3">Pracownik biurowy nie ma przypisanego działu. Urlop eskaluje do CEO.</x-ui.alert>
+                <div class="org-side__reports">
+                    @foreach ($unassigned as $person)
+                        <div class="org-report" wire:key="unassigned-{{ $person->id }}">
+                            <x-ui.avatar :image-url="$person->image_url" :alt="$person->name" :initials="$person->initials" size="28px" />
+                            <span>{{ $person->name }}</span>
+                        </div>
+                    @endforeach
+                </div>
+                <p class="text-muted small mb-0">Kliknij dział na wykresie i dopisz te osoby.</p>
+            </x-ui.card>
+        @endif
     </aside>
 </div>

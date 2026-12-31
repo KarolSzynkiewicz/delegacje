@@ -13,6 +13,11 @@
     @if(session('success'))
         <x-ui.alert variant="success" dismissible class="mb-4">{{ session('success') }}</x-ui.alert>
     @endif
+    @if(session('warning'))
+        <x-ui.alert variant="warning" dismissible class="mb-4">{{ session('warning') }}</x-ui.alert>
+    @elseif($leaveRequest->routingNotices() !== [])
+        <x-ui.alert variant="warning" class="mb-4">{{ implode(' ', $leaveRequest->routingNotices()) }}</x-ui.alert>
+    @endif
 
     <div class="row g-4 justify-content-center">
         <div class="col-lg-7">

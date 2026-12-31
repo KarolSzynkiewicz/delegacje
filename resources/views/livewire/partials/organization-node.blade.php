@@ -8,17 +8,23 @@
         ->values();
     $peopleCount = $reports->count() + ($department->head_user_id ? 1 : 0);
     $isSelected = $selected === 'dept:'.$department->id;
+    $needsHead = ! $department->head_user_id && $reports->isNotEmpty();
+    $headWarning = 'Dział ma ludzi i nie ma kierownika. Ustaw kierownika. Urlopy z tego działu eskalują do CEO.';
 @endphp
 
 <div class="org-branch" wire:key="branch-{{ $department->id }}">
     <div
-        class="org-tile {{ $isSelected ? 'is-selected' : '' }}"
+        class="org-tile {{ $isSelected ? 'is-selected' : '' }} {{ $needsHead ? 'is-warning' : '' }}"
         role="button"
         tabindex="0"
         wire:click="select('dept:{{ $department->id }}')"
         wire:keydown.enter="select('dept:{{ $department->id }}')"
+        @if ($needsHead) data-tip="{{ $headWarning }}" @endif
     >
         <span class="org-kicker">{{ $department->name }}</span>
+        @if ($needsHead)
+            <span class="org-warn {{ $canUpdate ? '' : 'org-warn--edge' }}" aria-label="{{ $headWarning }}">!</span>
+        @endif
         <div class="org-tile__person">
             @if ($department->head)
                 <x-ui.avatar

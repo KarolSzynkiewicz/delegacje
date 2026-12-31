@@ -11,7 +11,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * Kalendarz zasobów: zadania, logistyka, auta, domy i pracownicy na jednej osi czasu.
+ * Kalendarz zasobów: urlopy, sprinty, logistyka, auta, domy i pracownicy na jednej osi czasu.
  *
  * Źródła zdarzeń są wtyczkami (`App\Support\Calendar\CalendarLayer` + `config/calendar.php`),
  * więc komponent nie wie nic o konkretnych modelach — tylko renderuje warstwy z rejestru.
@@ -31,7 +31,10 @@ class ResourceCalendar extends Component
     #[Url(as: 'd')]
     public string $anchor = '';
 
-    /** Klucze wyłączonych warstw po przecinku — pusto oznacza „pokaż wszystko”. */
+    /**
+     * Klucze wyłączonych warstw po przecinku.
+     * Pusto oznacza „pokaż wszystko”; przy pierwszym wejściu mount() ustawia domyślne wyłączenia.
+     */
     #[Url(as: 'off')]
     public string $hidden = '';
 
@@ -45,6 +48,21 @@ class ResourceCalendar extends Component
         }
 
         $this->anchor = $this->parseDate($this->anchor)->toDateString();
+
+        if (! request()->has('off')) {
+            $this->hidden = $this->defaultHiddenKeys()->implode(',');
+        }
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string> */
+    protected function defaultHiddenKeys()
+    {
+        $visible = config('calendar.default_visible', []);
+
+        return $this->availableLayers()
+            ->keys()
+            ->reject(fn (string $key) => in_array($key, $visible, true))
+            ->values();
     }
 
     // ---------------------------------------------------------------- nawigacja

@@ -1,5 +1,6 @@
 @php
     $editing = $requestModel !== null;
+    $routing = $routing ?? ['notices' => [], 'auto_approve' => false, 'error' => null];
 @endphp
 <x-app-layout>
     <x-slot name="header">
@@ -28,9 +29,20 @@
                     </div>
                 </div>
                 <p class="small text-muted mb-0 mt-3">
-                    Liczymy dni robocze (poniedziałek–piątek). Złożony wniosek rezerwuje saldo. Urlop w siatce pojawia się dopiero po akceptacji.
+                    Liczymy dni robocze (poniedziałek–piątek). Złożony wniosek rezerwuje saldo.
+                    @if(! empty($routing['auto_approve']))
+                        Wniosek CEO zatwierdza się automatycznie i od razu trafia do siatki.
+                    @else
+                        Urlop w siatce pojawia się dopiero po akceptacji.
+                    @endif
                 </p>
             </x-ui.card>
+
+            @if(! $editing && ! empty($routing['error']))
+                <x-ui.alert variant="danger" class="mb-3">{{ $routing['error'] }}</x-ui.alert>
+            @elseif(! $editing && ! empty($routing['notices']))
+                <x-ui.alert variant="warning" class="mb-3">{{ implode(' ', $routing['notices']) }}</x-ui.alert>
+            @endif
 
             <x-ui.card>
                 <form method="POST" action="{{ $editing ? route('mine.leave.update', $requestModel) : route('mine.leave.store') }}">

@@ -148,6 +148,7 @@ class OrganizationChart extends Component
 
         if ($headId) {
             $department->members()->detach($headId);
+            User::query()->find($headId)?->departments()->detach();
         }
     }
 
@@ -167,6 +168,12 @@ class OrganizationChart extends Component
             if ($this->selected === 'member:'.$departmentId.':'.$userId) {
                 $this->selected = 'dept:'.$departmentId;
             }
+
+            return;
+        }
+
+        if ($this->userIsPlaced($userId)) {
+            $this->addError('member', 'Ta osoba ma już dział. Najpierw usuń ją z obecnego miejsca.');
 
             return;
         }
@@ -201,6 +208,8 @@ class OrganizationChart extends Component
             ->get();
 
         $nodes = $roster->tree($departments);
+        $unassigned = $this->unassignedOfficeUsers($departments, $organization->ceo_user_id);
+        $available = $this->usersWithoutDepartment($departments, $organization->ceo_user_id);
 
         return view('livewire.organization-chart', [
             'ceo' => $organization->ceo,
@@ -208,6 +217,8 @@ class OrganizationChart extends Component
             'suggestions' => $roster->suggestions($departments),
             'departments' => $departments->sortBy('name')->values(),
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'email', 'image_path']),
+            'unassigned' => $unassigned,
+            'available' => $available,
             'canUpdate' => (bool) auth()->user()?->hasPermission('organization.update'),
             'hasDepartments' => $departments->isNotEmpty(),
             'selection' => $this->selection($nodes, $departments, $organization->ceo),
@@ -294,6 +305,73 @@ class OrganizationChart extends Component
             'suggestion' => null,
             'supervisor' => $supervisor,
         ];
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Department>  $departments
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function unassignedOfficeUsers(\Illuminate\Support\Collection $departments, mixed $ceoId): \Illuminate\Support\Collection
+    {
+        $placed = $departments
+            ->pluck('head_user_id')
+            ->merge($departments->flatMap(fn (Department $department) => $department->members->pluck('id')))
+            ->push($ceoId)
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->all();
+
+        return User::query()
+            ->whereHas('officeProfile', fn ($query) => $query->active())
+            ->when($placed !== [], fn ($query) => $query->whereNotIn('id', $placed))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'image_path']);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Department>  $departments
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function usersWithoutDepartment(\Illuminate\Support\Collection $departments, mixed $ceoId): \Illuminate\Support\Collection
+    {
+        $placed = $this->placedUserIds($departments, $ceoId);
+
+        return User::query()
+            ->when($placed !== [], fn ($query) => $query->whereNotIn('id', $placed))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'image_path']);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Department>  $departments
+     * @return list<int>
+     */
+    private function placedUserIds(\Illuminate\Support\Collection $departments, mixed $ceoId): array
+    {
+        return $departments
+            ->pluck('head_user_id')
+            ->merge($departments->flatMap(fn (Department $department) => $department->members->pluck('id')))
+            ->push($ceoId)
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function userIsPlaced(int $userId): bool
+    {
+        $ceoId = Organization::current()->ceo_user_id;
+        if ($ceoId && (int) $ceoId === $userId) {
+            return true;
+        }
+
+        if (Department::query()->where('head_user_id', $userId)->exists()) {
+            return true;
+        }
+
+        return User::query()->find($userId)?->departments()->exists() ?? false;
     }
 
     /**
