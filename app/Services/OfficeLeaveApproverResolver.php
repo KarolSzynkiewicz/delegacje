@@ -74,24 +74,12 @@ class OfficeLeaveApproverResolver
      */
     private function expandStep(User $requester, array $roles, array &$notices): array
     {
-        $types = array_values(array_filter(array_map(
-            fn (array $role) => OfficeLeaveApproverRole::tryFrom($role['type']),
-            $roles
-        )));
-        $hasUpline = collect($types)->contains(OfficeLeaveApproverRole::Upline);
-        $soleUpline = $hasUpline && count($roles) === 1;
-
-        if ($hasUpline && ! $soleUpline) {
-            $notices[] = 'Rola „w górę hierarchii” była połączona z inną rolą. Zastosowano kolejkę kierowników, a pozostałe role z tego kroku pominięto.';
-        }
-
-        if ($soleUpline || ($hasUpline && ! $soleUpline)) {
-            return $this->uplineSteps($requester, $notices);
-        }
-
         $orPeople = [];
         foreach ($roles as $role) {
             $type = OfficeLeaveApproverRole::tryFrom($role['type']);
+            if ($type === OfficeLeaveApproverRole::Upline) {
+                $type = OfficeLeaveApproverRole::Manager;
+            }
             if ($type === null) {
                 continue;
             }
@@ -121,49 +109,12 @@ class OfficeLeaveApproverResolver
     private function peopleForRole(User $requester, OfficeLeaveApproverRole $role, ?int $departmentId, array &$notices): array
     {
         $actor = match ($role) {
-            OfficeLeaveApproverRole::Manager => $this->resolveManager($requester, $notices),
-            OfficeLeaveApproverRole::Upline => null,
+            OfficeLeaveApproverRole::Manager, OfficeLeaveApproverRole::Upline => $this->resolveManager($requester, $notices),
             OfficeLeaveApproverRole::Ceo => $this->ceoActor($notices),
             OfficeLeaveApproverRole::DepartmentHead => $this->resolveDepartmentHead($requester, $departmentId, $notices),
         };
 
-        if ($role === OfficeLeaveApproverRole::Upline) {
-            return array_map(
-                fn (array $step) => $step[0],
-                $this->uplineSteps($requester, $notices)
-            );
-        }
-
         return $actor ? [$actor] : [];
-    }
-
-    /**
-     * @param  list<string>  $notices
-     * @return list<list<array{id: int, role: string, department_id: int|null}>>
-     */
-    private function uplineSteps(User $requester, array &$notices): array
-    {
-        $steps = [];
-        foreach ($this->uplineIds($requester) as $headId) {
-            $steps[] = [[
-                'id' => $headId,
-                'role' => OfficeLeaveApproverRole::Upline->value,
-                'department_id' => null,
-            ]];
-        }
-
-        if ($steps !== []) {
-            return $steps;
-        }
-
-        $ceo = $this->ceoActor(
-            $notices,
-            $requester->departments()->exists()
-                ? 'W pionie działu nie ma kierownika. Ustaw kierownika. Wniosek eskalowano do CEO.'
-                : 'Pracownik nie ma przypisanego działu. Wniosek eskalowano do CEO.'
-        );
-
-        return $ceo ? [[$ceo]] : [];
     }
 
     /**
@@ -261,45 +212,6 @@ class OfficeLeaveApproverResolver
         }
 
         return $this->actor($headId, OfficeLeaveApproverRole::DepartmentHead, $department->id);
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function uplineIds(User $requester): array
-    {
-        $ids = [];
-        foreach ($this->startingDepartments($requester) as $department) {
-            foreach ($this->walkFrom($department) as $node) {
-                $headId = $node->head_user_id ? (int) $node->head_user_id : null;
-                if ($headId && $headId !== (int) $requester->id && ! in_array($headId, $ids, true)) {
-                    $ids[] = $headId;
-                }
-            }
-        }
-
-        return $ids;
-    }
-
-    /**
-     * @return list<Department>
-     */
-    private function startingDepartments(User $requester): array
-    {
-        $requester->loadMissing('departments.parent');
-        $starts = $requester->departments->sortBy('sort_order')->values()->all();
-        if ($starts !== []) {
-            return $starts;
-        }
-
-        $parents = [];
-        foreach ($requester->headedDepartments()->with('parent')->orderBy('sort_order')->get() as $headed) {
-            if ($headed->parent) {
-                $parents[] = $headed->parent;
-            }
-        }
-
-        return $parents;
     }
 
     private function firstHeadInWalk(Department $start, int $requesterId, ?bool &$skippedSelf = null): ?int

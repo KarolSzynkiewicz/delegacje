@@ -102,7 +102,10 @@ class OfficeLeavePolicySettings extends Component
     {
         abort_unless($this->canManage(), 403);
 
-        if (! isset($this->steps[$stepIndex]['roles'][$roleIndex]) || OfficeLeaveApproverRole::tryFrom($type) === null) {
+        if (! isset($this->steps[$stepIndex]['roles'][$roleIndex]) || ! in_array($type, array_map(
+            fn (OfficeLeaveApproverRole $role) => $role->value,
+            OfficeLeaveApproverRole::selectable()
+        ), true)) {
             return;
         }
 
@@ -127,16 +130,6 @@ class OfficeLeavePolicySettings extends Component
         $usesCeo = false;
 
         foreach ($steps as $stepIndex => $step) {
-            $types = collect($step['roles'])->pluck('type');
-            if ($types->contains(OfficeLeaveApproverRole::Upline->value) && count($step['roles']) > 1) {
-                $this->addError(
-                    'steps',
-                    'Rola „Kierownicy w górę hierarchii” musi być jedyną rolą w kroku. Nie łącz jej przez LUB.'
-                );
-
-                return;
-            }
-
             foreach ($step['roles'] as $roleIndex => $role) {
                 if ($role['type'] === OfficeLeaveApproverRole::Ceo->value) {
                     $usesCeo = true;
@@ -214,15 +207,16 @@ class OfficeLeavePolicySettings extends Component
         $names = $departments->pluck('name', 'id');
         $steps = [];
         $cards = 0;
-        $unknownCards = false;
 
         foreach ($this->steps as $index => $step) {
             $roles = $step['roles'] ?? [];
             $people = [];
-            $soleUpline = count($roles) === 1 && ($roles[0]['type'] ?? '') === OfficeLeaveApproverRole::Upline->value;
 
             foreach ($roles as $role) {
                 $type = OfficeLeaveApproverRole::tryFrom((string) ($role['type'] ?? ''));
+                if ($type === OfficeLeaveApproverRole::Upline) {
+                    $type = OfficeLeaveApproverRole::Manager;
+                }
                 if ($type === null) {
                     continue;
                 }
@@ -240,13 +234,7 @@ class OfficeLeavePolicySettings extends Component
                 $people[] = $label;
             }
 
-            if ($soleUpline) {
-                $unknownCards = true;
-                $title = 'Krok '.($index + 1).' · karty kierowników w górę hierarchii';
-                $note = $index === 0
-                    ? 'I: każdy kolejny kierownik rusza po poprzednim'
-                    : 'I: rusza dopiero po kroku '.$index;
-            } elseif (count($people) > 1) {
+            if (count($people) > 1) {
                 $cards += count($people);
                 $title = 'Krok '.($index + 1).' · wysyła '.count($people).' '.$this->cardWord(count($people)).' naraz';
                 $note = 'LUB: wystarczy 1 akceptacja, pozostałe karty się zamykają';
@@ -264,9 +252,7 @@ class OfficeLeavePolicySettings extends Component
         }
 
         $acceptances = count($steps);
-        $summary = $unknownCards
-            ? 'Liczba kart zależy od hierarchii · urlop zatwierdzony po '.$acceptances.' '.$this->acceptanceWord($acceptances)
-            : 'Razem '.$cards.' '.$this->cardWord($cards).' · urlop zatwierdzony po '.$acceptances.' '.$this->acceptanceWord($acceptances);
+        $summary = 'Razem '.$cards.' '.$this->cardWord($cards).' · urlop zatwierdzony po '.$acceptances.' '.$this->acceptanceWord($acceptances);
 
         return [
             'steps' => $steps,
@@ -300,7 +286,6 @@ class OfficeLeavePolicySettings extends Component
             return match ($steps[0]['roles'][0]['type']) {
                 OfficeLeaveApproverRole::Ceo->value => OfficeLeaveApprovalMode::Ceo->value,
                 OfficeLeaveApproverRole::DepartmentHead->value => OfficeLeaveApprovalMode::DepartmentHead->value,
-                OfficeLeaveApproverRole::Upline->value => OfficeLeaveApprovalMode::Sequential->value,
                 default => OfficeLeaveApprovalMode::Manager->value,
             };
         }

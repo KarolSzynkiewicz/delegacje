@@ -14,7 +14,7 @@ enum OfficeLeaveApprovalMode: string
         return match ($this) {
             self::Manager => 'Tylko przełożony (kierownik działu)',
             self::Ceo => 'Tylko CEO',
-            self::Sequential => 'Najpierw przełożony, potem w górę hierarchii do CEO',
+            self::Sequential => 'Kolejne kroki akceptacji',
             self::DepartmentHead => 'Kierownik wybranego działu',
         };
     }

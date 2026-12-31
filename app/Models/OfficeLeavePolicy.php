@@ -68,6 +68,9 @@ class OfficeLeavePolicy extends Model
             $roles = [];
             foreach ($step['roles'] ?? [] as $role) {
                 $type = (string) ($role['type'] ?? '');
+                if ($type === OfficeLeaveApproverRole::Upline->value) {
+                    $type = OfficeLeaveApproverRole::Manager->value;
+                }
                 if (OfficeLeaveApproverRole::tryFrom($type) === null) {
                     continue;
                 }
@@ -79,8 +82,18 @@ class OfficeLeavePolicy extends Model
                     'department_id' => $type === OfficeLeaveApproverRole::DepartmentHead->value ? $departmentId : null,
                 ];
             }
-            if ($roles !== []) {
-                $normalized[] = ['roles' => $roles];
+            $unique = [];
+            $seen = [];
+            foreach ($roles as $role) {
+                $key = $role['type'].':'.($role['department_id'] ?? '');
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $unique[] = $role;
+            }
+            if ($unique !== []) {
+                $normalized[] = ['roles' => $unique];
             }
         }
 
@@ -99,7 +112,7 @@ class OfficeLeavePolicy extends Model
                 ['roles' => [['type' => OfficeLeaveApproverRole::Ceo->value, 'department_id' => null]]],
             ],
             OfficeLeaveApprovalMode::Sequential => [
-                ['roles' => [['type' => OfficeLeaveApproverRole::Upline->value, 'department_id' => null]]],
+                ['roles' => [['type' => OfficeLeaveApproverRole::Manager->value, 'department_id' => null]]],
                 ['roles' => [['type' => OfficeLeaveApproverRole::Ceo->value, 'department_id' => null]]],
             ],
             OfficeLeaveApprovalMode::DepartmentHead => [

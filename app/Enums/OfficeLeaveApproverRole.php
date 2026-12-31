@@ -58,12 +58,26 @@ enum OfficeLeaveApproverRole: string
     }
 
     /**
+     * Role dostępne w konfiguracji polityki. Upline zostaje w enumie
+     * tylko po to, by stare karty zatwierdzenia nadal miały etykietę.
+     *
+     * @return list<self>
+     */
+    public static function selectable(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            fn (self $case) => $case !== self::Upline
+        ));
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function options(): array
     {
         $out = [];
-        foreach (self::cases() as $case) {
+        foreach (self::selectable() as $case) {
             $out[$case->value] = $case->label();
         }
 
@@ -77,7 +91,7 @@ enum OfficeLeaveApproverRole: string
     {
         $order = ['Role względne', 'Stanowiska'];
         $groups = array_fill_keys($order, []);
-        foreach (self::cases() as $case) {
+        foreach (self::selectable() as $case) {
             $groups[$case->group()][] = $case;
         }
 

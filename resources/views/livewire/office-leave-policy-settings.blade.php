@@ -45,10 +45,74 @@
         .ol-preview__arrow { text-align: center; color: var(--text-muted); font-size: .8rem; margin: .15rem 0 .4rem; }
         .ol-preview__sum { font-size: .84rem; font-weight: 600; margin: .7rem 0 .35rem; }
         .ol-preview__foot { color: var(--text-muted); font-size: .75rem; margin: 0; }
-        .ol-docs { border: 1px solid var(--glass-border); border-radius: 16px; padding: 1rem; background: rgba(8, 12, 22, 0.45); }
-        .ol-docs li + li { margin-top: .35rem; }
+        .ol-docs {
+            position: relative;
+            overflow: hidden;
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 1.25rem 1.2rem 1.35rem;
+            background:
+                radial-gradient(120% 80% at 100% 0%, rgba(168, 85, 247, 0.16), transparent 52%),
+                radial-gradient(90% 70% at 0% 100%, rgba(59, 130, 246, 0.14), transparent 48%),
+                rgba(8, 12, 22, 0.5);
+        }
+        .ol-docs__top { display: flex; justify-content: space-between; align-items: flex-start; gap: .85rem; margin-bottom: 1.15rem; }
+        .ol-docs__kicker { display: block; color: var(--text-muted); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .3rem; }
+        .ol-docs__title { font-size: clamp(1.25rem, 2.2vw, 1.7rem); font-weight: 700; margin: 0 0 .55rem; letter-spacing: -.02em; }
+        .ol-docs__lead { color: var(--text-muted); font-size: .92rem; line-height: 1.65; margin: 0; max-width: 46rem; }
+        .ol-docs__section { margin-top: 1.25rem; }
+        .ol-docs__heading { font-size: .98rem; font-weight: 650; margin: 0 0 .7rem; }
+        .ol-docs__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+        .ol-docs__grid--roles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .ol-docs__card {
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 16px;
+            padding: .9rem .95rem 1rem;
+            background: rgba(13, 18, 30, 0.42);
+        }
+        .ol-docs__badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 2.1rem; height: 1.55rem; padding: 0 .55rem; border-radius: 999px;
+            font-size: .68rem; font-weight: 700; letter-spacing: .04em; margin-bottom: .55rem;
+        }
+        .ol-docs__badge--and { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+        .ol-docs__badge--or { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+        .ol-docs__badge--violet { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+        .ol-docs__badge--blue { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+        .ol-docs__badge--gold { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+        .ol-docs__card h4 { font-size: .9rem; font-weight: 650; margin: 0 0 .35rem; }
+        .ol-docs__card p { color: var(--text-muted); font-size: .82rem; line-height: 1.55; margin: 0; }
+        .ol-docs__notes { display: grid; gap: .55rem; }
+        .ol-docs__note {
+            display: grid; grid-template-columns: auto 1fr; gap: .7rem; align-items: start;
+            border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 14px;
+            padding: .75rem .85rem; background: rgba(13, 18, 30, 0.35);
+        }
+        .ol-docs__note i { color: #93c5fd; margin-top: .15rem; }
+        .ol-docs__note strong { display: block; font-size: .86rem; margin-bottom: .15rem; }
+        .ol-docs__note span { color: var(--text-muted); font-size: .82rem; line-height: 1.5; }
+        .ol-docs__example {
+            margin-top: 1.25rem; border-radius: 16px; padding: 1rem 1.05rem 1.1rem;
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(168, 85, 247, 0.12));
+        }
+        .ol-docs__flow { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .55rem; margin-top: .75rem; }
+        .ol-docs__pill {
+            display: inline-flex; align-items: center; gap: .35rem;
+            padding: .42rem .8rem; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.72); border: 1px solid var(--glass-border);
+            font-size: .8rem; font-weight: 600;
+        }
+        .ol-docs__pill--done { border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
+        .ol-docs__arrow { color: var(--text-muted); font-size: .85rem; }
         @media (max-width: 991.98px) {
             .ol-flow { grid-template-columns: 1fr; }
+            .ol-docs__grid, .ol-docs__grid--roles { grid-template-columns: 1fr 1fr; }
+        }
+        @media (max-width: 575.98px) {
+            .ol-docs__grid, .ol-docs__grid--roles { grid-template-columns: 1fr; }
+            .ol-docs__flow { flex-direction: column; align-items: flex-start; }
+            .ol-docs__arrow { transform: rotate(90deg); margin-left: .7rem; }
         }
     </style>
 
@@ -66,21 +130,102 @@
     </div>
 
     @if($showDocs)
-        <div class="ol-docs mb-3">
-            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                <strong>Jak działa ścieżka urlopu</strong>
+        <div class="ol-docs cl-reveal mb-3" x-data x-init="$nextTick(() => window.clRevealScan?.($el))">
+            <div class="ol-docs__top">
+                <div>
+                    <span class="ol-docs__kicker">Ścieżka urlopu</span>
+                    <h3 class="ol-docs__title">Jak zatwierdzany jest urlop?</h3>
+                    <p class="ol-docs__lead">
+                        Po złożeniu wniosku odpowiednie osoby dostają go do akceptacji. Jeśli ktokolwiek go odrzuci, wniosek się kończy odmową.
+                        Urlop zatwierdzony jest po ostatniej akceptacji, aktywne wnioski blokują limit dni urlopowych do czasu rozpatrzenia.
+                    </p>
+                </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" wire:click="toggleDocs">Zamknij</button>
             </div>
-            <ul class="small mb-0 ps-3">
-                <li><strong>I</strong> — kroki po kolei. <strong>LUB</strong> — kilka kart naraz, wystarczy jedna decyzja; pozostałe karty się zamykają.</li>
-                <li><strong>Bezpośredni przełożony</strong> — kierownik działu pracownika. Jeśli w tym dziale nie ma kierownika, wniosek trafia do kierownika wyżej w hierarchii.</li>
-                <li>Nikt nie zatwierdza własnego wniosku. Wyjątkiem jest CEO: wniosek CEO zatwierdza się automatycznie.</li>
-                <li>Kierownik składający własny wniosek przekazuje go kierownikowi działu nadrzędnego.</li>
-                <li>Gdy pracownik nie ma działu albo w pionie nie ma kierownika, wniosek trafia do CEO.</li>
-                <li><strong>Kierownik wybranego działu</strong> — wniosek trafia do wskazanego kierownika. Jeśli wniosek składa sam ten kierownik albo dział nie ma kierownika, wniosek trafia do CEO.</li>
-                <li><strong>W górę hierarchii</strong> — kolejka obowiązkowych akceptacji: każdy kolejny kierownik zatwierdza po poprzednim. Pusty poziom jest pomijany. Jeśli w całym pionie nie ma kierownika, wniosek trafia do CEO.</li>
-                <li>CEO nie musi należeć do działu.</li>
-            </ul>
+
+            <section class="ol-docs__section">
+                <h4 class="ol-docs__heading">Kolejność akceptacji</h4>
+                <div class="ol-docs__grid" data-cl-reveal-items>
+                    <article class="ol-docs__card">
+                        <span class="ol-docs__badge ol-docs__badge--and">I</span>
+                        <h4>Jeden po drugim</h4>
+                        <p>Kroki zatwierdzenia wykonywane są „jeden po drugim”. Osoba występująca w następnym kroku otrzyma wniosek dopiero, gdy poprzedni krok jest zakończony powodzeniem.</p>
+                    </article>
+                    <article class="ol-docs__card">
+                        <span class="ol-docs__badge ol-docs__badge--or">LUB</span>
+                        <h4>Wystarczy jedna osoba</h4>
+                        <p>Kilka osób zatwierdzających w ramach jednego kroku oznacza „wystarczy jedna osoba”. Wszyscy dostają wniosek naraz, a gdy ktoś podejmie decyzję, pozostali nie muszą już nic robić. Stąd łącznik „lub”.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section class="ol-docs__section">
+                <h4 class="ol-docs__heading">Kto może zatwierdzać?</h4>
+                <div class="ol-docs__grid ol-docs__grid--roles" data-cl-reveal-items>
+                    <article class="ol-docs__card">
+                        <span class="ol-docs__badge ol-docs__badge--violet">BP</span>
+                        <h4>Bezpośredni przełożony</h4>
+                        <p>Czyli kierownik danego działu. Jeśli go nie ma, wniosek trafia poziom wyżej.</p>
+                    </article>
+                    <article class="ol-docs__card">
+                        <span class="ol-docs__badge ol-docs__badge--blue">KD</span>
+                        <h4>Kierownik wybranego działu</h4>
+                        <p>Konkretny, wskazany kierownik, np. działu HR.</p>
+                    </article>
+                    <article class="ol-docs__card">
+                        <span class="ol-docs__badge ol-docs__badge--gold">CEO</span>
+                        <h4>CEO</h4>
+                        <p>Prezes firmy.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section class="ol-docs__section">
+                <h4 class="ol-docs__heading">Sytuacje szczególne</h4>
+                <div class="ol-docs__notes" data-cl-reveal-items>
+                    <div class="ol-docs__note">
+                        <i class="bi bi-person-check"></i>
+                        <div>
+                            <strong>Jesteś kierownikiem?</strong>
+                            <span>Nie zatwierdzasz własnego urlopu. Przy opcji „Bezpośredni przełożony” robi to kierownik poziom wyżej, a przy „Kierownik wybranego działu” (jeśli to Ty) robi to CEO.</span>
+                        </div>
+                    </div>
+                    <div class="ol-docs__note">
+                        <i class="bi bi-diagram-3"></i>
+                        <div>
+                            <strong>Nie ma odpowiedniego kierownika albo nie masz działu?</strong>
+                            <span>Wniosek trafia do CEO.</span>
+                        </div>
+                    </div>
+                    <div class="ol-docs__note">
+                        <i class="bi bi-lightning-charge"></i>
+                        <div>
+                            <strong>Urlop CEO</strong>
+                            <span>Zatwierdza się automatycznie.</span>
+                        </div>
+                    </div>
+                    <div class="ol-docs__note">
+                        <i class="bi bi-people"></i>
+                        <div>
+                            <strong>Ta sama osoba w kilku krokach?</strong>
+                            <span>Dostaje wniosek tylko raz.</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="ol-docs__example cl-reveal">
+                <span class="ol-docs__kicker">Przykład (obecne ustawienie)</span>
+                <div class="ol-docs__flow">
+                    <span class="ol-docs__pill">Składasz wniosek</span>
+                    <span class="ol-docs__arrow">→</span>
+                    <span class="ol-docs__pill">akceptuje go Twój przełożony</span>
+                    <span class="ol-docs__arrow">→</span>
+                    <span class="ol-docs__pill">akceptuje go CEO</span>
+                    <span class="ol-docs__arrow">→</span>
+                    <span class="ol-docs__pill ol-docs__pill--done">urlop zatwierdzony ✅</span>
+                </div>
+            </section>
         </div>
     @endif
 

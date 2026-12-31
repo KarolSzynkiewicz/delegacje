@@ -230,7 +230,7 @@ class OfficeLeaveRequestTest extends TestCase
         OfficeLeavePolicy::current()->update([
             'approval_mode' => OfficeLeaveApprovalMode::Sequential,
             'approval_steps' => [
-                ['roles' => [['type' => 'upline', 'department_id' => null]]],
+                ['roles' => [['type' => 'manager', 'department_id' => null]]],
                 ['roles' => [['type' => 'ceo', 'department_id' => null]]],
             ],
         ]);

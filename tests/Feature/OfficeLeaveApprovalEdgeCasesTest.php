@@ -171,7 +171,7 @@ class OfficeLeaveApprovalEdgeCasesTest extends TestCase
         ));
     }
 
-    public function test_policy_save_blocks_headless_department_and_mixed_upline(): void
+    public function test_policy_save_blocks_headless_department(): void
     {
         $headless = Department::query()->create([
             'name' => 'Bez obsady',
@@ -188,16 +188,32 @@ class OfficeLeaveApprovalEdgeCasesTest extends TestCase
             ]])
             ->call('savePolicy')
             ->assertHasErrors(['steps.0.roles.0.department_id']);
+    }
 
-        Livewire::test(OfficeLeavePolicySettings::class)
-            ->set('steps', [[
-                'roles' => [
-                    ['type' => 'upline', 'department_id' => null],
-                    ['type' => 'ceo', 'department_id' => null],
-                ],
-            ]])
-            ->call('savePolicy')
-            ->assertHasErrors(['steps']);
+    public function test_saved_upline_role_is_treated_as_direct_manager(): void
+    {
+        $department = Department::query()->create([
+            'name' => 'Biuro',
+            'slug' => 'biuro-upline',
+            'head_user_id' => $this->manager->id,
+            'sort_order' => 1,
+        ]);
+        $department->members()->attach($this->employee->id);
+        $this->profileFor($this->employee);
+        OfficeLeavePolicy::current()->update([
+            'approval_steps' => [
+                ['roles' => [['type' => 'upline', 'department_id' => null]]],
+            ],
+        ]);
+
+        $this->assertSame(
+            [['roles' => [['type' => 'manager', 'department_id' => null]]]],
+            OfficeLeavePolicy::current()->steps()
+        );
+
+        $resolved = app(OfficeLeaveApproverResolver::class)->resolve($this->employee);
+        $this->assertSame([[$this->manager->id]], $this->ids($resolved['chain']));
+        $this->assertSame('manager', $resolved['chain'][0][0]['role']);
     }
 
     public function test_submit_without_ceo_or_heads_asks_to_configure_them(): void
