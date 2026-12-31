@@ -2,16 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\PayrollStatus;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Enums\PayrollStatus;
-use Carbon\Carbon;
 
 /**
  * Payroll - niemutowalny snapshot rozliczeniowy dla pracownika i okresu.
- * 
+ *
  * Zawiera obliczone kwoty na podstawie TimeLogów i EmployeeRate z momentu generowania.
  * Po utworzeniu nie powinien być modyfikowany (tylko status i adjustments_amount).
  */
@@ -61,16 +61,49 @@ class Payroll extends Model
     /**
      * Get formatted display name for payroll.
      * Format: "Pracownik | od YYYY-MM-DD do YYYY-MM-DD"
-     * 
-     * @return string
      */
     public function getDisplayNameAttribute(): string
     {
         $employeeName = $this->employee ? $this->employee->full_name : 'Nieznany';
         $periodStart = $this->period_start->format('Y-m-d');
         $periodEnd = $this->period_end->format('Y-m-d');
-        
+
         return "{$employeeName} | od {$periodStart} do {$periodEnd}";
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    public static function monthBounds(string $month): array
+    {
+        $start = Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfMonth();
+
+        return [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()];
+    }
+
+    public function isFullCalendarMonth(): bool
+    {
+        if (! $this->period_start || ! $this->period_end) {
+            return false;
+        }
+
+        return $this->period_start->isSameDay($this->period_start->copy()->startOfMonth())
+            && $this->period_end->isSameDay($this->period_start->copy()->endOfMonth())
+            && $this->period_start->isSameMonth($this->period_end, true);
+    }
+
+    public function periodLabel(): string
+    {
+        if ($this->isFullCalendarMonth()) {
+            return ucfirst($this->period_start->copy()->locale(app()->getLocale())->translatedFormat('F Y'));
+        }
+
+        return $this->periodRangeLabel();
+    }
+
+    public function periodRangeLabel(): string
+    {
+        return $this->period_start->format('d.m.Y').' – '.$this->period_end->format('d.m.Y');
     }
 
     /**
@@ -186,8 +219,6 @@ class Payroll extends Model
 
     /**
      * Check if this payroll can be recalculated.
-     * 
-     * @return bool
      */
     public function canBeRecalculated(): bool
     {
@@ -196,8 +227,6 @@ class Payroll extends Model
 
     /**
      * Check if this payroll can be deleted.
-     * 
-     * @return bool
      */
     public function canBeDeleted(): bool
     {
@@ -206,11 +235,6 @@ class Payroll extends Model
 
     /**
      * Check if payroll exists for employee and period (exact match).
-     * 
-     * @param int $employeeId
-     * @param Carbon $periodStart
-     * @param Carbon $periodEnd
-     * @return bool
      */
     public static function existsForPeriod(int $employeeId, Carbon $periodStart, Carbon $periodEnd): bool
     {
@@ -223,12 +247,6 @@ class Payroll extends Model
     /**
      * Check if a payroll overlaps with existing payrolls for an employee.
      * Excludes a specific payroll (for updates).
-     * 
-     * @param int $employeeId
-     * @param Carbon $periodStart
-     * @param Carbon $periodEnd
-     * @param int|null $excludePayrollId
-     * @return bool
      */
     public static function hasOverlappingPayrolls(
         int $employeeId,
@@ -244,7 +262,7 @@ class Payroll extends Model
                     ->orWhere(function ($q) use ($periodStart, $periodEnd) {
                         // Existing payroll completely covers the new period
                         $q->where('period_start', '<=', $periodStart->toDateString())
-                          ->where('period_end', '>=', $periodEnd->toDateString());
+                            ->where('period_end', '>=', $periodEnd->toDateString());
                     });
             });
 

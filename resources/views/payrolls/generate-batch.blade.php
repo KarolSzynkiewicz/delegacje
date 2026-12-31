@@ -25,32 +25,18 @@
             <form action="{{ route('payrolls.generate-batch.store') }}" method="POST">
                 @csrf
 
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label for="period_start" class="form-label">Data od <span class="text-danger">*</span></label>
-                        <input type="date" 
-                               class="form-control @error('period_start') is-invalid @enderror" 
-                               id="period_start" 
-                               name="period_start" 
-                               value="{{ old('period_start') }}" 
-                               required>
-                        @error('period_start')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-md-6">
-                        <label for="period_end" class="form-label">Data do <span class="text-danger">*</span></label>
-                        <input type="date" 
-                               class="form-control @error('period_end') is-invalid @enderror" 
-                               id="period_end" 
-                               name="period_end" 
-                               value="{{ old('period_end') }}" 
-                               required>
-                        @error('period_end')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                <div class="mb-3">
+                    <label for="month" class="form-label">Miesiąc <span class="text-danger">*</span></label>
+                    <input type="month"
+                           class="form-control @error('month') is-invalid @enderror"
+                           id="month"
+                           name="month"
+                           value="{{ old('month', now()->startOfMonth()->subMonth()->format('Y-m')) }}"
+                           required>
+                    <div class="form-text">Payroll obejmie pełny miesiąc: od 1. do ostatniego dnia.</div>
+                    @error('month')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
                 </div>
 
                 <div class="mb-3">

@@ -41,27 +41,16 @@
                         </x-ui.input>
                     </div>
 
-                    <div class="row mb-3">
-                        <div class="col-md-6 mb-3 mb-md-0">
-                            <x-ui.input 
-                                type="date" 
-                                name="period_start" 
-                                id="period_start"
-                                label="Okres od"
-                                value="{{ old('period_start') }}"
-                                required="true"
-                            />
-                        </div>
-                        <div class="col-md-6">
-                            <x-ui.input 
-                                type="date" 
-                                name="period_end" 
-                                id="period_end"
-                                label="Okres do"
-                                value="{{ old('period_end') }}"
-                                required="true"
-                            />
-                        </div>
+                    <div class="mb-3">
+                        <x-ui.input
+                            type="month"
+                            name="month"
+                            id="month"
+                            label="Miesiąc"
+                            value="{{ old('month', now()->startOfMonth()->subMonth()->format('Y-m')) }}"
+                            required="true"
+                        />
+                        <div class="form-text">Payroll obejmie pełny miesiąc: od 1. do ostatniego dnia.</div>
                     </div>
 
                     <div class="mb-4">

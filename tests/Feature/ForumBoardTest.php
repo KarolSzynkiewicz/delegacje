@@ -39,6 +39,27 @@ class ForumBoardTest extends TestCase
             ->assertSee('Tablica jest pusta');
     }
 
+    public function test_dashboard_pagination_uses_bootstrap_links(): void
+    {
+        foreach (range(1, 13) as $i) {
+            ForumPost::query()->create([
+                'user_id' => $this->user->id,
+                'title' => 'Wątek '.$i,
+                'body' => [['type' => 'text', 'content' => 'Treść '.$i]],
+            ]);
+        }
+
+        $html = $this->actingAs($this->user)
+            ->get(route('dashboard', ['page' => 2]))
+            ->assertOk()
+            ->assertSee('Pokazano')
+            ->getContent();
+
+        $this->assertStringContainsString('page-link', $html);
+        $this->assertStringNotContainsString('w-5 h-5', $html);
+        $this->assertStringNotContainsString('Pagination Navigation', $html);
+    }
+
     public function test_user_can_publish_a_post_with_tags(): void
     {
         $this->actingAs($this->user)

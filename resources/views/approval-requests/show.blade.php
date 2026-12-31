@@ -26,13 +26,9 @@
         </x-ui.alert>
     @endif
 
-    <div class="row g-4 justify-content-center">
-        <div class="col-lg-7">
-            @include('approval-requests.partials.body', [
-                'approval' => $approval,
-                'embedded' => false,
-                'showComments' => true,
-            ])
-        </div>
-    </div>
+    @include('approval-requests.partials.body', [
+        'approval' => $approval,
+        'embedded' => false,
+        'showComments' => true,
+    ])
 </x-app-layout>

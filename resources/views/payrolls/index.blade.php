@@ -1,29 +1,24 @@
 <x-app-layout>
     <x-slot name="header">
         <x-ui.page-header title="Payroll">
-            <x-slot name="left">
-                <form action="{{ route('payrolls.recalculate-all') }}" method="POST" class="m-0 w-100 w-md-auto d-grid">
+            <x-slot name="right">
+                <form action="{{ route('payrolls.recalculate-all') }}" method="POST" class="m-0">
                     @csrf
-                    <x-ui.button 
-                        variant="warning" 
-                        type="submit" 
-                        action="refresh"
-                        class="w-100 w-md-auto text-nowrap"
+                    <button
+                        type="submit"
+                        class="btn btn-sm btn-outline-secondary"
                         onclick="return confirm('Czy na pewno chcesz przeliczyć wszystkie payrolle?');"
                     >
-                        Przelicz Wszystkie
-                    </x-ui.button>
+                        <i class="bi bi-arrow-clockwise me-1"></i>Przelicz Wszystkie
+                    </button>
                 </form>
-            </x-slot>
-            <x-slot name="right">
-                <x-ui.button 
-                    variant="primary" 
+                <x-ui.button
+                    variant="ghost"
                     href="{{ route('payrolls.generate-batch') }}"
                     routeName="payrolls.generate-batch"
-                    action="filter"
-                    class="w-100 w-md-auto text-nowrap"
+                    class="btn-sm"
                 >
-                    Wygeneruj dla wszystkich
+                    <i class="bi bi-people me-1"></i>Wygeneruj dla wszystkich
                 </x-ui.button>
             </x-slot>
         </x-ui.page-header>

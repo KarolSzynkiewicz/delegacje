@@ -116,7 +116,7 @@
                                 Pracownik
                             </x-livewire.sortable-header>
                             <x-livewire.sortable-header field="period_start" :sortField="$sortField" :sortDirection="$sortDirection">
-                                Daty
+                                Okres
                             </x-livewire.sortable-header>
                             <th class="text-start">Stawka</th>
                             <x-livewire.sortable-header field="hours_amount" :sortField="$sortField" :sortDirection="$sortDirection">
@@ -155,16 +155,7 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <div class="d-flex flex-column gap-1 lh-sm">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <i class="bi bi-calendar-event text-muted"></i>
-                                            <span class="small">{{ $payroll->period_start->format('d-m-Y') }}</span>
-                                        </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <i class="bi bi-calendar-check text-muted"></i>
-                                            <span class="small">{{ $payroll->period_end->format('d-m-Y') }}</span>
-                                        </div>
-                                    </div>
+                                    <span class="small" title="{{ $payroll->periodRangeLabel() }}">{{ $payroll->periodLabel() }}</span>
                                 </td>
                                 <td>
                                     @php
@@ -239,16 +230,11 @@
                                     </div>
                                 </td>
                                 <td>
-                                    @php
-                                        $badgeVariant = match($payroll->status->value) {
-                                            'draft' => 'accent',
-                                            'issued' => 'warning',
-                                            'approved' => 'info',
-                                            'paid' => 'success',
-                                            default => 'accent'
-                                        };
-                                    @endphp
-                                    <x-ui.badge variant="{{ $badgeVariant }}">{{ $payroll->status->label() }}</x-ui.badge>
+                                    <i
+                                        class="bi {{ $payroll->status->icon() }} {{ $payroll->status->iconClass() }}"
+                                        title="{{ $payroll->status->label() }}"
+                                        aria-label="{{ $payroll->status->label() }}"
+                                    ></i>
                                 </td>
                                 <td>
                                     <div class="d-flex gap-1">

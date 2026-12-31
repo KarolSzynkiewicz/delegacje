@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ResolvesPayrollMonth;
 use Illuminate\Foundation\Http\FormRequest;
 
 class GenerateBatchPayrollRequest extends FormRequest
 {
+    use ResolvesPayrollMonth;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -22,6 +25,7 @@ class GenerateBatchPayrollRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'month' => ['required', 'date_format:Y-m'],
             'period_start' => ['required', 'date'],
             'period_end' => ['required', 'date', 'after_or_equal:period_start'],
             'notes' => ['nullable', 'string'],
@@ -36,6 +40,8 @@ class GenerateBatchPayrollRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'month.required' => 'Miesiąc jest wymagany.',
+            'month.date_format' => 'Miesiąc musi być w formacie RRRR-MM.',
             'period_start.required' => 'Data rozpoczęcia okresu jest wymagana.',
             'period_start.date' => 'Data rozpoczęcia okresu musi być poprawną datą.',
             'period_end.required' => 'Data zakończenia okresu jest wymagana.',

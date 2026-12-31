@@ -50,6 +50,7 @@ use App\Services\SystemBootstrapService;
 use App\Session\HashedDatabaseSessionHandler;
 use App\Support\ProductionSessionDriver;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
@@ -113,6 +114,8 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.env') === 'production' || str_starts_with(config('app.url', ''), 'https://')) {
             config(['session.secure' => true]);
         }
+
+        Paginator::useBootstrapFive();
 
         // Custom morph map for assignment models and User (for Spatie Permission)
         // This ensures polymorphic assignments only point to valid assignment models
